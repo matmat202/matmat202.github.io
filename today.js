@@ -218,8 +218,33 @@
     return 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?' + new URLSearchParams({
       product: 'predictions', application: 'matmat202-hub', station: STATION.id,
       datum: 'MLLW', interval: 'hilo', units: 'english', time_zone: 'lst_ldt', format: 'json',
-      begin_date: campusDay(now).replace(/-/g, ''), range: '48',
+      begin_date: campusDay(now).replace(/-/g, ''), range: '168',
     });
+  }
+
+  // NOAA's gateway is flaky on a cold URL, and the URL turns cold every campus midnight
+  // (begin_date moves): measured 2026-12-01, the day's first browser requests failed in
+  // 80 ms to 10 s with a 504 that carries no CORS header, then the same URL served fine.
+  // So: retry, and failing that, read the copy the last good answer left in localStorage.
+  // A prediction is a fixed instant, not a reading that ages, so a saved week of them is
+  // as right as a fresh one; nextTide() still takes only the first one after now, and a
+  // copy with none left ahead shows no line rather than a past tide. A week (range 168)
+  // so a once-a-week visitor still has one.
+  var TIDE_KEY = 'hub-tide', TIDE_WAITS = [1500, 4000];
+  function retry(get, waits, sleep) {
+    return get().catch(function (e) {
+      if (!waits.length) throw e;
+      return sleep(waits[0]).then(function () { return retry(get, waits.slice(1), sleep); });
+    });
+  }
+  function saveTide(store, noaa) {
+    try { store.setItem(TIDE_KEY, JSON.stringify({ station: STATION.id, predictions: noaa.predictions })); } catch (e) {}
+  }
+  function savedTide(store) {
+    try {
+      var s = JSON.parse(store.getItem(TIDE_KEY));
+      return s && s.station === STATION.id && Array.isArray(s.predictions) ? s : null;
+    } catch (e) { return null; }
   }
 
   var API = {
@@ -227,6 +252,7 @@
     dinnerDay: dinnerDay, specialsOn: specialsOn, groupSpecials: groupSpecials, hallsLabel: hallsLabel, breakHalls: breakHalls, breakLabel: breakLabel, nextTide: nextTide, tideLabel: tideLabel,
     filmBill: filmBill, dayWord: dayWord, billLabel: billLabel,
     sunNext: sunNext, sunLabel: sunLabel, noaaUrl: noaaUrl,
+    TIDE_KEY: TIDE_KEY, TIDE_WAITS: TIDE_WAITS, retry: retry, saveTide: saveTide, savedTide: savedTide,
   };
   if (typeof module === 'object' && module.exports) { module.exports = API; return; }
   root.HubToday = API;
@@ -269,7 +295,17 @@
     if (b) row('t-film', '/stanford-theatre/', esc(billLabel(b, now)) + ' <span class="at">at the Stanford Theatre</span>');
   }).catch(function () {});
 
-  json(noaaUrl(now)).then(function (r) {
+  var store = null;
+  try { store = root.localStorage; } catch (e) {}   // blocked storage throws on access
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  retry(function () { return json(noaaUrl(now)); }, TIDE_WAITS, sleep).then(function (r) {
+    if (store && r && r.predictions) saveTide(store, r);
+    return r;
+  }, function (e) {
+    var s = store && savedTide(store);
+    if (!s) throw e;
+    return s;
+  }).then(function (r) {
     var t = nextTide(r, now);
     if (t) row('t-tide', '/tide-table/', esc(tideLabel(t)) + ' <span class="at">at ' + STATION.name + '</span>');
   }).catch(function () {});
