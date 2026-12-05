@@ -363,6 +363,10 @@ h1 i{color:var(--gold);font-style:italic}
 .site:hover .go{transform:translateX(3px)}
 .today{margin:2px 0 0;font-size:13px;font-weight:600;color:var(--ink-2)}
 .today[data-state="done"]{color:var(--ink)}
+/* Same Until the Lamp: today's two squares, on the site's own mid grey, as the page shows them */
+.lamp-pair{display:inline-flex;gap:3px;padding:3px;margin:0 2px;border-radius:4px;background:#808080;vertical-align:-4px}
+.lamp-pair i{width:13px;height:13px;border-radius:2px}
+.lamp-light{white-space:nowrap}
 .today[data-state="done"]::before{content:"\2713\00a0";color:var(--rail)}
 .warn{position:relative;margin:0;padding:9px 20px 12px;font-size:13px;color:var(--warn);background:var(--card-2);border-top:1px solid var(--line)}
 
@@ -708,7 +712,7 @@ footer a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset
       <li class="site" style="--site:#2f7d6d;--site-dark:#4fb3a0">
         <a class="hit" href="https://matmat202.github.io/crypto-lifetimes/">
           <h2>Crypto Lifetimes: when every cipher, hash and protocol was born, cracked and retired</h2>
-          <p class="blurb">38 ciphers, hashes, key exchanges and protocols from 1976 to today: when each was published, first weakened, practically broken and retired, every date quoted from its source.</p>
+          <p class="blurb">40 ciphers, hashes, key exchanges and protocols from 1976 to today: when each was published, first weakened, practically broken and retired, every date quoted from its source.</p>
           <p class="where"><span class="host">matmat202.github.io/crypto-lifetimes</span><span class="go" aria-hidden="true">&rarr;</span></p>
         </a>
         
@@ -850,13 +854,14 @@ footer a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset
   </section>
 
   <footer>
-    <span>Rebuilt <time datetime="2026-12-04T13:04:20.085573+00:00">4 December 2026</time> from the GitHub API &mdash; every public repo with Pages turned on.</span>
+    <span>Rebuilt <time datetime="2026-12-05T19:10:33.146324+00:00">5 December 2026</time> from the GitHub API &mdash; every public repo with Pages turned on.</span>
     <a href="https://github.com/matmat202">github.com/matmat202</a>
   </footer>
 </div>
 <script src="dailies.js"></script>
 <script src="today.js"></script>
 <script src="kin.js"></script>
+<script src="lamp.js"></script>
 <dialog class="palette" id="palette" aria-label="Search everything">
   <div class="pal-box">
     <input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"
