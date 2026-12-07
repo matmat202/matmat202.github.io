@@ -293,10 +293,11 @@ h1 i{color:var(--gold);font-style:italic}
 .hud:empty{display:none}
 .nojs{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--ink-2)}
 .lab-side h3{font-family:var(--f-display);font-weight:400;font-size:28px;line-height:1.1;margin:0 0 10px}
-.lab-side p{margin:0 0 12px;font-size:15px;color:var(--ink-2);line-height:1.55}
+.lab-side p{margin:0 0 12px;font-size:15px;color:var(--ink-2);line-height:1.55;max-width:62ch}  /* 62, not 65: ch is the width of "0", wider than an average prose glyph, so 65ch still measured 91 characters here */
 .lab-side .eq{
   font-family:var(--f-display);font-size:19px;color:var(--ink);background:var(--card);
   border:1px solid var(--line);border-radius:12px;padding:10px 14px;overflow-x:auto;white-space:nowrap;
+  max-width:none;  /* the 65ch on .lab-side p must not shrink this nowrap equation into an early scroll */
 }
 .lab-side .eq var{font-style:italic}
 .lab-side .how{color:var(--ink)}
@@ -854,7 +855,7 @@ footer a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset
   </section>
 
   <footer>
-    <span>Rebuilt <time datetime="2026-12-07T00:09:26.122037+00:00">7 December 2026</time> from the GitHub API &mdash; every public repo with Pages turned on.</span>
+    <span>Rebuilt <time datetime="2026-12-07T04:34:11.495463+00:00">7 December 2026</time> from the GitHub API &mdash; every public repo with Pages turned on.</span>
     <a href="https://github.com/matmat202">github.com/matmat202</a>
   </footer>
 </div>
