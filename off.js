@@ -55,6 +55,18 @@
     return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
   }
 
+  // The holiday name more than half of nat share, exactly as written, as {name, k}; else
+  // null. A strict majority, so there is never a tie to break, and a day of unrelated
+  // holidays (7 Dec 2026: four countries, four names) keeps the generic line.
+  function shared(nat) {
+    var count = {}, best = null;
+    for (var i = 0; i < nat.length; i++) {
+      var k = count[nat[i].name] = (count[nat[i].name] || 0) + 1;
+      if (!best || k > best.k) best = { name: nat[i].name, k: k };
+    }
+    return best && best.k >= 2 && best.k * 2 > nat.length ? best : null;
+  }
+
   // What the card shows on date s, or null when the data cannot answer for that date.
   function view(data, s) {
     if (!data || !data.h || !data.countries || !Array.isArray(data.years)) return null;
@@ -71,8 +83,16 @@
       text = (one ? nat[0].name : 'a public holiday') + ' in ' + list(names);
       label = 'Today: ' + text;
     } else {
-      text = 'a public holiday in ' + n + ' countries, ' + names.slice(0, MAX_NAMED).join(', ')
-        + ' and ' + (n - MAX_NAMED) + ' more';
+      var top = shared(nat);
+      if (top && top.name.length <= MAX_HOLIDAY) {
+        // Most of the countries off share one holiday: say which. Three alphabetical names
+        // out of 215 tell a reader nothing about New Year's Day; the name does. The rest are
+        // not called "other holidays": on 1 May many are the same day as "Labour Day".
+        text = top.name + ' in ' + top.k + ' countries' + (top.k < n ? ', and a public holiday in ' + (n - top.k) + ' more' : '');
+      } else {
+        text = 'a public holiday in ' + n + ' countries, ' + names.slice(0, MAX_NAMED).join(', ')
+          + ' and ' + (n - MAX_NAMED) + ' more';
+      }
       label = 'Today: ' + text;
     }
     return { date: s, n: n, ccs: nat.map(function (x) { return x.cc; }), text: text, label: label };
@@ -93,7 +113,7 @@
     }).catch(function () { return null; });
   }
 
-  var api = { REPO: REPO, FILE: FILE, localToday: localToday, national: national, view: view, attach: attach };
+  var api = { REPO: REPO, FILE: FILE, localToday: localToday, national: national, shared: shared, view: view, attach: attach };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Off = api;
