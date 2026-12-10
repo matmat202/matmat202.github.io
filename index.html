@@ -161,11 +161,11 @@ kbd{
 .graph .tip p{margin:0;color:var(--ink-2)}
 .graph .tip em{display:block;margin-top:6px;font-style:normal;font-weight:600;color:var(--ink-2);font-size:12px}
 .graph .hint{display:none}
-.graph.live .hint{display:inline}
+.graph.live .hint{display:block;margin-top:3px;padding-left:14px}  /* its OWN line: the sentence plus the hint is 98 chars, over the 90 cpl gate, and at 640px it wrapped to a 4-character orphan */
 /* No hover on a phone: there the first tap reads and the second opens (graph.js), so the
    caption says that instead of promising a hover that never comes. */
 .graph.live .hint.touch{display:none}
-@media (hover:none){.graph.live .hint.fine{display:none}.graph.live .hint.touch{display:inline}}
+@media (hover:none){.graph.live .hint.fine{display:none}.graph.live .hint.touch{display:block}}
 .graph.live canvas{touch-action:none}
 .seeking{margin:18px 0 0;font-size:15.5px;font-weight:500;color:var(--ink)}
 .seeking span{
@@ -451,7 +451,7 @@ footer a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset
     <figure class="graph" aria-hidden="true">
       <canvas id="graph"></canvas>
       <div class="tip" id="graph-tip" hidden></div>
-      <figcaption>Every site below, linked to the ones it is most alike &mdash; <span class="hint fine">hover to read, drag to pull, click to open</span><span class="hint touch">tap to read, tap again to open, drag to pull</span></figcaption>
+      <figcaption>Every site below, linked to the ones it is most alike<span class="hint fine">hover to read, drag to pull, click to open</span><span class="hint touch">tap to read, tap again to open, drag to pull</span></figcaption>
     </figure>
   </section>
 
@@ -859,7 +859,7 @@ footer a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset
   </section>
 
   <footer>
-    <span>Rebuilt <time datetime="2026-12-09T23:10:57.214850+00:00">9 December 2026</time> from the GitHub API &mdash; every public repo with Pages turned on.</span>
+    <span>Rebuilt <time datetime="2026-12-10T06:34:56.745195+00:00">10 December 2026</time> from the GitHub API &mdash; every public repo with Pages turned on.</span>
     <a href="https://github.com/matmat202">github.com/matmat202</a>
   </footer>
 </div>
