@@ -1,0 +1,24 @@
+{
+  "name": "Trainer — retrieval practice",
+  "short_name": "Trainer",
+  "description": "Retrieval-first practice across your courses: read the argument, then rebuild it. Progress is stored only on this device.",
+  "start_url": "./trainer.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1216",
+  "theme_color": "#0e1216",
+  "icons": [
+    {
+      "src": "icons/trainer-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/trainer-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
