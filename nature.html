@@ -58,6 +58,7 @@ button:hover{border-color:var(--ink-3)}
 <div class="wrap">
 <a class="back" href="./">&larr; matmat202</a>
 <h1>Nature's intricacies</h1>
+<p class="sub"><a href="nature-lab.html">All 64 investigations &rsaquo;</a> &mdash; these eight are the ones that replay.</p>
 <p class="lede">Eight small pieces of physics that do the opposite of what you would guess.
 A ball that comes back to you from under a desk. A pendulum that stands on its head. Three
 balls that collide infinitely often in finite time.</p>
@@ -205,7 +206,14 @@ const got = await Promise.all(SIMS.map((s) =>
   fetch(`nature/${s}.json`).then((r) => r.ok ? r.json() : null).catch(() => null)));
 grid.innerHTML = "";
 let n = 0;
-got.forEach((d) => { if (!d) return; n++; const el = card(d); grid.appendChild(el); mount(d, el); });
+got.forEach((d, i) => { if (!d) return; n++; const el = card(d);
+  /* The slug as an id, so lab.html can deep-link to one sim. `got` is SIMS.map,
+     so got[i] is SIMS[i]; the !d skip does not shift the index. Added 2026-12-23
+     when lab.html shipped 8 anchors and this page had exactly two ids, grid and
+     note -- the links matched the slug as TEXT in the page and resolved to
+     nothing. Purely additive: an id changes no layout and no style here. */
+  el.id = SIMS[i];
+  grid.appendChild(el); mount(d, el); });
 document.getElementById("note").textContent = n === SIMS.length
   ? `${n} simulations, every number computed by the gated Python in the sandbox and replayed here — the page does no physics of its own.`
   : `${n} of ${SIMS.length} simulations loaded.`;
