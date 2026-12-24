@@ -8,93 +8,142 @@
      a browser tab. icons/ and the manifest resolve when the page is SERVED (the hub
      publishes them alongside); in the single-file build they 404 harmlessly and iOS falls
      back to a screenshot, which is the right trade for keeping that build self-contained. -->
-<meta name="theme-color" content="#0e1216">
+<meta name="theme-color" content="#121A24">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trainer">
 <link rel="apple-touch-icon" href="icons/trainer-180.png">
 <link rel="manifest" href="trainer.webmanifest">
 <style>
+/* THE PROBLEM-SET SHEET. Built to DESIGN.md -- change that first. Quadrille paper, a red
+   margin rule, exercise numbers hanging in the margin, stems set like a textbook, controls
+   in the working space. Sections are slips on the sheet, not floating shadowed cards: only
+   controls take a radius, and there is no global shadow. */
 :root{
-  --ink:#14181d; --ink-2:#424a54; --ink-3:#5a626b;
-  --bg:#f5f6f8; --card:#fff; --line:#e0e4e9;
-  --go:#1c6b4a; --go-soft:#e3f1ea;
-  --no:#8c3d2a; --no-soft:#f8e9e4;
-  --key:#2a5f8f; --key-soft:#e5eef6;
-  --gold:#8a6410; --gold-soft:#f8efd9;
-  --r:12px; --shadow:0 1px 2px rgba(16,22,30,.06),0 3px 12px rgba(16,22,30,.05);
-  --f:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --fm:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --ink:#17202B; --ink-2:#3A4552; --ink-3:#5B6470;          /* pen, pen-light, graphite */
+  --bg:#F4F6F8; --card:#FFFFFF; --line:#D5DDE6; --grid:#E3E9EF;
+  --go:#1E6B45; --go-soft:#E4F2EA;
+  --no:#B4233F; --no-soft:#FBE9EC;                           /* the margin red */
+  --key:#2346A0; --key-soft:#E6EBF8;                         /* ballpoint blue */
+  --gold:#6E5A00; --gold-soft:#FBF1B8;                       /* highlighter */
+  --r:6px;
+  --fd:"Iowan Old Style","Palatino Linotype",Palatino,"STIX Two Text","Latin Modern Roman","Book Antiqua",serif;
+  --f:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+  --fm:ui-monospace,"SF Mono",SFMono-Regular,Menlo,"DejaVu Sans Mono",monospace;
+  --margin:44px;
 }
+/* DARK IS A BLUEPRINT SHEET, designed rather than inverted: blue-slate ground, a fainter
+   grid, the margin rule kept but warmed so it still reads as red on blue. */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --ink:#e8edf2; --ink-2:#a9b3bd; --ink-3:#7f8a94;
-  --bg:#0e1216; --card:#171c21; --line:#282f38;
-  --go:#6cc49c; --go-soft:#112a20;
-  --no:#e0937a; --no-soft:#331d16;
-  --key:#79b0dd; --key-soft:#122636;
-  --gold:#d6ab57; --gold-soft:#302612;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 3px 12px rgba(0,0,0,.3);
+  --ink:#E4EAF1; --ink-2:#B7C1CC; --ink-3:#8E99A6;
+  --bg:#121A24; --card:#182331; --line:#2A3747; --grid:#1A2532;
+  --go:#7FD1A4; --go-soft:#14291F;
+  --no:#FF8A9B; --no-soft:#33171E;
+  --key:#93AEFF; --key-soft:#1B2745;
+  --gold:#F0D66A; --gold-soft:#302A10;
 }}
+@media (min-width:700px){:root{--margin:64px}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f);
-  font-size:16px;line-height:1.5;padding-block:18px}
-.wrap{max-width:720px;margin:0 auto;padding:0 16px}
-h1{font-size:20px;margin:0 0 2px;letter-spacing:-.015em}
-h2{font-size:16px;margin:22px 0 8px;letter-spacing:-.01em}
-.sub{color:var(--ink-3);font-size:12.5px;margin:0 0 14px}
+/* Native date pickers and selects follow the theme only when told the page has both. */
+:root{color-scheme:light dark}
+:root[data-theme="light"]{color-scheme:light}
+input[type=date],select{background:var(--card);color:var(--ink);border:1px solid var(--ink-3);
+  border-radius:var(--r);padding:6px 8px;font-family:var(--fm)}
+.unit .rowbtns button{text-align:left}
+body{margin:0;color:var(--ink);font-family:var(--f);font-size:16px;line-height:1.5;
+  background-color:var(--bg);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),
+                   linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;background-position:-1px -1px}
+.wrap{max-width:760px;margin:0 auto;padding:22px 16px 28px calc(var(--margin) + 4px);
+  position:relative;min-height:100vh}
+/* the margin rule: two hairlines, as on a real pad */
+.wrap::before{content:"";position:absolute;top:0;bottom:0;left:calc(var(--margin) - 10px);
+  width:3px;border-left:1px solid var(--no);border-right:1px solid var(--no);opacity:.55;
+  pointer-events:none}
+h1{font-family:var(--fd);font-size:27px;font-weight:600;line-height:1.15;margin:0 0 4px;
+  letter-spacing:-.005em}
+h2{font-family:var(--fd);font-size:19px;font-weight:600;margin:26px 0 8px;
+  padding-bottom:4px;border-bottom:1px solid var(--ink-3)}
+h3{font-family:var(--fd);font-weight:600}
+.sub{color:var(--ink-2);font-size:13.5px;margin:0 0 16px;max-width:58ch}
 a{color:var(--key)}
-button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);
-  background:var(--card);color:var(--ink);padding:10px 14px}
-button:focus-visible{outline:2px solid var(--key);outline-offset:-3px}
-/* .primary's BACKGROUND is var(--key), so the inset ring above was blue drawn on blue --
-   the contrast audit measured 0.01px of visible ring, i.e. none. Its ring goes OUTSIDE and
-   takes --ink, which is near-black on the light theme and near-white on the dark one, so
-   it contrasts with the blue button in both. --key is not redefined in the dark block. */
+button{font:inherit;font-size:15px;cursor:pointer;border-radius:var(--r);
+  border:1px solid var(--line);border-bottom-width:2px;background:var(--card);
+  color:var(--ink);padding:9px 14px}
+button:hover:not(:disabled){border-color:var(--ink-3)}
+button:focus-visible{outline:2px solid var(--key);outline-offset:2px}
+/* .primary's BACKGROUND is var(--key), so a ring in --key on it is blue drawn on blue --
+   the contrast audit once measured 0.01px of visible ring, i.e. none. Its ring takes
+   --ink and sits outside, which contrasts with the blue in both themes. */
 .primary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button:disabled{opacity:.55;cursor:default}
 .primary{background:var(--key);border-color:var(--key);color:#fff;font-weight:600}
-.pill.low{background:#b3261e;border-color:#b3261e;color:#fff}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .primary{color:#0d1116}}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-.pill{background:var(--card);border:1px solid var(--line);border-radius:999px;
-  padding:4px 11px;font-size:12px;font-family:var(--fm);box-shadow:var(--shadow)}
-.pill b{font-variant-numeric:tabular-nums}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
-  box-shadow:var(--shadow);padding:13px 15px;margin-bottom:10px}
-.unit{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
-.unit h3{margin:0 0 2px;font-size:15.5px}
-.unit p{margin:0;font-size:12.5px;color:var(--ink-3)}
-.ring{width:44px;height:44px;flex:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .primary{color:#0F1620}}
+.pill.low{background:var(--no);border-color:var(--no);color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pill.low{color:#0F1620}}
+/* Counters, not pills: a ruled tag in the utility face, like a margin tally. */
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:2px;
+  padding:3px 9px;font-size:12.5px;font-family:var(--fm);color:var(--ink-2)}
+.pill b{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.pill.low b{color:inherit}   /* the alarm pill's numerals stay on its own ink, not --ink on red */
+.card{background:var(--card);border:1px solid var(--line);border-radius:2px;
+  padding:14px 16px;margin-bottom:12px;position:relative}
+.unit{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+.unit h3{margin:0 0 2px;font-size:17px}
+.unit p{margin:0;font-size:13px;color:var(--ink-2)}
+.ring{width:46px;height:46px;flex:none}
 .ring text{font:600 12px var(--fm);fill:var(--ink-2)}
-.tagline{font-size:11px;color:var(--gold);background:var(--gold-soft);
-  border-radius:999px;padding:1px 8px;font-family:var(--fm);display:inline-block}
-.stem{font-size:16.5px;line-height:1.5;margin:4px 0 14px}
+.tagline{font-size:11.5px;color:var(--gold);background:var(--gold-soft);
+  padding:1px 6px;font-family:var(--fm);display:inline-block}
+/* An exercise number hangs in the margin, left of the rule, as on a problem sheet. */
+.exno{position:absolute;left:calc(-1 * var(--margin) + 2px);top:15px;width:calc(var(--margin) - 20px);
+  text-align:right;font:600 13px var(--fm);color:var(--ink-3);font-variant-numeric:tabular-nums}
+.exno.q{font:italic 700 20px var(--fd);top:9px;color:var(--gold)}
+.stem{font-family:var(--fd);font-size:18.5px;line-height:1.45;margin:2px 0 14px}
 .opt{display:block;width:100%;text-align:left;margin-bottom:8px;padding:11px 13px}
 .opt.right{background:var(--go-soft);border-color:var(--go)}
 .opt.wrong{background:var(--no-soft);border-color:var(--no)}
-.fb{border-left:3px solid var(--line);padding:2px 0 2px 11px;margin:10px 0 0;
-  font-size:14px;color:var(--ink-2)}
+.fb{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:12px 0 0;
+  font-size:14.5px;color:var(--ink-2)}
 .fb.right{border-color:var(--go)} .fb.wrong{border-color:var(--no)}
-.src{font-family:var(--fm);font-size:11px;color:var(--ink-3);margin-top:9px}
-input[type=text]{font:inherit;padding:10px 12px;border-radius:10px;
-  border:1px solid var(--line);background:var(--bg);color:var(--ink);width:160px}
+/* Q.E.D. A correct answer's working closes with the tombstone, flush right. */
+.fb.right::after{content:"\220E";display:block;text-align:right;color:var(--go);
+  font-size:15px;line-height:1;margin-top:4px}
+.lvl{margin:-6px 0 16px} .lvl .prog{margin-bottom:5px}
+.rank{font-family:var(--fd);font-style:italic}
+/* The "I guessed" toggle. Pressed reads as a state, not a colour alone: the label changes,
+   and it takes the highlighter. */
+.guess[aria-pressed="true"]{border-style:dashed;border-color:var(--gold);
+  background:var(--gold-soft);color:var(--ink);font-weight:600}
+.src{font-family:var(--fm);font-size:11.5px;color:var(--ink-3);margin-top:9px}
+input[type=text]{font:inherit;font-size:16px;padding:9px 12px;border-radius:var(--r);
+  border:1px solid var(--ink-3);background:var(--card);color:var(--ink);width:160px;
+  font-family:var(--fm)}
 .steps li{margin-bottom:7px}
 .chosen{counter-reset:s;list-style:none;padding:0;margin:0 0 10px}
-.chosen li{counter-increment:s;background:var(--key-soft);border:1px solid var(--key);
-  border-radius:9px;padding:8px 11px;margin-bottom:6px;font-size:14.5px}
+.chosen li{counter-increment:s;background:var(--key-soft);border-left:3px solid var(--key);
+  padding:8px 11px;margin-bottom:6px;font-size:15px}
 .chosen li::before{content:counter(s) ". ";font-family:var(--fm);color:var(--key);
   font-weight:600}
-.prog{height:5px;background:var(--line);border-radius:999px;overflow:hidden;margin:10px 0 16px}
-.prog i{display:block;height:100%;background:var(--key);transition:width .25s}
-.note{font-size:13px;color:var(--ink-2);background:var(--bg);border-radius:9px;
-  padding:9px 11px;margin-top:10px}
-ul.how{font-size:13px;color:var(--ink-2);padding-left:18px;margin:6px 0 0}
+/* THE RULER. Progress is read off a scale with ticks every tenth, not a loading pill. */
+.prog{position:relative;height:10px;margin:10px 0 16px;
+  background:repeating-linear-gradient(90deg,var(--ink-3) 0 1px,transparent 1px 10%) left top/100% 5px no-repeat,
+             linear-gradient(var(--line),var(--line)) left bottom/100% 4px no-repeat}
+.prog::after{content:"";position:absolute;right:0;top:0;width:1px;height:5px;background:var(--ink-3)}
+.prog i{position:absolute;left:0;bottom:0;display:block;height:4px;background:var(--key);
+  transition:width .25s}
+.note{font-size:14px;color:var(--ink-2);background:var(--key-soft);
+  border-left:3px solid var(--key);padding:9px 12px;margin-top:10px}
+.note.lvlup{background:var(--go-soft);border-color:var(--go)}
+ul.how{font-size:14px;color:var(--ink-2);padding-left:18px;margin:6px 0 0}
 ul.how li{margin-bottom:4px}
 .rowbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 sup,sub{font-size:.72em}
 .ovl{text-decoration:overline}
-footer{margin-top:24px;padding-top:12px;border-top:1px solid var(--line);
-  font-size:11.5px;color:var(--ink-3)}
+footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--ink-3);
+  font-size:12px;color:var(--ink-3);font-family:var(--fm)}
 </style>
 <div class="wrap" id="app"></div>
 <script>
@@ -262,12 +311,13 @@ function scheduleDays(lvl){
 function grade(id, ok, partial){
   const it = S.items[id] || (S.items[id]={lvl:0,seen:0,right:0,due:0});
   it.seen++;
-  if(ok){ it.right++; it.lvl=Math.min(it.lvl+1,LADDER.length-1); S.xp+=10; }
+  if(ok){ it.right++; it.lvl=Math.min(it.lvl+1,LADDER.length-1); S.xp+=10; it.sure=it.seen; }
   else  { it.lvl=0; S.xp+=2+(partial||0); }          // XP for showing up, more for right
   /* `partial` is only ever non-zero for an order item that got most of the sequence.
      It does NOT touch lvl: an argument you could not reproduce is due again today,
      which is the honest schedule for it. */
   it.due = Date.now() + scheduleDays(it.lvl)*DAY;
+  syncSoon();                    // best-effort; never blocks the answer being recorded
   const d=new Date().toISOString().slice(0,10);
   if(!S.days.includes(d)) S.days.push(d);
   save();
@@ -281,8 +331,45 @@ function strength(id){
   const win = Math.max(LADDER[it.lvl],1)*DAY;
   return Math.max(0, (1-over/win)) * it.lvl/(LADDER.length-1);
 }
+/* RIGHT BUT UNSURE. A right answer the user could not justify is not mastery, and until
+   this existed the scheduler advanced it exactly like a confident one. Two STAMPS rather
+   than a boolean, because the sync merge must be able to RETIRE a flag: `shaky` is the
+   answer count at which "I guessed" was pressed, `sure` the count of the last confident
+   right answer (grade() writes it), and the item is unsure while shaky > sure. Both are
+   per-item, so -- like `miss` -- no DEFAULTS merge covers them: every read must tolerate
+   their absence, which the `||0` does. */
+function isShaky(it){ return !!it && (it.shaky||0) > (it.sure||0); }
+function shakyCount(){ let n=0; for(const id in S.items) if(isShaky(S.items[id])) n++; return n; }
+const snap = o => o==null ? null : JSON.parse(JSON.stringify(o));
+/* Toggle the flag on one answered-right entry {q, before, after, xpBefore}. ON undoes the
+   advance grade() just made: the level stays where it was BEFORE this answer and the item
+   comes back on the first rung, as a near miss would -- and it earns half the XP. OFF
+   restores exactly what grade() wrote. Snapshots, not arithmetic, so the two directions
+   cannot drift apart however many times it is pressed. */
+function setGuessed(e, on){
+  if(!e.after) return;
+  if(on){
+    const it=S.items[e.q.id]=snap(e.after), b=e.before||{};
+    it.lvl = b.lvl||0;
+    if(b.sure) it.sure=b.sure; else delete it.sure;
+    it.shaky = it.seen;
+    /* The FIRST rung, never rung zero: rung zero is "due now", which is what a miss gets,
+       and a guess that happened to be right sits between a miss and a pass. */
+    it.due = Date.now() + scheduleDays(1)*DAY;
+    S.xp = e.xpBefore + 5;
+  } else {
+    S.items[e.q.id]=snap(e.after); S.xp = e.xpBefore + 10;
+  }
+  e.guessed=on; save(); syncSoon();
+}
 function lessonMastery(l){ const xs=l.items.map(i=>strength(i.id)); return xs.length? xs.reduce((a,b)=>a+b,0)/xs.length : 0; }
-function unitMastery(u){ const xs=u.lessons.map(lessonMastery); return xs.length? xs.reduce((a,b)=>a+b,0)/xs.length : 0; }
+/* ITEM-WEIGHTED above the lesson, not an average of averages. Averaging lessons made a
+   2-item lesson move a unit (and the level) as much as a 10-item one: on Stats 200, whose
+   lessons run 2..10 items because they follow the user's own review document, one median
+   lesson mastered read 14.3% of the course where it is 8.3% of the material (measured by
+   a peer, 2026-12-24). The rings and the level read these same functions, so they agree. */
+function meanStrength(items){ return items.length ? items.reduce((a,i)=>a+strength(i.id),0)/items.length : 0; }
+function unitMastery(u){ return meanStrength(u.lessons.flatMap(l=>l.items)); }
 function dueItems(all){ return all.filter(i=>{const it=S.items[i.id]; return !it || it.due<=Date.now();}); }
 function streak(){
   const ds=[...S.days].sort().reverse(); if(!ds.length) return 0;
@@ -304,6 +391,59 @@ let DATA=null, C=null, view={name:"home"};
    courses (the suite enforces it), so S.items stays one flat map and a course switch
    never disturbs another course's schedule. */
 const CKEY="trainer.course";
+/* ---------------------------------------------------------------- progress sync
+   One history across devices, kept on the user's own machine. The app stays on Pages so
+   it loads and works offline whether or not that machine is on; this is a best-effort
+   convergence on top, never a dependency.
+
+   HTTPS is not optional: this page is https and a browser blocks any call to
+   http://100.x.x.x as mixed content, whatever CORS says. The endpoint is the machine's
+   MagicDNS name with a real certificate, reachable only on the tailnet.
+
+   EVERY failure here is silent to the app and visible in one line of status -- off the
+   tailnet, machine asleep, service down, DNS unresolved all mean "work locally and try
+   later", never "stop". */
+const SYNC = "https://matmat202-stealth-16studio-a13vg.tail0aba14.ts.net:8445/progress";
+const SYNC_ORIGIN = "https://matmat202.github.io";   // sync.py ORIGIN; must match it
+let syncState = "idle";          // idle | syncing | ok | offline
+let syncTimer = null;
+
+async function syncPush(){
+  /* POST the whole local state; the server merges and returns what both sides should
+     hold, and we adopt that. The merge lives on the SERVER so there is one
+     implementation rather than two that can disagree. */
+  /* ONLY FROM THE ONE ORIGIN THE STORE ACCEPTS. sync.py refuses every other origin, so
+     from file:// (the double-clicked stats200.html), localhost, or a test harness the
+     call can only fail -- and it failed LOUDLY: a CORS error in the console, which redded
+     the render gate and all four bin/audit combinations once the endpoint went live.
+     Not attempting it is the honest state: this device's progress, stored here. */
+  if(location.origin!==SYNC_ORIGIN) return;
+  try{
+    syncState="syncing";
+    const r = await fetch(SYNC, {method:"POST", headers:{"Content-Type":"application/json"},
+                                body: JSON.stringify(S)});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const merged = await r.json();
+    if(merged && merged.items){ S = Object.assign(DEFAULTS(), merged); save(); }
+    syncState="ok";
+  }catch(e){
+    syncState="offline";
+  }
+  const n=document.getElementById("syncline"); if(n) n.textContent=syncLine();
+}
+
+/* Debounced: ten answers in a minute is one sync, not ten. */
+function syncSoon(){
+  if(syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(()=>{ syncTimer=null; syncPush(); }, 4000);
+}
+
+function syncLine(){
+  return syncState==="ok"      ? "Progress synced to your machine."
+       : syncState==="syncing" ? "Syncing\u2026"
+       : syncState==="offline" ? "Working offline \u2014 this device only; it will sync when your machine is reachable."
+       : "Progress is stored on this device.";
+}
 function pickCourse(){
   let id=null; try{ id=localStorage.getItem(CKEY); }catch(e){}
   return DATA.courses.find(c=>c.id===id) || DATA.courses[0];
@@ -319,8 +459,47 @@ function missCount(){
   for(const id in S.items){ const m=S.items[id].miss; if(m) n+=Object.keys(m).length; }
   return n;
 }
-function courseMastery(c){
-  const xs=c.units.map(unitMastery); return xs.length? xs.reduce((x,y)=>x+y,0)/xs.length : 0;
+function courseMastery(c){ return meanStrength(c.units.flatMap(u=>u.lessons.flatMap(l=>l.items))); }
+/* LEVELS ARE HELD, NOT EARNED. A level is read off courseMastery -- the same decayed
+   number the rings and the "% mastered" pill show -- so it can FALL: stop reviewing and
+   the items decay past their intervals, and the level says so. A lifetime counter that
+   only rises rewards grinding over learning; XP stays as that counter, honestly labelled
+   effort, and buys nothing. Per course, because the user studies one course at a time.
+
+   The ranks are the stages a mathematical idea passes through on its way to being
+   usable: written down, defined, seen in an example, proved small, proved in general,
+   a consequence drawn, the main result -- and finally closed. Corollary sits BELOW
+   Theorem: it follows from one and is usually the lesser result, and the audience here
+   is exactly the one that would notice the reverse. Thresholds are fractions of the course held. The
+   steps widen because each item's strength is lvl/4 of the ladder: holding 85% means
+   most of the course sitting on 7- and 16-day intervals, which only spaced review
+   reaches -- cramming cannot. */
+const RANKS=[
+  {at:0,    name:"Blank page"},
+  {at:0.02, name:"Notation"},
+  {at:0.06, name:"Definition"},
+  {at:0.12, name:"Example"},
+  {at:0.20, name:"Lemma"},
+  {at:0.32, name:"Proposition"},
+  {at:0.48, name:"Corollary"},
+  {at:0.65, name:"Theorem"},
+  {at:0.85, name:"Q.E.D."}];
+function levelOf(c){
+  const f=courseMastery(c);
+  let n=0; while(n+1<RANKS.length && f>=RANKS[n+1].at) n++;
+  const nx=RANKS[n+1]||null;
+  return {n, name:RANKS[n].name, f, next:nx?nx.name:null, at:nx?nx.at:1,
+          /* progress across THIS rank's band, 0..1, for the bar */
+          band: nx ? (f-RANKS[n].at)/(nx.at-RANKS[n].at) : 1};
+}
+/* The sentence under the level. It names the next rank and what reaching it takes, in
+   the units the user controls -- percentage points of the course held -- and it says
+   plainly when the level is being held up by items about to decay. */
+function levelLine(c){
+  const L=levelOf(c);
+  if(!L.next) return `Level ${L.n}, ${L.name} — the whole course held. Keep it from decaying.`;
+  const pts=Math.max(1, Math.ceil((L.at-L.f)*100));
+  return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
   return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[]);
@@ -474,10 +653,14 @@ function home(){
    <h1>${esc(C.course)}</h1>
    <p class="sub">${tex(C.subtitle)}</p>
    <div class="bar">
-     <span class="pill">XP <b>${S.xp}</b></span>
+     <span class="pill">Lv <b>${levelOf(C).n}</b> · <span class="rank">${esc(levelOf(C).name)}</span></span>
      <span class="pill">streak <b>${streak()}</b>d</span>
      <span class="pill">due now <b>${due}</b></span>
+     <span class="pill">XP <b>${S.xp}</b></span>
    </div>
+   <div class="lvl" id="lvlbar"><div class="prog" role="progressbar" aria-label="progress to the next level"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(levelOf(C).band*100)}"><i style="width:${Math.round(levelOf(C).band*100)}%"></i></div>
+     <p class="src" id="lvlline">${esc(levelLine(C))}</p></div>
    <div class="card" style="margin-bottom:14px;padding:11px 13px">
      <label for="examdate" style="font-size:13px"><b>Exam date</b></label>
      <!-- 16px, NOT 13: iPhone Safari zooms the whole page in when a field smaller than
@@ -499,6 +682,7 @@ function home(){
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
+     ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
    </div>
    <h2>Units</h2>
    ${C.units.map(u=>`
@@ -512,7 +696,7 @@ function home(){
        </div>
        ${ring(unitMastery(u))}
      </div>`).join("")}
-   <footer>${esc(provLine(C))} Progress is stored only in this browser.</footer>`;
+   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span></footer>`;
   const ed=document.getElementById("examdate");
   if(ed) ed.onchange=()=>{
     /* Clearing the field removes the anchor rather than storing "", which would sit in
@@ -534,6 +718,8 @@ function home(){
   if(gc) gc.onclick=()=>{view={name:"courses"};render();};
   const gm=document.getElementById("go-misses");
   if(gm) gm.onclick=()=>{view={name:"misses"};render();};
+  const gs=document.getElementById("go-shaky");
+  if(gs) gs.onclick=()=>{view={name:"shaky"};render();};
   el.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{
     const u=C.units.find(x=>x.id===b.dataset.u), l=u.lessons.find(x=>x.id===b.dataset.l);
     startSession(l.items.slice(), `${u.name} — ${l.name}`, l.idea, false,
@@ -777,7 +963,7 @@ function startSession(items, title, idea, examMode, readText, key, minutes){
            overnight and the user is timed out before answering anything. A reload
            abandons the sitting, which is the right outcome for a measurement. */
         endsAt: examMode && minutes ? Date.now()+minutes*6e4 : 0,
-        startedAt: Date.now(), expired:false};
+        startedAt: Date.now(), expired:false, lvlStart: C ? levelOf(C).n : 0};
   /* First time through a lesson that HAS an exposition, read it. After that go straight
      to the questions -- the header keeps a way back in. Exams never divert: an exam is a
      measurement, and reading the argument first would measure something else. */
@@ -810,7 +996,7 @@ function sessionView(){
     <div class="prog"><i style="width:${pct}%"></i></div>
     ${sess.i===0&&sess.idea?`<div class="note">${tex(sess.idea)}</div>`:""}
     ${sess.readText?`<div class="rowbtns"><button id="reread">Read the argument</button></div>`:""}
-    <div class="card"><div class="stem">${tex(q.stem)}</div>${body}
+    <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>${body}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button></div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -874,7 +1060,9 @@ function isRight(q,a){
 function answer(q,a){
   const ok=isRight(q,a);
   const od = q.kind==="order" ? orderDetail(q,a) : null;
+  const before=snap(S.items[q.id]), xpBefore=S.xp;
   grade(q.id, ok, od && !ok ? Math.round(6*od.placed/od.n) : 0);
+  const entry={q,a,ok, before, xpBefore, after: ok ? snap(S.items[q.id]) : null, guessed:false};
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
      -- and until now it was discarded at the end of the session. Counting it is what turns
@@ -893,7 +1081,7 @@ function answer(q,a){
     const it=S.items[q.id]; it.miss = it.miss || {};
     it.miss[a] = (it.miss[a]||0) + 1; save();
   }
-  sess.answers.push({q,a,ok}); if(ok)sess.right++;
+  sess.answers.push(entry); if(ok)sess.right++;
   if(sess.exam){ next(); return; }                    // exam: hold feedback to the end
   // Feedback keyed to the OPTION CHOSEN, which is the whole point of the distractors.
   let f="";
@@ -932,12 +1120,33 @@ function answer(q,a){
   document.getElementById("fb").innerHTML=
     `<div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div>
      <div class="src">source: ${esc(q.src)}</div>
-     <div class="rowbtns"><button class="primary" id="nextq">Continue</button></div>`;
+     <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
+       ${ok?guessBtn(entry,"guessq"):""}</div>`;
+  if(ok) wireGuess(entry,"guessq");
   document.getElementById("nextq").onclick=next;
   document.getElementById("nextq").focus();
 }
+/* One control, offered only after a RIGHT answer. aria-pressed carries the state, so it
+   reads as a toggle to a screen reader rather than as a one-shot action. */
+function guessBtn(e,id){
+  return `<button class="guess" id="${id}" aria-pressed="${e.guessed}">${
+    e.guessed?"Marked: I guessed (undo)":"I guessed / wasn't sure"}</button>`;
+}
+function wireGuess(e,id){
+  const b=document.getElementById(id); if(!b) return;
+  b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); };
+}
 function next(){ sess.i++; sess.pick=null; sess.shuf=null; render(); }
 
+/* What this session did to the level, in either direction. A drop is reported as
+   plainly as a rise: a wrong answer resets an item, and the level is the truth about
+   what is held, not a reward to protect. */
+function levelChange(){
+  const L=levelOf(C), a=sess.lvlStart;
+  if(L.n>a) return `<div class="note lvlup" id="lvlchange"><b>Level ${L.n}: ${esc(L.name)}.</b> Up from ${esc(RANKS[a].name)} — that is what you now hold, not what you have done.</div>`;
+  if(L.n<a) return `<div class="note" id="lvlchange"><b>Down to level ${L.n}, ${esc(L.name)}.</b> Missed items go back to the start of their ladder; the next reviews win it back.</div>`;
+  return `<p class="src" id="lvlchange">${esc(levelLine(C))}</p>`;
+}
 function resultsView(){
   stopClock();
   const n=sess.items.length, r=sess.right;
@@ -951,6 +1160,7 @@ function resultsView(){
    <div class="bar"><span class="pill">${r} / ${n} right</span>
      <span class="pill">XP <b>${S.xp}</b></span>
      <span class="pill">streak <b>${streak()}</b>d</span></div>
+   ${levelChange()}
    ${sess.exam&&sess.expired?`<div class="note"><b>Time.</b> The ${unreached} question${
        unreached===1?"":"s"} you did not reach ${unreached===1?"is":"are"} left ungraded and
        unscheduled — not reaching one is not the same as getting it wrong, so nothing has
@@ -958,7 +1168,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${(sess.exam?sess.answers:wrong).map(x=>`
+   ${(sess.exam?sess.answers:wrong).map((x,k)=>`
      <div class="card">
        <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
        <div class="fb ${x.ok?"right":"wrong"}">${x.ok?"<b>Right.</b> ":"<b>Missed.</b> "}${
@@ -966,8 +1176,10 @@ function resultsView(){
             : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. `)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        <div class="src">source: ${esc(x.q.src)}</div>
+       ${x.ok?`<div class="rowbtns">${guessBtn(x,"guess-"+k)}</div>`:""}
      </div>`).join("") || `<div class="card">Nothing missed.</div>`}
    <div class="rowbtns"><button class="primary" id="home">Back to units</button></div>`;
+  if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
 }
 
@@ -1029,6 +1241,37 @@ function missView(){
   document.getElementById("miss-back").onclick=()=>{view={name:"home"};render();};
 }
 
+/* The other half of "what you keep missing": answers that were right and should not be
+   trusted yet. Grouped by course, current course first, and one button drills exactly
+   these. An item leaves this list when it is next answered right WITHOUT the flag. */
+function shakyItems(){
+  const out=[];
+  const order=[C, ...DATA.courses.filter(c=>c!==C)];
+  for(const c of order) for(const u of c.units) for(const l of u.lessons) for(const q of l.items)
+    if(isShaky(S.items[q.id])) out.push({q,c,u,l});
+  return out;
+}
+function shakyView(){
+  const rows=shakyItems();
+  el.innerHTML = `
+   <h1>Right but unsure</h1>
+   <p class="sub">Answers you got right but marked as a guess. They were scheduled as near
+     misses; one confident right answer takes an item off this list.</p>
+   ${rows.length?`<div class="rowbtns" style="margin-bottom:14px">
+       <button class="primary" id="shaky-go">Review these (${Math.min(rows.length,12)})</button></div>`:""}
+   ${rows.length?rows.map(r=>`
+     <div class="card"><span class="exno q" aria-hidden="true">?</span>
+       <div class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${esc(r.l.name)}</div>
+       <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
+     </div>`).join(""):`<div class="card">Nothing flagged. After a right answer, press
+       “I guessed” when you could not have said why.</div>`}
+   <div class="rowbtns"><button id="shaky-back">Back</button></div>`;
+  const go=document.getElementById("shaky-go");
+  if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,12), "Right but unsure",
+    "Each of these you answered right once without being sure. Answer it again — and only leave the guess flag off if you could explain it.", false);
+  document.getElementById("shaky-back").onclick=()=>{view={name:"home"};render();};
+}
+
 function coursesView(){
   el.innerHTML = `
    <h1>${esc(DATA.app)}</h1>
@@ -1041,6 +1284,7 @@ function coursesView(){
        <div class="bar">
          <span class="pill">${c.item_count} questions</span>
          <span class="pill">${c.units.length} units</span>
+         <span class="pill">Lv ${levelOf(c).n} · ${esc(levelOf(c).name)}</span>
          <span class="pill">${Math.round(courseMastery(c)*100)}% mastered</span>
          <span class="pill">due <b>${dueItems(courseItems(c)).length}</b></span>
          ${examPill(c)}
@@ -1058,6 +1302,7 @@ function render(){
   if(view.name==="courses") return coursesView();
   if(view.name==="plan") return planView();
   if(view.name==="misses") return missView();
+  if(view.name==="shaky") return shakyView();
   if(view.name==="exams") return examsView();
   if(view.name==="how") return howView();
   return home();
@@ -21219,6 +21464,6 @@ const EMBEDDED={
   }
  ]
 };
-Promise.resolve(EMBEDDED).then(j=>{DATA=j;C=pickCourse();render();})
+Promise.resolve(EMBEDDED).then(j=>{DATA=j;C=pickCourse();render();syncPush();})
  .catch(e=>{el.innerHTML=`<h1>Stats 200</h1><p class="sub">Could not load content.json — ${esc(e.message)}</p>`;});
 </script>
