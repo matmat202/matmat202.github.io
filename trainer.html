@@ -109,9 +109,30 @@ button:disabled{opacity:.55;cursor:default}
   font-size:14.5px;color:var(--ink-2)}
 .fb.right{border-color:var(--go)} .fb.wrong{border-color:var(--no)}
 /* Q.E.D. A correct answer's working closes with the tombstone, flush right. */
-.fb.right::after{content:"\220E";display:block;text-align:right;color:var(--go);
-  font-size:15px;line-height:1;margin-top:4px}
-.lvl{margin:-6px 0 16px} .lvl .prog{margin-bottom:5px}
+.fb.right::after{content:"\220E";display:block;width:fit-content;margin:4px 0 0 auto;
+  color:var(--go);font-size:15px;line-height:1}
+/* MOTION: three events and no others -- a right answer, a level gained, a streak
+   extended -- because scattered effects are themselves the tell. Each one moves something
+   ALREADY VISIBLE (scale/rotate from a complete first frame), never fades or slides in
+   from nothing, so a frozen first frame, a screenshot, or reduced motion all show the
+   finished state. */
+@keyframes stamp{0%{transform:scale(1.9) rotate(-14deg)}100%{transform:none}}
+@keyframes bump{0%{transform:scale(1.18)}100%{transform:none}}
+/* a right answer: the tombstone is stamped down, like a QED pressed onto the page */
+.live .fb.right::after{animation:stamp .32s cubic-bezier(.2,.9,.3,1.25) both}
+/* a level gained: the new rank is stamped the same way -- the one shared gesture means
+   "this is now established" */
+.lvlup .rank{display:inline-block;animation:stamp .45s cubic-bezier(.2,.9,.3,1.25) .1s both}
+/* a streak extended: the tally ticks */
+.pill.bump{animation:bump .4s ease-out both;border-color:var(--go)}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+.lvl{margin:0} .lvl .prog{margin-bottom:5px}
+/* the companion sits in the margin's working space beside the level it reads */
+.lvlrow{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center;margin:-4px 0 16px}
+.fig{display:block;overflow:visible}
+.cfig{float:right;margin:-4px -4px 0 8px} .cfig .fig{width:64px;height:59px}
 .rank{font-family:var(--fd);font-style:italic}
 /* The "I guessed" toggle. Pressed reads as a state, not a colour alone: the label changes,
    and it takes the highlighter. */
@@ -377,6 +398,77 @@ function streak(){
   for(;;){ const k=cur.toISOString().slice(0,10); if(ds.includes(k)){n++; cur=new Date(cur-DAY);} else break; }
   return n;
 }
+
+/* ==== FIGURES ==== the course companions. A self-contained module (no DOM, no globals
+   read but its arguments) so test/figures_test.cjs can execute it alone.
+
+   NOT MASCOTS. Each figure is drawn FROM its subject, and its drawing IS the mastery
+   reading, so a glance at it is information rather than decoration:
+     prob    a bell curve whose spread NARROWS as mastery rises -- your uncertainty
+             about the course, shrinking
+     calc    an integral sign beside a curve whose AREA fills to the fraction held
+     learn   a bead on a loss bowl that DESCENDS toward the minimum -- converging
+     sys     a binary tree whose nodes FILL IN, one per seventh held
+   And across all four, the STROKE says the level band: pencil-dashed while the course
+   is a sketch (levels 0-2), inked (3-5), solid and carrying a tombstone (6-8). Eyes give
+   it a face; nothing else is ornament. */
+const FIG_FAMILY = {stats200:"prob", cs109:"prob",
+  math51:"calc", math53:"calc", ee263:"calc", msande211:"calc",
+  cs229:"learn", cs221:"learn", cs246:"learn", cs228:"learn", cs124:"learn",
+  cs161:"sys", cs145:"sys", cs103:"sys", cs107:"sys"};
+const FIG_NAME = {prob:"the spread", calc:"the integral", learn:"the descent", sys:"the tree"};
+function figStage(n){ return n>=6 ? "solid" : n>=3 ? "inked" : "sketch"; }
+function figure(courseId, f, n){
+  f = Math.max(0, Math.min(1, +f || 0));
+  const fam = FIG_FAMILY[courseId] || "prob", st = figStage(n|0);
+  const ink = st==="sketch" ? "var(--ink-3)" : "var(--key)";
+  const dash = st==="sketch" ? ' stroke-dasharray="3 3"' : "";
+  const fill = st==="solid" ? "var(--key-soft)" : "none";
+  const S = `stroke="${ink}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"${dash}`;
+  const eyes = (x,y) => `<circle cx="${x-4}" cy="${y}" r="1.6" fill="var(--ink)"/><circle cx="${x+4}" cy="${y}" r="1.6" fill="var(--ink)"/>`;
+  const tomb = st==="solid" ? `<rect x="80" y="8" width="9" height="9" fill="var(--go)"/>` : "";
+  let body = "", meas = "";
+  if(fam==="prob"){
+    /* sd from 15 (flat, unsure) to 4.5 (sharp, sure); peak height keeps the area-ish feel */
+    const sd = 15 - 10.5*f, pts=[];
+    for(let x=6;x<=90;x+=2){ const z=(x-48)/sd; pts.push(`${x},${(78-54*Math.exp(-z*z/2)*(9/sd)**.35).toFixed(1)}`); }
+    body = `<polyline points="${pts.join(" ")}" fill="${fill}" ${S}/>
+      <line x1="6" y1="78" x2="90" y2="78" stroke="var(--ink-3)" stroke-width="1"/>` +
+      eyes(48, 78-54*(9/sd)**.35+12);
+    meas = `data-sd="${sd.toFixed(2)}"`;
+  } else if(fam==="calc"){
+    /* the area under y = curve from 34 to 34+50f is shaded */
+    const cy = x => 70 - 26*Math.sin((x-34)/50*Math.PI*0.9);
+    const x1 = 34 + 52*f, top=[];
+    for(let x=34;x<=x1+0.01;x+=2) top.push(`${x.toFixed(1)},${cy(x).toFixed(1)}`);
+    const area = f>0 ? `<polygon points="34,78 ${top.join(" ")} ${x1.toFixed(1)},78" fill="var(--key-soft)" stroke="none"/>` : "";
+    const curve=[]; for(let x=34;x<=86;x+=2) curve.push(`${x},${cy(x).toFixed(1)}`);
+    body = area + `<polyline points="${curve.join(" ")}" fill="none" ${S}/>
+      <path d="M24 14 C 14 12, 16 26, 17 46 S 18 82, 8 80" fill="none" ${S}/>
+      <line x1="30" y1="78" x2="90" y2="78" stroke="var(--ink-3)" stroke-width="1"/>` + eyes(22, 22);
+    meas = `data-area="${(x1-34).toFixed(1)}"`;
+  } else if(fam==="learn"){
+    /* bowl y = 30 + k(x-48)^2; the bead starts high on the left wall and descends */
+    const by = x => 30 + 0.04*(x-48)*(x-48), pts=[];
+    for(let x=14;x<=82;x+=2) pts.push(`${x},${by(x).toFixed(1)}`);
+    const bx = 18 + 30*f, beadY = by(bx) - 8;
+    body = `<polyline points="${pts.join(" ")}" fill="none" ${S}/>
+      <circle cx="${bx.toFixed(1)}" cy="${beadY.toFixed(1)}" r="8" fill="${st==="solid"?"var(--key-soft)":"var(--card)"}" ${S}/>` +
+      eyes(bx, beadY-1);
+    meas = `data-bead="${bx.toFixed(1)}"`;
+  } else {
+    /* seven nodes, breadth-first; the first round(7f) are filled */
+    const N=[[48,18],[30,42],[66,42],[20,68],[40,68],[56,68],[76,68]], E=[[0,1],[0,2],[1,3],[1,4],[2,5],[2,6]];
+    const k = Math.round(7*f);
+    body = E.map(([a,b])=>`<line x1="${N[a][0]}" y1="${N[a][1]}" x2="${N[b][0]}" y2="${N[b][1]}" ${S}/>`).join("") +
+      N.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i?7:10}" fill="${i<k?"var(--key)":"var(--card)"}" ${S}/>`).join("") +
+      eyes(48, 18);
+    meas = `data-filled="${k}"`;
+  }
+  return `<svg class="fig fig-${fam} fig-${st}" viewBox="0 0 96 88" width="96" height="88" role="img"
+    aria-label="${FIG_NAME[fam]}: ${Math.round(f*100)}% held" data-fam="${fam}" data-stage="${st}" ${meas}>${body}${tomb}</svg>`;
+}
+/* ==== /FIGURES ==== */
 
 /* ---------------------------------------------------------------- app */
 let DATA=null, C=null, view={name:"home"};
@@ -658,9 +750,10 @@ function home(){
      <span class="pill">due now <b>${due}</b></span>
      <span class="pill">XP <b>${S.xp}</b></span>
    </div>
+   <div class="lvlrow"><div id="figure">${figure(C.id, levelOf(C).f, levelOf(C).n)}</div>
    <div class="lvl" id="lvlbar"><div class="prog" role="progressbar" aria-label="progress to the next level"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(levelOf(C).band*100)}"><i style="width:${Math.round(levelOf(C).band*100)}%"></i></div>
-     <p class="src" id="lvlline">${esc(levelLine(C))}</p></div>
+     <p class="src" id="lvlline">${esc(levelLine(C))}</p></div></div>
    <div class="card" style="margin-bottom:14px;padding:11px 13px">
      <label for="examdate" style="font-size:13px"><b>Exam date</b></label>
      <!-- 16px, NOT 13: iPhone Safari zooms the whole page in when a field smaller than
@@ -963,7 +1056,8 @@ function startSession(items, title, idea, examMode, readText, key, minutes){
            overnight and the user is timed out before answering anything. A reload
            abandons the sitting, which is the right outcome for a measurement. */
         endsAt: examMode && minutes ? Date.now()+minutes*6e4 : 0,
-        startedAt: Date.now(), expired:false, lvlStart: C ? levelOf(C).n : 0};
+        startedAt: Date.now(), expired:false, lvlStart: C ? levelOf(C).n : 0,
+        dayNew: !S.days.includes(new Date().toISOString().slice(0,10))};
   /* First time through a lesson that HAS an exposition, read it. After that go straight
      to the questions -- the header keeps a way back in. Exams never divert: an exam is a
      measurement, and reading the argument first would measure something else. */
@@ -1118,7 +1212,7 @@ function answer(q,a){
     document.getElementById("ordergo").disabled=true;
   }
   document.getElementById("fb").innerHTML=
-    `<div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div>
+    `<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
      <div class="src">source: ${esc(q.src)}</div>
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>`;
@@ -1143,9 +1237,17 @@ function next(){ sess.i++; sess.pick=null; sess.shuf=null; render(); }
    what is held, not a reward to protect. */
 function levelChange(){
   const L=levelOf(C), a=sess.lvlStart;
-  if(L.n>a) return `<div class="note lvlup" id="lvlchange"><b>Level ${L.n}: ${esc(L.name)}.</b> Up from ${esc(RANKS[a].name)} — that is what you now hold, not what you have done.</div>`;
+  if(L.n>a) return `<div class="note lvlup" id="lvlchange"><b>Level ${L.n}: <span class="rank">${esc(L.name)}</span>.</b> Up from ${esc(RANKS[a].name)} — that is what you now hold, not what you have done.</div>`;
   if(L.n<a) return `<div class="note" id="lvlchange"><b>Down to level ${L.n}, ${esc(L.name)}.</b> Missed items go back to the start of their ladder; the next reviews win it back.</div>`;
   return `<p class="src" id="lvlchange">${esc(levelLine(C))}</p>`;
+}
+/* The streak ticks only when THIS session made today a study day -- the day key grade()
+   writes -- so it marks the moment the streak actually grew, once a day, not every
+   session. */
+function streakPill(){
+  const today=new Date().toISOString().slice(0,10);
+  const grew = sess.dayNew && S.days.includes(today);
+  return `<span class="pill${grew?" bump":""}" id="streakpill">streak <b>${streak()}</b>d${grew?" +1":""}</span>`;
 }
 function resultsView(){
   stopClock();
@@ -1159,7 +1261,7 @@ function resultsView(){
   el.innerHTML=`<h1>${esc(sess.title)} — done</h1>
    <div class="bar"><span class="pill">${r} / ${n} right</span>
      <span class="pill">XP <b>${S.xp}</b></span>
-     <span class="pill">streak <b>${streak()}</b>d</span></div>
+     ${streakPill()}</div>
    ${levelChange()}
    ${sess.exam&&sess.expired?`<div class="note"><b>Time.</b> The ${unreached} question${
        unreached===1?"":"s"} you did not reach ${unreached===1?"is":"are"} left ungraded and
@@ -1278,6 +1380,7 @@ function coursesView(){
    <p class="sub">${esc(DATA.tagline)}</p>
    ${DATA.courses.map(c=>`
      <div class="card">
+       <div class="cfig">${figure(c.id, levelOf(c).f, levelOf(c).n)}</div>
        <h3>${esc(c.course)}${c.id===C.id?' <span class="src">open</span>':""}</h3>
        <p>${tex(c.subtitle)}</p>
        <p class="src">${esc(provLine(c))}</p>
