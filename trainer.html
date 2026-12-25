@@ -1441,6 +1441,77 @@ function tfMsq(s, t) {
     s.caption);
 }
 
+/* ---- np: the Neyman-Pearson workflow as two densities and one cutoff (LECTURES.md 5.4).
+   The null N(0,1) and the alternative N(delta,1) for the standardised statistic, where
+   delta = sqrt(n)(theta1 - theta0)/sigma. The cutoff c = z_{1-alpha} is fixed by the NULL
+   alone -- the slide's whole point -- and power is the alternative's mass past that same c.
+   Both areas are INTEGRATED from the samples that draw them, and the closed form
+   1 - Phi(c - delta) is reported beside them, so a gate can hold the drawing to the
+   formula rather than the figure agreeing with itself. tfNpPhi/tfNpZ are local on
+   purpose: a name shared with another helper once zeroed every curve's area. */
+function tfNpPhi(x) {
+  const z = Math.abs(x) / Math.SQRT2, u = 1 / (1 + 0.3275911 * z);
+  const e = 1 - u * (0.254829592 + u * (-0.284496736 + u * (1.421413741
+            + u * (-1.453152027 + u * 1.061405429)))) * Math.exp(-z * z);
+  return x >= 0 ? 0.5 * (1 + e) : 0.5 * (1 - e);
+}
+function tfNpZ(p) {
+  let lo = -8, hi = 8;
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (tfNpPhi(m) < p) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+function tfNp(s, t) {
+  const alpha = s.alpha === undefined ? 0.05 : s.alpha;
+  const delta = (s.delta === undefined ? 2.5 : s.delta) * tfE(t);
+  const c = tfNpZ(1 - alpha);
+  /* A FIXED axis across the slider's whole range: a range that followed delta would slide
+     the cutoff across the screen as the reader drags, and "c never moves" is the claim. */
+  const lo = -3.4, hi = Math.max(7.4, (s.delta || 0) + 3.4), N = 300;
+  const top = 18, bot = TF_H - 30;
+  const pdf = (x, m) => Math.exp(-0.5 * (x - m) * (x - m)) / Math.sqrt(2 * Math.PI);
+  const xs = [];
+  for (let i = 0; i <= N; i++) xs.push(lo + (hi - lo) * i / N);
+  const max = pdf(0, 0);
+  const line = m => xs.map((x, i) => `${i ? "L" : "M"}${tfX(x, lo, hi).toFixed(1)},${tfY(pdf(x, m), max, top, bot).toFixed(1)}`).join("");
+  /* area past c under a density, by the trapezoid rule over the same xs that draw it,
+     with the partial first panel from c to the first sample point included */
+  const tail = m => {
+    let a = 0, prev = null;
+    for (const x of xs) {
+      if (x < c) continue;
+      if (prev === null) a += (pdf(c, m) + pdf(x, m)) / 2 * (x - c);
+      else a += (pdf(prev, m) + pdf(x, m)) / 2 * (x - prev);
+      prev = x;
+    }
+    return a;
+  };
+  const fill = (m, col, op) => {
+    const sel = xs.filter(x => x >= c);
+    if (sel.length < 2) return "";
+    const d = `M${tfX(c, lo, hi).toFixed(1)},${bot}L${tfX(c, lo, hi).toFixed(1)},${tfY(pdf(c, m), max, top, bot).toFixed(1)}`
+      + sel.map(x => `L${tfX(x, lo, hi).toFixed(1)},${tfY(pdf(x, m), max, top, bot).toFixed(1)}`).join("")
+      + `L${tfX(sel[sel.length - 1], lo, hi).toFixed(1)},${bot}Z`;
+    return `<path d="${d}" fill="${col}" opacity="${op}" stroke="none"/>`;
+  };
+  const aNull = tail(0), aAlt = tail(delta), exact = 1 - tfNpPhi(c - delta);
+  const cx = tfX(c, lo, hi);
+  return tfSvg(`${tfBaseline(bot)}
+    ${fill(delta, "var(--key-soft)", 1)}
+    ${fill(0, "var(--no)", 0.35)}
+    <path d="${line(0)}" fill="none" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <path d="${line(delta)}" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    <line x1="${cx.toFixed(1)}" y1="${top - 2}" x2="${cx.toFixed(1)}" y2="${bot}"
+      stroke="var(--no)" stroke-width="1.4"/>
+    <text x="${cx.toFixed(1)}" y="${top - 5}" text-anchor="middle" font-size="12"
+      fill="var(--no)" font-family="var(--f)">c</text>
+    <text x="${TF_PAD}" y="${TF_H - 10}" font-size="12" fill="var(--ink-3)"
+      font-family="var(--fm)">α ${aNull.toFixed(3)} · power ${aAlt.toFixed(3)} · β ${(1 - aAlt).toFixed(3)}</text>`,
+    `data-kind="np" data-c="${c.toFixed(5)}" data-alpha="${aNull.toFixed(5)}"
+     data-power="${aAlt.toFixed(5)}" data-exact="${exact.toFixed(5)}" data-delta="${delta.toFixed(5)}"
+     aria-label="${tfEsc(s.caption || "null and alternative densities with the size-alpha cutoff")}"`,
+    s.caption);
+}
+
 /* ---- quad: why the prediction interval has the extra 1. The error in predicting a NEW
    observation is two independent pieces, e0 (its own noise, length sigma) and
    x0'(betahat - beta) (estimation error, length sigma*sqrt(h0)). Independent pieces add
@@ -1578,6 +1649,7 @@ function teachfig(spec, t) {
     case "quad": return tfQuad(spec, tt);
     case "lever": return tfLever(spec, tt);
     case "collin": return tfCollin(spec, tt);
+    case "np": return tfNp(spec, tt);
     default: return "";
   }
 }
@@ -4528,7 +4600,67 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        }
+       ],
+       "read": "A $p$-value is $P(\\text{data this extreme or more}\\mid H_0)$. It is not\n$P(H_0\\text{ true})$, it is not the probability you made an error, and $0.049$ versus\n$0.051$ is not a difference in kind. The review lists these as the places students lose\npoints, so the exposition names them too.\n\nThe Neyman-Pearson workflow is the backbone: for a normal mean with $\\sigma$ known and\n$\\theta_1>\\theta_0$, the log likelihood ratio is increasing in $\\bar X$, so the most\npowerful test rejects for large $\\bar X$ — and the cutoff is set by SIZE,\n$P_{\\theta_0}(\\bar X>c)=\\alpha$, before power is ever computed.\n\nWorked: $n=25$, $\\sigma=10$, $\\theta_0=0$, $\\alpha=0.05$. Then\n$c=1.645\\cdot 10/\\sqrt{25}=3.29$. Power at $\\theta_1=5$ is\n$P(\\bar X>3.29\\mid\\theta=5)=P(Z>(3.29-5)/2)=P(Z>-0.855)\\approx0.80$. Notice power is a\nstatement about a SPECIFIC alternative; \"the test has 80% power\" with no $\\theta_1$ named\nis not a claim.",
+       "teach": [
+        {
+         "say": "A $p$-value is one conditional probability: the chance of data this extreme or more, computed ASSUMING $H_0$. Everything that goes wrong with it comes from forgetting which side of that bar it sits on.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 1.645,
+            "label": "observed"
+           }
+          ],
+          "shade": 1.645,
+          "caption": "the area beyond what you saw, computed under H₀"
+         }
         },
+        {
+         "say": "It is not $P(H_0\\text{ true})$, not the probability you have erred, and $0.049$ against $0.051$ is not a difference in kind. The review lists these as the places marks are lost, so they are named here too."
+        },
+        {
+         "say": "A $\\chi^2$ statistic squares the deviation, so both directions already land in its one upper tail. Doubling its $p$-value counts the other side twice.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 7.81,
+            "label": "observed"
+           }
+          ],
+          "df": 3,
+          "shade": 7.81,
+          "caption": "one tail, already holding both directions"
+         },
+         "ask": {
+          "q": "A GLRT gives a χ² p-value of 0.03 against a two-sided alternative. Report:",
+          "opts": [
+           "0.03",
+           "0.06"
+          ],
+          "correct": 0,
+          "why": "The chi-square reference is non-negative, and a deviation in either direction makes it large. The two-sidedness is already folded into the one upper tail."
+         }
+        },
+        {
+         "say": "Behind every $p$-value is a test, and behind a good test is a choice of statistic and direction. The next lecture derives that choice rather than assuming it."
+        }
+       ]
+      },
+      {
+       "id": "np",
+       "name": "The Neyman–Pearson workflow, derived",
+       "idea": "The LR picks the statistic and the direction, size alone fixes the cutoff, and a cutoff that ignores $\\theta_1$ makes the test UMP.",
+       "items": [
         {
          "id": "ht-lr-direction",
          "kind": "mcq",
@@ -4557,6 +4689,141 @@ const EMBEDDED={
          "correct": 0
         },
         {
+         "id": "ht-np-workflow",
+         "kind": "order",
+         "stem": "Rebuild the Neyman–Pearson workflow for $H_0:\\theta=\\theta_0$ against $\\theta=\\theta_1>\\theta_0$, normal mean, $\\sigma$ known.",
+         "steps": [
+          "Write the log-LR: $n(\\theta_1-\\theta_0)\\bar X/\\sigma^2+\\text{const}$, increasing in $\\bar X$",
+          "So 'LR $>k$' is the same event as $\\bar X>c$",
+          "Fix $c$ by SIZE under the null: $P_{\\theta_0}(\\bar X>c)=\\alpha$ gives $c=\\theta_0+z_{1-\\alpha}\\sigma/\\sqrt n$",
+          "Only then compute power at $\\theta_1$: $1-\\Phi(z_{1-\\alpha}-\\sqrt n(\\theta_1-\\theta_0)/\\sigma)$",
+          "The region never used $\\theta_1$, so the test is most powerful against every $\\theta_1>\\theta_0$: UMP"
+         ],
+         "src": "testing/derive",
+         "tag": "derive",
+         "note": "The order is the content: the cutoff is settled by the null before any alternative is mentioned, and that is exactly why the same region serves every $\\theta_1>\\theta_0$."
+        },
+        {
+         "id": "ht-np-c",
+         "kind": "num",
+         "stem": "$X_i\\sim N(\\theta,15^2)$, $n=36$, testing $\\theta_0=100$ against $\\theta>100$ at $\\alpha=0.05$. What is the cutoff $c$ for $\\bar X$ (2 dp)?",
+         "answer": 104.11,
+         "tol": 0.02,
+         "src": "testing/derive",
+         "tag": "compute",
+         "f": "$c=\\theta_0+z_{0.95}\\sigma/\\sqrt n=100+1.645\\cdot15/6=104.11$. No alternative appears anywhere in this calculation, which is the point: size alone fixes $c$.",
+         "unit": ""
+        },
+        {
+         "id": "ht-exp-ump",
+         "kind": "mcq",
+         "stem": "$X_1,\\dots,X_n$ iid Exponential with rate $\\lambda$. The UMP level-$\\alpha$ test of $\\lambda\\le\\lambda_0$ against $\\lambda>\\lambda_0$ rejects when:",
+         "src": "testing/Checkpoint 4",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$\\sum X_i$ is SMALL, with $\\sum X_i\\sim\\text{Gamma}(n,\\lambda_0)$ under the null boundary",
+           "f": "Correct. $L\\propto\\lambda^n e^{-\\lambda\\sum x_i}$, so the LR for $\\lambda_1>\\lambda_0$ is DECREASING in $\\sum x_i$, and a larger rate means shorter waits."
+          },
+          {
+           "t": "$\\sum X_i$ is LARGE, with $\\sum X_i\\sim\\text{Gamma}(n,\\lambda_0)$",
+           "f": "The named sign trap: the LR is decreasing in $\\sum x_i$, so 'large LR' is 'small sum'. A large rate produces SHORT waiting times."
+          },
+          {
+           "t": "$|\\sum X_i-n/\\lambda_0|$ is large",
+           "f": "That is a two-sided test. The alternative is one-sided and the LR is monotone, which gives a one-sided region."
+          },
+          {
+           "t": "$\\sum X_i$ is small, with $\\sum X_i\\sim\\chi^2_n$ under the null",
+           "f": "The direction is right but the law is not: a sum of $n$ rate-$\\lambda_0$ exponentials is Gamma$(n,\\lambda_0)$; $2\\lambda_0\\sum X_i$ is the one that is $\\chi^2_{2n}$."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Neyman–Pearson answers one sharp question: between two simple hypotheses, which rejection region of size $\\alpha$ has the most power? Reject when $L(\\theta_1)/L(\\theta_0)>k$, with $k$ chosen to give size $\\alpha$."
+        },
+        {
+         "say": "Why the likelihood ratio? Compare it with any other test $\\phi'$ of level $\\alpha$. Pointwise, $(\\phi-\\phi')(f_1-kf_0)\\ge0$, because $\\phi$ is 1 exactly where $f_1>kf_0$. Integrate, and the power gap is at least $k$ times a size gap that is $\\ge0$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "φ = 1{ f₁ > k f₀ },   E₀φ = α ≥ E₀φ′",
+           "(φ − φ′)(f₁ − k f₀) ≥ 0   at every x",
+           "⇒  E₁φ − E₁φ′ ≥ k (E₀φ − E₀φ′) ≥ 0"
+          ],
+          "caption": "the lemma, in one inequality"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Now run it on a normal mean with $\\sigma$ known. The log-LR is linear in $\\bar X$ with a positive slope when $\\theta_1>\\theta_0$, so the LR chooses the statistic AND the direction: large LR is large $\\bar X$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "log LR = n(θ₁ − θ₀) X̄ / σ²  +  const",
+           "θ₁ > θ₀  ⇒  increasing in X̄",
+           "LR > k   ⇔   X̄ > c"
+          ],
+          "caption": "the statistic and its direction come from the LR"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Then the cutoff, and ONLY from the null: $P_{\\theta_0}(\\bar X>c)=\\alpha$ gives $c=\\theta_0+z_{1-\\alpha}\\sigma/\\sqrt n$. Drag $\\alpha$: the cutoff moves, and nothing about the alternative was consulted to move it.",
+         "fig": {
+          "kind": "np",
+          "alpha": 0.05,
+          "delta": 2.5,
+          "caption": "size α sets c under the dashed null",
+          "control": {
+           "field": "alpha",
+           "min": 0.01,
+           "max": 0.2,
+           "step": 0.01,
+           "label": "α"
+          }
+         }
+        },
+        {
+         "say": "Only now ask about power. With $n=25$, $\\sigma=10$ and $\\theta_1=5$ the alternative sits $\\sqrt{25}\\cdot5/10=2.5$ standard errors out, and its mass past the same $c$ is about $0.80$.",
+         "fig": {
+          "kind": "np",
+          "alpha": 0.05,
+          "delta": 2.5,
+          "caption": "power at θ₁ = 5: the shaded mass of the solid curve"
+         }
+        },
+        {
+         "say": "Here is why the test is UMP. Nothing in the region $\\bar X>c$ used $\\theta_1$ — only its SIGN. So the same region is most powerful against $\\theta_1=5$, against $\\theta_1=8$, against every $\\theta_1>\\theta_0$ at once.",
+         "ask": {
+          "q": "θ₁ = 8 instead of 5, same α. The most powerful region:",
+          "opts": [
+           "is the same X̄ > c",
+           "moves c to the right",
+           "moves c to the left"
+          ],
+          "correct": 0,
+          "why": "c was fixed by alpha under theta0 alone, so changing theta1 changes the power of the test, not the test. One region MP against every alternative on one side is precisely what uniformly most powerful means."
+         }
+        },
+        {
+         "say": "The sign is where marks go. If the LR were DECREASING in the statistic — as it is in $\\sum X_i$ for an exponential rate — then large LR means SMALL statistic, and the region flips to the left tail."
+        },
+        {
+         "say": "And a discreteness trap: with a count statistic, no cutoff may give size exactly $\\alpha$. Without randomising at the boundary the test is conservative — its real size sits below the nominal one, and so does its power."
+        }
+       ]
+      },
+      {
+       "id": "power",
+       "name": "Power is a function, not a number",
+       "idea": "Power is $1-\\Phi(z_{1-\\alpha}-\\delta)$ with $\\delta=\\sqrt n(\\theta_1-\\theta_0)/\\sigma$: a curve in $\\theta_1$, and more signal-to-noise means more of it.",
+       "items": [
+        {
          "id": "ht-power",
          "kind": "mcq",
          "stem": "When computing power at a specific alternative, which variance do you standardise with?",
@@ -4582,78 +4849,132 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ht-power-val",
+         "kind": "num",
+         "stem": "Same test: $\\sigma=15$, $n=36$, $\\theta_0=100$, $\\alpha=0.05$. What is the power at $\\theta_1=106$ (3 dp)?",
+         "answer": 0.775,
+         "tol": 0.004,
+         "src": "testing/derive",
+         "tag": "compute",
+         "f": "$\\sqrt n(\\theta_1-\\theta_0)/\\sigma=6\\cdot6/15=2.4$, so power is $1-\\Phi(1.645-2.4)=\\Phi(0.755)=0.775$. Standardise with the variance at the alternative, which here is the same $\\sigma$.",
+         "unit": ""
+        },
+        {
+         "id": "ht-snr",
+         "kind": "mcq",
+         "stem": "Two level-$\\alpha$ one-sided tests use statistics $T_1\\sim N(2\\theta,4)$ and $T_2\\sim N(3\\theta,16)$. Which is more powerful for $\\theta>0$?",
+         "src": "testing/derive",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$T_1$: its signal-to-noise $m/\\sqrt v$ is $1$, against $0.75$",
+           "f": "Correct. Power is $1-\\Phi(z_{1-\\alpha}-\\theta m/\\sqrt v)$, so only $m/\\sqrt v$ matters: $2/2=1$ beats $3/4$."
+          },
+          {
+           "t": "$T_2$: its mean moves faster with $\\theta$",
+           "f": "A steeper mean is bought with four times the variance. Power depends on the ratio $m/\\sqrt v$, not on $m$ alone."
+          },
+          {
+           "t": "They are equally powerful, since both have size $\\alpha$",
+           "f": "Equal size is the starting line, not the result; power is what differs between level-$\\alpha$ tests."
+          },
+          {
+           "t": "It depends on $\\theta$",
+           "f": "Both powers are increasing in $\\theta\\,m/\\sqrt v$, so the test with the larger ratio wins at EVERY $\\theta>0$."
+          }
+         ],
+         "correct": 0
         }
        ],
-       "read": "A $p$-value is $P(\\text{data this extreme or more}\\mid H_0)$. It is not\n$P(H_0\\text{ true})$, it is not the probability you made an error, and $0.049$ versus\n$0.051$ is not a difference in kind. The review lists these as the places students lose\npoints, so the exposition names them too.\n\nThe Neyman-Pearson workflow is the backbone: for a normal mean with $\\sigma$ known and\n$\\theta_1>\\theta_0$, the log likelihood ratio is increasing in $\\bar X$, so the most\npowerful test rejects for large $\\bar X$ — and the cutoff is set by SIZE,\n$P_{\\theta_0}(\\bar X>c)=\\alpha$, before power is ever computed.\n\nWorked: $n=25$, $\\sigma=10$, $\\theta_0=0$, $\\alpha=0.05$. Then\n$c=1.645\\cdot 10/\\sqrt{25}=3.29$. Power at $\\theta_1=5$ is\n$P(\\bar X>3.29\\mid\\theta=5)=P(Z>(3.29-5)/2)=P(Z>-0.855)\\approx0.80$. Notice power is a\nstatement about a SPECIFIC alternative; \"the test has 80% power\" with no $\\theta_1$ named\nis not a claim.",
        "teach": [
         {
-         "say": "A $p$-value is one conditional probability: the chance of data this extreme or more, computed ASSUMING $H_0$. Everything that goes wrong with it comes from forgetting which side of that bar it sits on.",
+         "say": "Power is not a property of a test. It is a function of where the truth is. Drag the separation and watch the solid curve's mass past the fixed $c$ climb from $\\alpha$ toward 1.",
          "fig": {
-          "kind": "curve",
-          "dist": "normal",
-          "loc": 0.0,
-          "scale": 1.0,
-          "marks": [
-           {
-            "x": 1.645,
-            "label": "observed"
-           }
-          ],
-          "shade": 1.645,
-          "caption": "the area beyond what you saw, computed under H₀"
+          "kind": "np",
+          "alpha": 0.05,
+          "delta": 1.0,
+          "caption": "power as δ grows; c never moves",
+          "control": {
+           "field": "delta",
+           "min": 0.0,
+           "max": 4.0,
+           "step": 0.1,
+           "label": "δ = √n(θ₁−θ₀)/σ"
+          }
          }
         },
         {
-         "say": "It is not $P(H_0\\text{ true})$, not the probability you have erred, and $0.049$ against $0.051$ is not a difference in kind. The review lists these as the places marks are lost, so they are named here too."
-        },
-        {
-         "say": "Neyman–Pearson fixes the cutoff by SIZE, before power is mentioned at all. With $n=25$, $\\sigma=10$ and $\\alpha=0.05$, $c=1.645\\cdot 10/\\sqrt{25}=3.29$ — settled by the null alone.",
+         "say": "The formula is one standardisation, done under the ALTERNATIVE. Subtract $\\theta_1$, divide by the standard error, and the cutoff becomes $z_{1-\\alpha}-\\delta$.",
          "fig": {
-          "kind": "curve",
-          "dist": "normal",
-          "loc": 0.0,
-          "scale": 1.0,
-          "marks": [
-           {
-            "x": 1.645,
-            "label": "c = 3.29"
-           }
+          "kind": "algebra",
+          "lines": [
+           "P_θ₁(X̄ > c) = P( Z > (c − θ₁)/(σ/√n) )",
+           "            = P( Z > z₁₋α − √n(θ₁ − θ₀)/σ )",
+           "            = 1 − Φ(z₁₋α − δ)"
           ],
-          "shade": 1.645,
-          "area": 0.05,
-          "caption": "size α = 0.05 is what sets c"
-         }
-        },
-        {
-         "say": "Only now ask about power, and only against a NAMED alternative. At $\\theta_1=5$ the whole curve slides right and the area past that same $c$ becomes about $0.80$.",
-         "fig": {
-          "kind": "curve",
-          "dist": "normal",
-          "loc": 2.5,
-          "scale": 1.0,
-          "marks": [
-           {
-            "x": 1.645,
-            "label": "c"
-           }
-          ],
-          "shade": 1.645,
-          "ref": {
-           "loc": 0.0,
-           "scale": 1.0,
-           "dist": "normal"
-          },
-          "caption": "the alternative at θ₁ = 5, against the same cutoff"
+          "caption": "power at θ₁"
          },
+         "steps": 3
+        },
+        {
+         "say": "So $\\delta$ has three knobs: the separation, $\\sigma$, and $\\sqrt n$. The square root is the expensive one.",
          "ask": {
-          "q": "“The test has 80% power”, with no alternative named, is:",
+          "q": "To double δ by sample size alone, n must be multiplied by:",
           "opts": [
-           "a complete claim",
-           "an incomplete claim"
+           "2",
+           "4",
+           "√2"
           ],
           "correct": 1,
-          "why": "Power is a function of theta_1, so without naming one there is no number, only a curve. Quoting a single power figure hides which alternative it belongs to."
+          "why": "delta grows like the square root of n, so doubling it takes four times the data. This is why detecting half the effect costs four times the sample."
          }
+        },
+        {
+         "say": "Now hold $\\delta$ and drag $\\alpha$ down instead. The cutoff moves right, the null's shaded sliver shrinks, and power falls with it: the two errors trade against each other through the one cutoff.",
+         "fig": {
+          "kind": "np",
+          "alpha": 0.05,
+          "delta": 2.5,
+          "caption": "α against power at fixed δ",
+          "control": {
+           "field": "alpha",
+           "min": 0.01,
+           "max": 0.2,
+           "step": 0.01,
+           "label": "α"
+          }
+         }
+        },
+        {
+         "say": "To compare two tests, put both statistics in the form $T\\sim N(m\\theta,v)$. Power is $1-\\Phi(z_{1-\\alpha}-\\theta m/\\sqrt v)$, so only the signal-to-noise $m/\\sqrt v$ matters — and Cauchy–Schwarz shows the LR statistic maximises it.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "T ~ N(mθ, v)",
+           "power = 1 − Φ(z₁₋α − θ·m/√v)",
+           "max m/√v  ⇐  Cauchy–Schwarz, equality at the LR"
+          ],
+          "caption": "the third appearance of the same inequality"
+         },
+         "steps": 3
+        },
+        {
+         "say": "That is the course's second engine for the third time: Neyman allocation, the Cramér–Rao floor, and now the most powerful statistic. Each is an inequality from Cauchy–Schwarz, and each optimum is its equality case."
+        },
+        {
+         "say": "The trap the review names: the cutoff uses the null's variance, and power uses the ALTERNATIVE's. For a proportion they differ, because the variance depends on $p$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "c = p₀ + z₁₋α √(p₀(1 − p₀)/n)          the null's variance",
+           "power = 1 − Φ( (c − p₁) / √(p₁(1 − p₁)/n) )   the alternative's"
+          ],
+          "caption": "two variances, one calculation"
+         },
+         "steps": 2
         }
        ]
       }
@@ -7421,7 +7742,7 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
-   "item_count": 64,
+   "item_count": 69,
    "authored_items": 4
   },
   {
