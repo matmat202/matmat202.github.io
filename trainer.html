@@ -1168,15 +1168,15 @@ function tfProject(s, t) {
     ${seg(ytop, cur, "var(--no)", 3.4)}
     <circle cx="${ytop[0].toFixed(1)}" cy="${ytop[1].toFixed(1)}" r="4" fill="var(--ink)"/>
     <text x="${(ytop[0] + 8).toFixed(1)}" y="${(ytop[1] + 4).toFixed(1)}" font-size="13"
-      fill="var(--ink)" font-family="var(--f)">${tfEsc(s.vector || "Y")}</text>
+      fill="var(--ink)" font-family="var(--fm)">${tfAccents(s.vector || "Y")}</text>
     <circle cx="${foot[0].toFixed(1)}" cy="${foot[1].toFixed(1)}" r="3.4"
       fill="${u > 0.98 ? "var(--go)" : "var(--ink-3)"}"/>
-    ${w > 0.3 ? `<text x="${m0[0].toFixed(1)}" y="${(m0[1] + 16).toFixed(1)}" font-size="12"
-      fill="var(--key)" font-family="var(--f)" text-anchor="middle">${tfEsc(L[0])}</text>` : ""}
+    ${w > 0.3 ? `<text x="${m0[0].toFixed(1)}" y="${(m0[1] + 20).toFixed(1)}" font-size="12"
+      fill="var(--key)" font-family="var(--fm)" text-anchor="middle">${tfAccents(L[0])}</text>` : ""}
     ${w > 0.6 ? `<text x="${(foot[0] + 6).toFixed(1)}" y="${(foot[1] + 15).toFixed(1)}" font-size="12"
-      fill="var(--gold)" font-family="var(--f)">${tfEsc(L[1])}</text>` : ""}
+      fill="var(--gold)" font-family="var(--fm)">${tfAccents(L[1])}</text>` : ""}
     ${u > 0.6 ? `<text x="${(foot[0] + 8).toFixed(1)}" y="${((ytop[1] + cur[1]) / 2 + 4).toFixed(1)}"
-      font-size="12" fill="var(--no)" font-family="var(--f)">${tfEsc(L[2])}</text>` : ""}
+      font-size="12" fill="var(--no)" font-family="var(--fm)">${tfAccents(L[2])}</text>` : ""}
     ${D.length === 3 ? `<text x="12" y="18" font-size="12" fill="var(--ink-3)"
       font-family="var(--fm)">${tfProjectDims(D)}</text>` : ""}`,
     `data-kind="project" data-a="${comp[0]}" data-b="${comp[1]}" data-c="${comp[2]}"
@@ -1445,7 +1445,7 @@ function tfMsq(s, t) {
     ${bar(TF_PAD + 40, eMSW, "var(--key)", "E[MSW]")}
     ${bar(TF_PAD + 150, eMSB, "var(--no)", "E[MSB]")}
     <text x="${TF_PAD}" y="${TF_H - 8}" font-size="12" fill="var(--ink-3)"
-      font-family="var(--fm)">spread ${sep.toFixed(2)} · Σnᵢ(μᵢ−μ̄)² = ${ncp.toFixed(2)}</text>`,
+      font-family="var(--fm)">${tfAccents(`spread ${sep.toFixed(2)} · Σnᵢ(μᵢ−μ̄)² = ${ncp.toFixed(2)}`)}</text>`,
     `data-kind="msq" data-emsw="${eMSW.toFixed(5)}" data-emsb="${eMSB.toFixed(5)}"
      data-ncp="${ncp.toFixed(5)}" data-sep="${sep}" data-k="${k}" data-r="${r}"
      aria-label="${tfEsc(s.caption || "expected mean squares against group separation")}"`,
@@ -1699,7 +1699,7 @@ function tfCollin(s, t) {
     <rect x="${bx}" y="${(oy - bh).toFixed(1)}" width="40" height="${bh.toFixed(1)}" rx="2"
       fill="var(--gold)" opacity="0.85"/>
     <text x="${bx + 20}" y="${oy + 14}" font-size="12" text-anchor="middle"
-      fill="var(--ink-3)" font-family="var(--f)">Var β̂ₓ</text>
+      fill="var(--ink-3)" font-family="var(--fm)">${tfAccents("Var β̂ₓ")}</text>
     <text x="${TF_PAD}" y="${TF_H - 10}" font-size="12" fill="var(--ink-3)"
       font-family="var(--fm)">angle ${deg}° · ‖x̃‖=${xt.toFixed(3)} · Var ×${v.toFixed(2)}</text>`,
     `data-kind="collin" data-angle="${deg}" data-xt="${xt.toFixed(5)}" data-var="${v.toFixed(5)}"
