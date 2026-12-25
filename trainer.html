@@ -3013,6 +3013,40 @@ function tfBnPaths(net, x, y) {
   return out;
 }
 
+/* MS&E 211: a two-variable LP solved by enumerating every pair of boundaries, x ≥ 0 and
+   y ≥ 0 included. rows: [a1, a2, b, sense], sense "<=" | ">=" | "=". Unboundedness is read
+   off the recession cone, whose extreme rays lie along a boundary or an axis. The prices
+   w solve c = Σ w_k g_k over the two tight boundaries (g = a for a row, −e for an axis):
+   w is the derivative of z* in b for each row whatever its sense, provided exactly two boundaries are tight. */
+function tfLp2(rows, c, minimize) {
+  const all = rows.map(r => [r[0], r[1], r[2], r[3] || "<="]).concat([[-1, 0, 0, "<="], [0, -1, 0, "<="]]), eps = 1e-9;
+  const sat = (v, b, s, e) => s === ">=" ? v >= b - e : s === "=" ? Math.abs(v - b) <= e : v <= b + e;
+  const ok = (x, y) => all.every(([a1, a2, b, s]) => sat(a1 * x + a2 * y, b, s, 1e-7));
+  const verts = [];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const [a, b2, e] = all[i], [cc, d, h] = all[j], det = a * d - b2 * cc;
+    if (Math.abs(det) < 1e-12) continue;
+    const x = (e * d - b2 * h) / det + 0, y = (a * h - e * cc) / det + 0;
+    if (ok(x, y) && !verts.some(v => Math.abs(v[0] - x) < 1e-7 && Math.abs(v[1] - y) < 1e-7)) verts.push([x, y]);
+  }
+  const sg = minimize ? -1 : 1, val = v => c[0] * v[0] + c[1] * v[1];
+  if (!verts.length) return { verts, all, ok, status: "infeasible" };
+  const dirs = [[1, 0], [0, 1]]; all.forEach(([a1, a2]) => { dirs.push([a2, -a1], [-a2, a1]); });
+  const ray = dirs.find(d => (d[0] || d[1]) && all.every(([a1, a2, , s]) => sat(a1 * d[0] + a2 * d[1], 0, s, eps)) && sg * (c[0] * d[0] + c[1] * d[1]) > 1e-12);
+  const cx = verts.reduce((a, v) => a + v[0], 0) / verts.length, cy = verts.reduce((a, v) => a + v[1], 0) / verts.length;
+  verts.sort((p, q) => Math.atan2(p[1] - cy, p[0] - cx) - Math.atan2(q[1] - cy, q[0] - cx));
+  let best = verts[0]; verts.forEach(v => { if (sg * val(v) > sg * val(best) + 1e-9) best = v; });
+  const opt = val(best), ties = verts.filter(v => Math.abs(val(v) - opt) < 1e-9).length;
+  const tight = all.map(([a1, a2, b], k) => Math.abs(a1 * best[0] + a2 * best[1] - b) < 1e-7 ? k : -1).filter(k => k >= 0);
+  let duals = null;
+  if (!ray && tight.length === 2) {
+    const [p, q] = tight, [a, b2] = all[p], [cc, d] = all[q], det = a * d - cc * b2;
+    if (Math.abs(det) > 1e-12) { const wp = (c[0] * d - cc * c[1]) / det, wq = (a * c[1] - b2 * c[0]) / det;
+      duals = rows.map((_, k) => k === p ? wp + 0 : k === q ? wq + 0 : 0); }
+  }
+  return { verts, all, ok, status: ray ? "unbounded" : "optimal", ray, opt, pt: best, ties, tight, duals };
+}
+
 function tfAlgo(s, t) {
   const k = tfE(t), mode = s.mode || "growth", f = v => v.toFixed(1), num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
   const r3 = v => String(+(+v).toFixed(3)).replace(/^-/, "−"), data = [], read = [];
@@ -3933,6 +3967,191 @@ function tfAlgo(s, t) {
     data.push(`data-final="${items.map(it => it + "=" + vals[it]).join(",")}" data-redo="${[...committed].sort().join(",")}" data-undo="${[...new Set(seen.filter(r => r[0] === "start" && !committed.has(r[1])).map(r => r[1]))].sort().join(",")}"`);
     read.push([`committed (redo): ${[...committed].sort().join(", ") || "none"}; undo: ${[...new Set(seen.filter(r => r[0] === "start" && !committed.has(r[1])).map(r => r[1]))].sort().join(", ") || "none"}`, "var(--ink)"],
               [`after recovery: ${items.map(it => it + " = " + vals[it]).join(", ")}`, "var(--key)"]);
+  } else if (mode === "lp") {
+    /* a two-variable LP: rows a·(x, y) ≤|≥|= b, objective c, max unless `min`. The region is
+       the view box clipped by every half-plane; vertices, their values and the optimum come
+       from tfLp2. z draws a level line; int marks lattice points and the integer optimum;
+       row + shift move one right-hand side; cone draws c among the tight boundaries' normals. */
+    const A = s.A || [], b0 = s.b || [], c = s.c || [1, 1], sense = s.sense || [], mn = !!s.min, sh = num(s.shift, 0), ri = s.row === undefined ? -1 : s.row;
+    const rowsOf = d => A.map((a, i) => [a[0], a[1], b0[i] + (i === ri ? d : 0), sense[i] || "<="]);
+    const bd = s.bounds || [];
+    const extra = [[1, 0, bd[0], ">="], [1, 0, bd[1], "<="], [0, 1, bd[2], ">="], [0, 1, bd[3], "<="]].filter(r => typeof r[2] === "number");
+    const rows = rowsOf(sh).concat(extra), sol = tfLp2(rows, c, mn), base = ri >= 0 && sh ? tfLp2(rowsOf(0).concat(extra), c, mn) : null;
+    const vx = sol.verts.map(v => v[0]), vy = sol.verts.map(v => v[1]);
+    const xm = num(s.xmax, Math.max(4, ...vx) * 1.2), ym = num(s.ymax, Math.max(4, ...vy) * 1.2);
+    const x0 = L - 6, PW = 172, X = x => x0 + x / xm * PW, Y = y => bot - y / ym * (bot - top);
+    let poly = [[0, 0], [xm, 0], [xm, ym], [0, ym]];
+    const clip = (P, a1, a2, bb) => { const o = [], inn = p => a1 * p[0] + a2 * p[1] <= bb + 1e-9;
+      P.forEach((p, i) => { const q = P[(i + 1) % P.length], ip = inn(p), iq = inn(q);
+        if (ip) o.push(p);
+        if (ip !== iq) { const fp = a1 * p[0] + a2 * p[1] - bb, fq = a1 * q[0] + a2 * q[1] - bb, t2 = fp / (fp - fq); o.push([p[0] + t2 * (q[0] - p[0]), p[1] + t2 * (q[1] - p[1])]); } });
+      return o; };
+    rows.forEach(([a1, a2, bb, sn]) => { if (sn !== ">=") poly = clip(poly, a1, a2, bb); if (sn !== "<=") poly = clip(poly, -a1, -a2, -bb); });
+    const seg = (a1, a2, bb) => { const P = [];
+      if (Math.abs(a2) > 1e-12) [0, xm].forEach(x => { const y = (bb - a1 * x) / a2; if (y >= -1e-9 && y <= ym + 1e-9) P.push([x, y]); });
+      if (Math.abs(a1) > 1e-12) [0, ym].forEach(y => { const x = (bb - a2 * y) / a1; if (x >= -1e-9 && x <= xm + 1e-9) P.push([x, y]); });
+      return P.length >= 2 ? [P[0], P.reduce((m2, p) => Math.hypot(p[0] - P[0][0], p[1] - P[0][1]) > Math.hypot(m2[0] - P[0][0], m2[1] - P[0][1]) ? p : m2, P[0])] : null; };
+    g += `<line x1="${f(X(0))}" y1="${f(Y(0))}" x2="${f(X(xm))}" y2="${f(Y(0))}" stroke="var(--ink-3)"/><line x1="${f(X(0))}" y1="${f(Y(0))}" x2="${f(X(0))}" y2="${f(Y(ym))}" stroke="var(--ink-3)"/>`
+      + T9(X(xm), Y(0) + 10, "x", "var(--ink-3)", "end", 9) + T9(X(0) - 4, Y(ym) + 8, "y", "var(--ink-3)", "end", 9);
+    if (poly.length > 2) g += `<polygon points="${poly.map(p => f(X(p[0])) + "," + f(Y(p[1]))).join(" ")}" fill="var(--key-soft)" fill-opacity="0.75" stroke="var(--key)" stroke-width="1.2"/>`;
+    rows.forEach(([a1, a2, bb], i) => { const sg2 = seg(a1, a2, bb); if (!sg2) return; const isX = i >= A.length;
+      g += `<line x1="${f(X(sg2[0][0]))}" y1="${f(Y(sg2[0][1]))}" x2="${f(X(sg2[1][0]))}" y2="${f(Y(sg2[1][1]))}" stroke="${isX ? "var(--gold)" : i === ri && sh ? "var(--no)" : "var(--ink-3)"}" stroke-width="1" ${isX ? 'stroke-dasharray="3 2"' : ""}/>`;
+      /* the label sits where the line leaves the plot (right or top edge), away from the axes
+         and the corners: at the upper-left end, three labels piled on one another (render) */
+      if (!isX) { const lab = (s.names || [])[i] || `(${i + 1})`, far = sg2[0][0] / xm + sg2[0][1] / ym >= sg2[1][0] / xm + sg2[1][1] / ym ? sg2[0] : sg2[1];
+        if (Math.abs(far[0] - xm) < 1e-9) g += T9(X(far[0]) - 2, Math.max(top + 7, Y(far[1]) - 3), lab, "var(--ink-3)", "end", 8);
+        else if (Math.abs(far[1] - ym) < 1e-9) g += T9(X(far[0]) + (far[0] < xm * 0.05 ? 10 : 3), Y(far[1]) + 9, lab, "var(--ink-3)", "start", 8);
+        else g += T9(X((sg2[0][0] + sg2[1][0]) / 2) + 3, Y((sg2[0][1] + sg2[1][1]) / 2) - 3, lab, "var(--ink-3)", "start", 8); } });
+    if (s.int) { const ipt = [];
+      for (let x = 0; x <= Math.floor(xm); x++) for (let y = 0; y <= Math.floor(ym); y++) { const okp = sol.ok(x, y); if (okp) ipt.push([x, y]);
+        g += `<circle cx="${f(X(x))}" cy="${f(Y(y))}" r="${okp ? 2.2 : 1.2}" fill="${okp ? "var(--ink-2)" : "var(--line)"}"/>`; } }
+    if (typeof s.z === "number") { const sg2 = seg(c[0], c[1], s.z); if (sg2) g += `<line x1="${f(X(sg2[0][0]))}" y1="${f(Y(sg2[0][1]))}" x2="${f(X(sg2[1][0]))}" y2="${f(Y(sg2[1][1]))}" stroke="var(--no)" stroke-width="1.6" stroke-dasharray="5 3"/>`; }
+    const val = v => c[0] * v[0] + c[1] * v[1];
+    sol.verts.forEach(v => { const isB = sol.status === "optimal" && Math.abs(val(v) - sol.opt) < 1e-9;
+      g += `<circle cx="${f(X(v[0]))}" cy="${f(Y(v[1]))}" r="${isB ? 4 : 2.6}" fill="${isB ? "var(--go)" : "var(--key)"}"/>`; });
+    /* integer optimum: every lattice point in the bounded region's box */
+    let ip = null, ipt = null, nint = 0;
+    if (sol.status === "optimal") { const mx = Math.max(...vx), my = Math.max(...vy);
+      for (let x = 0; x <= Math.floor(mx + 1e-9); x++) for (let y = 0; y <= Math.floor(my + 1e-9); y++) if (sol.ok(x, y)) { nint++; const v = val([x, y]);
+        if (ip === null || (mn ? v < ip - 1e-9 : v > ip + 1e-9)) { ip = v; ipt = [x, y]; } } }
+    if (s.int && ipt) g += `<circle cx="${f(X(ipt[0]))}" cy="${f(Y(ipt[1]))}" r="5.5" fill="none" stroke="var(--gold)" stroke-width="2"/>`;
+    if (s.cone && sol.status === "optimal") { const P0 = [X(sol.pt[0]), Y(sol.pt[1])], arr = (g2, col) => { const dx = g2[0] / xm * PW, dy = -g2[1] / ym * (bot - top), dl = Math.hypot(dx, dy) || 1; return tfArrow(P0, [P0[0] + dx / dl * 30, P0[1] + dy / dl * 30], col, 1.8); };
+      sol.tight.forEach(k => { g += arr(sol.all[k], "var(--ink-3)"); }); g += arr(c, "var(--no)"); }
+    /* the vertex table */
+    const tx = x0 + PW + 16;
+    g += T9(tx, top + 6, `vertex → ${c[0] === 1 ? "" : r3(c[0])}x ${c[1] < 0 ? "−" : "+"} ${Math.abs(c[1]) === 1 ? "" : r3(Math.abs(c[1]))}y`, "var(--ink-3)", "start", 8.5);
+    sol.verts.slice(0, 7).forEach((v, i) => { const isB = sol.status === "optimal" && Math.abs(val(v) - sol.opt) < 1e-9;
+      g += T9(tx, top + 20 + i * 13, `(${r3(v[0])}, ${r3(v[1])})`, isB ? "var(--go)" : "var(--ink-2)", "start", 9) + T9(Rr + 12, top + 20 + i * 13, r3(val(v)), isB ? "var(--go)" : "var(--ink-2)", "end", 9); });
+    if (sol.verts.length > 7) g += T9(tx, top + 20 + 7 * 13, `+${sol.verts.length - 7} more`, "var(--ink-3)", "start", 8.5);
+    const fx = n2 => (+n2).toFixed(9);
+    data.push(`data-status="${sol.status}" data-nv="${sol.verts.length}" data-verts="${sol.verts.map(v => fx(v[0]) + "," + fx(v[1])).join(";")}"`);
+    if (sol.status === "optimal") data.push(`data-opt="${fx(sol.opt)}" data-pt="${fx(sol.pt[0])},${fx(sol.pt[1])}" data-ties="${sol.ties}" data-duals="${sol.duals ? sol.duals.map(fx).join(",") : "deg"}" data-ip="${ip === null ? "none" : fx(ip)}" data-ipt="${ipt ? ipt.join(",") : "none"}" data-nint="${nint}"`);
+    if (sol.ray) data.push(`data-ray="${sol.ray.join(",")}"`);
+    if (base && base.status === "optimal") data.push(`data-base="${fx(base.opt)}"`);
+    const head = sol.status === "infeasible" ? ["infeasible: no point satisfies every constraint", "var(--no)"]
+      : sol.status === "unbounded" ? [`unbounded: the objective improves forever along (${sol.ray.map(r3).join(", ")})`, "var(--no)"]
+      : [`${mn ? "min" : "max"} ${r3(sol.opt)} at (${r3(sol.pt[0])}, ${r3(sol.pt[1])})${sol.ties > 1 ? `; ${sol.ties} corners tie` : ""}`, "var(--go)"];
+    let l2 = [`${sol.verts.length} corners; other crossings break a constraint`, "var(--ink)"];
+    if (s.int && ipt) l2 = [`integer optimum ${r3(ip)} at (${ipt.join(", ")}); the LP bound is ${r3(sol.opt)}`, "var(--gold)"];
+    else if (base && sol.status === "optimal" && base.status === "optimal") l2 = [`b${ri + 1} ${sh > 0 ? "+" : "−"}${r3(Math.abs(sh))}: z* ${r3(base.opt)} → ${r3(sol.opt)}, ${r3((sol.opt - base.opt) / sh)} per unit`, "var(--no)"];
+    else if (ri >= 0 && sol.status === "optimal" && sol.duals) l2 = [`shadow price of (${ri + 1}): ${r3(sol.duals[ri])} per unit`, "var(--no)"];
+    else if (s.cone && sol.duals) l2 = [`c = ${sol.tight.map(k => `${r3(k < A.length ? sol.duals[k] : 0)}·g${k + 1}`).join(" + ")}; prices y = (${sol.duals.slice(0, A.length).map(r3).join(", ")})`, "var(--no)"];
+    else if (typeof s.z === "number") l2 = [`level line ${r3(c[0])}x + ${r3(c[1])}y = ${r3(s.z)}${sol.status === "optimal" ? (mn ? s.z < sol.opt - 1e-9 : s.z > sol.opt + 1e-9) ? ": misses the region" : ": still crosses it" : ""}`, "var(--no)"];
+    read.push(head, l2);
+  } else if (mode === "tableau") {
+    /* the simplex method on max c·x, Ax ≤ b, x ≥ 0, b ≥ 0, from the slack basis. Entering:
+       the largest positive reduced profit (lowest index on a tie); leaving: the smallest ratio
+       rhs/entry over POSITIVE entries only (lowest row on a tie). step = pivots done; the
+       next pivot's column, ratios and row are marked. */
+    const A = s.A || [], b = s.b || [], c = s.c || [], m = b.length, n = c.length, W = n + m;
+    let T = A.map((r, i) => [...r, ...Array.from({ length: m }, (_, j) => +(i === j)), b[i]]), red = [...c, ...Array(m).fill(0)], zv = 0;
+    const basis = Array.from({ length: m }, (_, i) => n + i), hist = [];
+    const snap = () => ({ T: T.map(r => r.slice()), red: red.slice(), zv, basis: basis.slice() });
+    let status = "optimal", cur = snap();
+    for (let it = 0; it < 25; it++) {
+      let e = -1; red.forEach((r, j) => { if (r > 1e-9 && (e < 0 || r > red[e] + 1e-12)) e = j; });
+      const ratios = e < 0 ? [] : T.map(r => r[e] > 1e-9 ? r[W] / r[e] : null);
+      if (e < 0) { hist.push({ st: snap(), e: -1, ratios, l: -1 }); status = "optimal"; break; }
+      let l = -1; ratios.forEach((q, i) => { if (q !== null && (l < 0 || q < ratios[l] - 1e-12)) l = i; });
+      hist.push({ st: snap(), e, ratios, l });
+      if (l < 0) { status = "unbounded"; break; }
+      const pv = T[l][e]; T[l] = T[l].map(v => v / pv);
+      T = T.map((r, i) => i === l ? r : r.map((v, j) => v - r[e] * T[l][j]));
+      zv += red[e] * T[l][W]; const re = red[e]; red = red.map((v, j) => v - re * T[l][j]); basis[l] = e;
+    }
+    const piv = hist.filter(h => h.l >= 0).length, stp = Math.max(0, Math.min(hist.length - 1, Math.round(num(s.step, 0)))), H = hist[stp], st = H.st;
+    const nm = j => j < n ? (n <= 3 ? ["x", "y", "z"][j] : `x${j + 1}`) : `s${j - n + 1}`;
+    const cw = Math.min(40, (Rr + 14 - (L + 16)) / (W + 2)), lx = L + 18, rh = Math.min(16, (bot - top - 4) / (m + 2));
+    const cxs = j => lx + (j + 0.5) * cw;
+    for (let j = 0; j < W; j++) g += T9(cxs(j), top + 10, nm(j), j === H.e ? "var(--key)" : "var(--ink-3)", "middle", 9.5);
+    g += T9(cxs(W), top + 10, "rhs", "var(--ink-3)", "middle", 9) + T9(cxs(W + 1), top + 10, H.e >= 0 ? "ratio" : "", "var(--ink-3)", "middle", 9);
+    if (H.e >= 0) g += `<rect x="${f(lx + H.e * cw)}" y="${top + 13}" width="${f(cw)}" height="${f(rh * (m + 1) + 2)}" fill="var(--key-soft)" fill-opacity="0.6"/>`;
+    st.T.forEach((r, i) => { const y = top + 14 + (i + 1) * rh - 4;
+      if (i === H.l) g += `<rect x="${f(lx - 18)}" y="${f(y - rh + 5)}" width="${f(cw * (W + 2) + 18)}" height="${f(rh)}" fill="var(--gold-soft)" fill-opacity="0.7"/>`;
+      g += T9(lx - 4, y, nm(st.basis[i]), "var(--ink-2)", "end", 9.5);
+      r.forEach((v, j) => { g += T9(cxs(j), y, r3(v), i === H.l && j === H.e ? "var(--no)" : "var(--ink)", "middle", 9.5); });
+      if (H.e >= 0) { const q = H.ratios[i]; g += T9(cxs(W + 1), y, q === null ? "—" : r3(q), q === null ? "var(--ink-3)" : i === H.l ? "var(--gold)" : "var(--ink-2)", "middle", 9.5); } });
+    const zy = top + 14 + (m + 1) * rh - 2;
+    g += `<line x1="${f(lx - 18)}" y1="${f(zy - rh + 4)}" x2="${f(lx + cw * (W + 1))}" y2="${f(zy - rh + 4)}" stroke="var(--line)"/>` + T9(lx - 4, zy, "profit", "var(--ink-3)", "end", 8.5);
+    st.red.forEach((v, j) => { g += T9(cxs(j), zy, r3(v), v > 1e-9 ? "var(--go)" : "var(--ink-3)", "middle", 9.5); });
+    g += T9(cxs(W), zy, r3(st.zv), "var(--key)", "middle", 9.5);
+    const fin = hist[hist.length - 1].st, xs = Array(n).fill(0); fin.basis.forEach((j, i) => { if (j < n) xs[j] = fin.T[i][W]; });
+    data.push(`data-status="${status}" data-pivots="${piv}" data-zs="${hist.map(h => h.st.zv.toFixed(9)).join(",")}" data-x="${xs.map(v => v.toFixed(9)).join(",")}" data-ratios="${H.ratios.map(q => q === null ? "-" : q.toFixed(9)).join(",")}" data-enter="${H.e}" data-leave="${H.l}" data-degen="${hist.filter(h => h.l >= 0 && h.ratios[h.l] < 1e-9).length}"`);
+    const xsAt = Array(n).fill(0); st.basis.forEach((j, i) => { if (j < n) xsAt[j] = st.T[i][W]; });
+    read.push([`after ${stp} pivot${stp === 1 ? "" : "s"}: z = ${r3(st.zv)} at (${xsAt.map(r3).join(", ")})`, "var(--key)"],
+              [H.e < 0 ? "no positive profit left: optimal" : H.l < 0 ? `${nm(H.e)} can rise forever: no positive entry, unbounded` : `${nm(H.e)} enters, ${nm(st.basis[H.l])} leaves at ratio ${r3(H.ratios[H.l])}${H.ratios[H.l] < 1e-9 ? " — degenerate: z stays" : ""}`, H.e < 0 ? "var(--go)" : H.l < 0 ? "var(--no)" : "var(--ink)"]);
+  } else if (mode === "flow") {
+    /* max flow by augmenting paths. Without `paths`, Edmonds-Karp: the shortest residual path
+       each time. With `paths`, those routes in order; `noback` forbids reverse residual edges,
+       which is how a greedy choice gets stuck. step = augmentations shown. The min cut (what s
+       still reaches) is drawn when the run is complete. */
+    const nodes = s.nodes || [], E = (s.edges || []).map(e => [e[0], e[1], e[2]]), src = s.s || "s", snk = s.t || "t";
+    const key = (u, v) => u + ">" + v, cap = {}; E.forEach(([u, v, cc]) => { cap[key(u, v)] = (cap[key(u, v)] || 0) + cc; });
+    const run = (back, routes) => { const fl = {}; E.forEach(([u, v]) => { fl[key(u, v)] = 0; });
+      const res = (u, v) => (cap[key(u, v)] || 0) - (fl[key(u, v)] || 0) + (back ? fl[key(v, u)] || 0 : 0);
+      const ids = nodes.map(nd => nd[0]), augs = [];
+      const bfs = () => { const pr = { [src]: null }, q = [src]; while (q.length) { const u = q.shift(); for (const v of ids) if (!(v in pr) && res(u, v) > 1e-9) { pr[v] = u; q.push(v); } }
+        if (!(snk in pr)) return [null, pr]; const p = [snk]; while (pr[p[0]] !== null) p.unshift(pr[p[0]]); return [p, pr]; };
+      const push = p => { let d = Infinity; for (let i = 0; i + 1 < p.length; i++) d = Math.min(d, res(p[i], p[i + 1]));
+        if (!(d > 1e-9) || !isFinite(d)) return 0;
+        for (let i = 0; i + 1 < p.length; i++) { const u = p[i], v = p[i + 1], undo = back ? Math.min(d, fl[key(v, u)] || 0) : 0; if (undo) fl[key(v, u)] -= undo; if (d - undo) fl[key(u, v)] += d - undo; }
+        augs.push({ p, d, fl: Object.assign({}, fl) }); return d; };
+      if (routes) routes.forEach(p => push(p)); else for (let it = 0; it < 60; it++) { const [p] = bfs(); if (!p || !push(p)) break; }
+      const [more, pr] = bfs();
+      return { augs, fl, more: !!more, reach: Object.keys(pr) }; };
+    const full = run(true, null), mx = full.augs.reduce((a, x) => a + x.d, 0);
+    const R0 = s.paths ? run(!s.noback, s.paths) : full, nA = R0.augs.length, stp = Math.max(0, Math.min(nA, Math.round(num(s.step, nA))));
+    const fl = stp ? R0.augs[stp - 1].fl : Object.fromEntries(E.map(([u, v]) => [key(u, v), 0])), val = R0.augs.slice(0, stp).reduce((a, x) => a + x.d, 0);
+    const fin = stp === nA && !R0.more, done = fin && val >= mx - 1e-9, S2 = new Set(done ? R0.reach : []);
+    const pos = {}; nodes.forEach(([id, x, y]) => { pos[id] = [L + 4 + x * (Rr - L - 8), top + 10 + y * (bot - top - 22)]; });
+    const last = stp ? R0.augs[stp - 1].p : [], onP = (u, v) => last.some((x, i) => i + 1 < last.length && ((x === u && last[i + 1] === v) || (x === v && last[i + 1] === u)));
+    E.forEach(([u, v, cc]) => { const [x1, y1] = pos[u], [x2, y2] = pos[v], dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
+      const bi = E.some(e => e[0] === v && e[1] === u), off = bi ? 5 : 0, ox = -uy * off, oy = ux * off, r0 = 11, ax = x2 - ux * (r0 + 1) + ox, ay = y2 - uy * (r0 + 1) + oy;
+      const fv = fl[key(u, v)] || 0, sat = fv >= cc - 1e-9, cut = done && S2.has(u) && !S2.has(v), hot = onP(u, v);
+      const col = cut ? "var(--no)" : hot ? "var(--key)" : sat ? "var(--gold)" : "var(--ink-3)";
+      g += `<line x1="${f(x1 + ux * r0 + ox)}" y1="${f(y1 + uy * r0 + oy)}" x2="${f(ax)}" y2="${f(ay)}" stroke="${col}" stroke-width="${hot ? 2.4 : 1.4}" ${cut ? 'stroke-dasharray="4 2"' : ""}/><polygon points="${f(ax)},${f(ay)} ${f(ax - ux * 7 - uy * 3.5)},${f(ay - uy * 7 + ux * 3.5)} ${f(ax - ux * 7 + uy * 3.5)},${f(ay - uy * 7 - ux * 3.5)}" fill="${col}"/>`
+        + `<text x="${f((x1 + x2) / 2 + ox * 2.2)}" y="${f((y1 + y2) / 2 + oy * 2.2 - 3)}" font-size="9" text-anchor="middle" fill="${col}" stroke="var(--bg)" stroke-width="3" paint-order="stroke" font-family="var(--fm)">${r3(fv)}/${r3(cc)}</text>`; });
+    nodes.forEach(([id]) => { const [x, y] = pos[id], inS = S2.has(id);
+      g += `<circle cx="${f(x)}" cy="${f(y)}" r="11" fill="${inS ? "var(--gold-soft)" : "var(--key-soft)"}" stroke="${inS ? "var(--gold)" : "var(--key)"}" stroke-width="1.6"/>` + T9(x, y + 4, id, "var(--ink)", "middle", 10); });
+    const cutcap = done ? E.filter(([u, v]) => S2.has(u) && !S2.has(v)).reduce((a, e) => a + e[2], 0) : null;
+    data.push(`data-value="${val}" data-max="${mx}" data-augs="${R0.augs.map(x => x.d).join(",")}" data-paths="${R0.augs.map(x => x.p.join("")).join(",")}" data-stuck="${+(fin && val < mx - 1e-9)}" data-cut="${done ? [...S2].sort().join("") : ""}" data-cutcap="${cutcap === null ? "" : cutcap}"`);
+    read.push([stp ? `${stp} augmenting path${stp === 1 ? "" : "s"}: flow ${r3(val)}${last.length ? ` (last ${last.join("→")} +${r3(R0.augs[stp - 1].d)})` : ""}` : "no flow yet", "var(--key)"],
+              [fin ? val < mx - 1e-9 ? `stuck at ${r3(val)}: no forward path left, yet the max is ${r3(mx)}` : `max flow ${r3(val)} = min cut {${[...S2].sort().join(", ")}}, capacity ${r3(cutcap)}` : `max flow ${r3(mx)}; keep augmenting`, fin ? val < mx - 1e-9 ? "var(--no)" : "var(--go)" : "var(--ink)"]);
+  } else if (mode === "bb") {
+    /* branch and bound on a two-variable integer program, max c·x, rows ≤. Depth first, the
+       ≤ branch before the ≥ branch, branching on the first fractional variable. A node is
+       pruned when infeasible or when its LP bound is NO BETTER than the incumbent (≤, not <).
+       step = nodes solved. */
+    const A = s.A || [], b = s.b || [], c = s.c || [1, 1], rows = A.map((a, i) => [a[0], a[1], b[i], "<="]);
+    const nodes = [], stack = [{ lo: [0, 0], hi: [Infinity, Infinity], d: 0, par: -1, lab: "LP" }];
+    let inc = null, incpt = null;
+    while (stack.length && nodes.length < 31) { const nd = stack.pop(), ex = [];
+      [0, 1].forEach(j => { const e2 = j ? [0, 1] : [1, 0]; if (nd.lo[j] > 0) ex.push([...e2, nd.lo[j], ">="]); if (isFinite(nd.hi[j])) ex.push([...e2, nd.hi[j], "<="]); });
+      const sol = tfLp2(rows.concat(ex), c, false); nd.id = nodes.length; nodes.push(nd);
+      if (sol.status !== "optimal") { nd.st = "infeasible"; continue; }
+      nd.z = sol.opt; nd.pt = sol.pt;
+      if (inc !== null && nd.z <= inc + 1e-9) { nd.st = "pruned"; continue; }
+      const fr = [0, 1].find(j => Math.abs(sol.pt[j] - Math.round(sol.pt[j])) > 1e-7);
+      if (fr === undefined) { nd.st = "integer"; inc = nd.z; incpt = sol.pt.map(Math.round); nd.inc = inc; continue; }
+      nd.st = "branch"; const v = sol.pt[fr], vn = fr ? "y" : "x", lo = Math.floor(v), up = lo + 1;
+      const kid = (l2, h2, lab) => ({ lo: l2, hi: h2, d: nd.d + 1, par: nd.id, lab });
+      stack.push(kid(fr ? [nd.lo[0], up] : [up, nd.lo[1]], nd.hi.slice(), `${vn} ≥ ${up}`), kid(nd.lo.slice(), fr ? [nd.hi[0], lo] : [lo, nd.hi[1]], `${vn} ≤ ${lo}`)); }
+    const stp = Math.max(1, Math.min(nodes.length, Math.round(num(s.step, nodes.length)))), shown = nodes.slice(0, stp);
+    const kids = id => nodes.filter(q => q.par === id); let leaf = 0; const px = {};
+    const lay = nd => { const ks = kids(nd.id); if (!ks.length) { px[nd.id] = leaf++; return px[nd.id]; } const xs = ks.map(lay); px[nd.id] = (xs[0] + xs[xs.length - 1]) / 2; return px[nd.id]; };
+    lay(nodes[0]); const depth = Math.max(...nodes.map(q => q.d)), sx = (Rr - L + 4) / Math.max(1, leaf), sy = Math.min(34, (bot - top - 16) / Math.max(1, depth));
+    const P = nd => [L - 2 + (px[nd.id] + 0.5) * sx, top + 10 + nd.d * sy];
+    let incNow = null; shown.forEach(nd => { if (nd.st === "integer") incNow = nd.z; });
+    shown.forEach(nd => { if (nd.par < 0) return; const [x1, y1] = P(nodes[nd.par]), [x2, y2] = P(nd);
+      g += `<line x1="${f(x1)}" y1="${f(y1 + 8)}" x2="${f(x2)}" y2="${f(y2 - 8)}" stroke="var(--line)"/>` + T9((x1 + x2) / 2 + (x2 < x1 ? -3 : 3), (y1 + y2) / 2 + 3, nd.lab, "var(--ink-3)", x2 < x1 ? "end" : "start", 8); });
+    shown.forEach((nd, i) => { const [x, y] = P(nd), col = nd.st === "integer" ? "var(--go)" : nd.st === "branch" ? "var(--key)" : "var(--ink-3)", last = i === stp - 1;
+      g += `<rect x="${f(x - 21)}" y="${f(y - 8)}" width="42" height="16" rx="4" fill="${nd.st === "integer" ? "var(--go-soft)" : "var(--bg)"}" stroke="${col}" stroke-width="${last ? 2.2 : 1.2}"/>`
+        + T9(x, y + 3.5, nd.st === "infeasible" ? "∅" : r3(nd.z), col, "middle", 9)
+        + (nd.st === "pruned" ? `<line x1="${f(x - 18)}" y1="${f(y)}" x2="${f(x + 18)}" y2="${f(y)}" stroke="var(--no)" stroke-width="1.2"/>` : ""); });
+    const fx = n2 => (+n2).toFixed(6), lastN = shown[stp - 1];
+    data.push(`data-nodes="${nodes.length}" data-inc="${inc === null ? "none" : fx(inc)}" data-incpt="${incpt ? incpt.join(",") : "none"}" data-regions="${nodes.map(q => [q.st, q.z === undefined ? "-" : fx(q.z), q.lo[0], q.hi[0], q.lo[1], q.hi[1]].join("|")).join(";")}" data-pruned="${nodes.filter(q => q.st === "pruned").length}"`);
+    read.push([`node ${stp}/${nodes.length} (${lastN.lab}): ${lastN.st === "infeasible" ? "infeasible: pruned" : lastN.st === "integer" ? `integer ${r3(lastN.z)}: incumbent` : lastN.st === "pruned" ? `bound ${r3(lastN.z)} ≤ incumbent: pruned` : `bound ${r3(lastN.z)} at (${lastN.pt.map(r3).join(", ")}): branch`}`, "var(--ink)"],
+              [stp === nodes.length ? `done: integer optimum ${inc === null ? "none" : r3(inc)}${incpt ? ` at (${incpt.join(", ")})` : ""}, ${nodes.length} LPs` : `incumbent ${incNow === null ? "none yet" : r3(incNow)}`, stp === nodes.length ? "var(--go)" : "var(--gold)"]);
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -36916,6 +37135,109 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A bakery bakes $x$ trays of bread and $y$ of cake, earning 4 and 5 a tray. Bread takes 2 oven hours and cake 1, of 10; bread takes 1 bag of flour and cake 2, of 11; and no more than 5 trays of cake sell. Three constraints, one objective, two choices.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "choose x, y ≥ 0 (trays)",
+           "maximise 4x + 5y (profit)",
+           "2x + y ≤ 10 (oven hours)",
+           "x + 2y ≤ 11 (bags of flour)",
+           "y ≤ 5 (cakes that sell)"
+          ],
+          "caption": "variables, objective, constraints"
+         },
+         "steps": 5
+        },
+        {
+         "say": "Each constraint is a half-plane: one side of a line. The plan must sit on the right side of every line at once, so the feasible region is their intersection.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "caption": "the bakery's feasible plans"
+         }
+        },
+        {
+         "say": "Linear means constant returns: the tenth tray costs what the first did. A fixed cost to light the oven, or 'cake only if bread', is not linear; it needs an integer variable, which is the last unit.",
+         "ask": {
+          "q": "Each tray of bread needs 2 oven hours. In $2x+y\\le10$, what are the units of 2?",
+          "opts": [
+           "oven hours per tray of bread",
+           "trays of bread per oven hour"
+          ],
+          "correct": 0,
+          "why": "Every term of a constraint is in the constraint's unit, hours; 2 converts trays to hours."
+         }
+        },
+        {
+         "say": "Forget $x,y\\ge0$ and the model can bake negative bread to free oven time for cake. The bounds are constraints too, and here they are two of the region's five edges.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "ymax": 6.5,
+          "xmax": 6.5,
+          "caption": "the axes are boundaries as well"
+         }
+        }
        ]
       },
       {
@@ -37014,6 +37336,161 @@ const EMBEDDED={
          "src": "msande211/authored:lp-vertex",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "The objective's level lines $4x+5y=z$ are parallel. Drag $z$ up: the line slides across the region and leaves it last at a corner. That corner is the optimum.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "z": 20,
+          "caption": "the red line is 4x + 5y = z",
+          "control": {
+           "field": "z",
+           "min": 0,
+           "max": 40,
+           "step": 1,
+           "label": "z"
+          }
+         }
+        },
+        {
+         "say": "So check corners only. A corner is where two boundaries cross AND every other constraint holds. Oven meets cake demand at (2.5, 5), but that needs 12.5 bags of flour: not a corner. The best of the five real ones is 32 at (3, 4).",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "caption": "five corners and their profits"
+         },
+         "ask": {
+          "q": "Why can't the optimum be in the middle of an edge, strictly better than both ends?",
+          "opts": [
+           "a point mid-edge is an average of the ends, and a linear objective averages too",
+           "because the simplex method never looks there"
+          ],
+          "correct": 0,
+          "why": "Linear in, linear out: the value mid-edge is between the endpoints' values."
+         }
+        },
+        {
+         "say": "Make cake worth 8: the level line tilts until it is parallel to the flour edge, and a whole edge ties. Make it 10 and the optimum moves to another corner.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           8
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "caption": "cake worth 8: (1, 5) and (3, 4) tie"
+         }
+        },
+        {
+         "say": "A region can be infinite. Maximise $x+y$ under $x-2y\\le2$ and $-x+y\\le3$: along (2, 1) both constraints loosen and the objective grows forever. Feasible, yet no optimum.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            1,
+            -2
+           ],
+           [
+            -1,
+            1
+           ]
+          ],
+          "b": [
+           2,
+           3
+          ],
+          "c": [
+           1,
+           1
+          ],
+          "xmax": 10,
+          "ymax": 10,
+          "caption": "unbounded: the region never closes in the objective's direction"
+         }
         }
        ]
       }
@@ -37125,6 +37602,139 @@ const EMBEDDED={
          "src": "msande211/authored:pivot",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Add a slack per constraint so each becomes an equation: $2x+y+s_1=10$. Start at the origin, where the slacks are the basis. The bottom row is each variable's profit per unit.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tableau",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "step": 0,
+          "caption": "the slack basis: x = y = 0, z = 0"
+         }
+        },
+        {
+         "say": "Enter the variable with the largest profit, $y$. The ratio test asks how far $y$ can rise before a basic variable hits zero: rhs over the column's POSITIVE entries only. Step through the pivots.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tableau",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "step": 0,
+          "caption": "blue column enters, gold row leaves",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 3,
+           "step": 1,
+           "label": "pivots"
+          }
+         }
+        },
+        {
+         "say": "Each pivot is a walk along an edge to the next corner: (0, 0), then (0, 5) at 25, (1, 5) at 29, (3, 4) at 32. When no profit in the bottom row is positive, no neighbour is better, and that corner is optimal.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "caption": "the same three pivots as corners"
+         },
+         "ask": {
+          "q": "A column has entries 2, −1, 4 against right-hand sides 6, 3, 20. Which row leaves?",
+          "opts": [
+           "the first: 6/2 = 3 beats 20/4 = 5; the −1 row is skipped",
+           "the second: 3/−1 is smallest"
+          ],
+          "correct": 0,
+          "why": "A negative entry means that basic variable grows as the entering one rises; it never limits the step."
+         }
+        },
+        {
+         "say": "Why the largest positive entry is no rule of nature: any positive profit improves z. The largest is a heuristic; Bland's rule (lowest index) is the one that provably never cycles.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "enter: any column with profit > 0",
+           "leave: min rhs / entry over entries > 0",
+           "pivot: make that entry 1, clear its column",
+           "stop if no profit > 0: optimal",
+           "stop if no entry > 0: unbounded"
+          ],
+          "caption": "one iteration"
+         },
+         "steps": 5
         }
        ]
       },
@@ -37240,6 +37850,149 @@ const EMBEDDED={
          "src": "msande211/authored:phase-one",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A diet: minimise $2x+3y$ with $x+y\\ge4$, $x+3y\\ge6$, $x\\le5$. The origin is not feasible, so there is no slack basis to start from. The answer is 9 at (3, 1).",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            1,
+            3
+           ],
+           [
+            1,
+            0
+           ]
+          ],
+          "b": [
+           4,
+           6,
+           5
+          ],
+          "c": [
+           2,
+           3
+          ],
+          "sense": [
+           ">=",
+           ">=",
+           "<="
+          ],
+          "min": true,
+          "xmax": 6,
+          "ymax": 5,
+          "caption": "≥ rows cut the origin off"
+         }
+        },
+        {
+         "say": "Phase one adds an artificial variable to each ≥ or = row and minimises their sum. If it reaches 0, the artificials have left and the basis is a real corner; if not, the LP is infeasible.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            1,
+            1
+           ]
+          ],
+          "b": [
+           2,
+           5
+          ],
+          "c": [
+           1,
+           1
+          ],
+          "sense": [
+           "<=",
+           ">="
+          ],
+          "xmax": 6,
+          "ymax": 6,
+          "caption": "x + y ≤ 2 and x + y ≥ 5: nothing satisfies both"
+         },
+         "ask": {
+          "q": "Phase one ends with the sum of artificials at 0.5. What does that say?",
+          "opts": [
+           "the original LP is infeasible",
+           "the original LP is unbounded"
+          ],
+          "correct": 0,
+          "why": "The smallest possible violation is positive, so no point satisfies every constraint."
+         }
+        },
+        {
+         "say": "Degeneracy: a ratio of 0. Here $x$ enters but $s_1$ is already 0, so the pivot changes the basis and not the point; $z$ stays 0. Step on and the next pivot moves.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tableau",
+          "A": [
+           [
+            1,
+            -1
+           ],
+           [
+            1,
+            1
+           ]
+          ],
+          "b": [
+           0,
+           4
+          ],
+          "c": [
+           1,
+           1
+          ],
+          "step": 0,
+          "caption": "x − y ≤ 0, x + y ≤ 4",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 2,
+           "step": 1,
+           "label": "pivots"
+          }
+         }
+        },
+        {
+         "say": "Unboundedness shows in the tableau too: $y$ has positive profit, but no entry in its column is positive, so nothing stops it rising.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tableau",
+          "A": [
+           [
+            1,
+            -1
+           ],
+           [
+            1,
+            -2
+           ]
+          ],
+          "b": [
+           1,
+           2
+          ],
+          "c": [
+           2,
+           1
+          ],
+          "step": 1,
+          "caption": "max 2x + y, x − y ≤ 1, x − 2y ≤ 2"
+         }
         }
        ]
       }
@@ -37368,6 +38121,87 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Price each resource: $y_1$ an oven hour, $y_2$ a bag of flour, $y_3$ a cake slot. If bread's ingredients are worth at least 4 and cake's at least 5, then selling the resources beats baking. Try $y=(2,2,0)$: worth $42$, so profit is at most 42.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "min 10y₁ + 11y₂ + 5y₃",
+           "2y₁ + y₂ ≥ 4 (bread)",
+           "y₁ + 2y₂ + y₃ ≥ 5 (cake)",
+           "y = (2, 2, 0): bound 42",
+           "every primal plan ≤ every dual price"
+          ],
+          "caption": "the dual"
+         },
+         "steps": 5
+        },
+        {
+         "say": "The best prices close the gap. At (3, 4) oven and flour are tight; the objective (red) is a nonnegative mix of their normals: $c = 1·(2,1) + 2·(1,2)$. So $y = (1, 2, 0)$, worth $10+22=32$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "cone": true,
+          "caption": "c among the tight constraints' normals"
+         }
+        },
+        {
+         "say": "Complementary slackness: a constraint with slack has price 0, and a variable at a positive level has a tight dual constraint. Cakes are capped at 5 but only 4 are baked, so $y_3=0$.",
+         "ask": {
+          "q": "A primal optimum leaves 3 hours of machine time unused. That machine's price is",
+          "opts": [
+           "0",
+           "3",
+           "positive but unknown"
+          ],
+          "correct": 0,
+          "why": "An extra hour of something already left over is worth nothing."
+         }
+        },
+        {
+         "say": "The pairing in one table: maximise ↔ minimise, ≤ rows ↔ nonnegative prices, variables ↔ constraints. The dual of the dual is the primal.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "primal: max cᵀx, Ax ≤ b, x ≥ 0",
+           "dual: min bᵀy, Aᵀy ≥ c, y ≥ 0",
+           "weak: cᵀx ≤ bᵀy always",
+           "strong: equal at the optimum"
+          ],
+          "caption": "duality"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -37450,6 +38284,121 @@ const EMBEDDED={
          "src": "msande211/authored:pricing-out",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A shadow price is a derivative. Drag the oven's hours: the optimum moves along the flour line and profit changes by 1 per hour, the oven's price, while the same two constraints stay tight.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "row": 0,
+          "shift": 1,
+          "xmax": 12,
+          "ymax": 7,
+          "caption": "oven hours = 10 + shift",
+          "control": {
+           "field": "shift",
+           "min": -6,
+           "max": 14,
+           "step": 0.5,
+           "label": "extra oven hours"
+          }
+         }
+        },
+        {
+         "say": "Push past the range and the price changes. Below 7 hours the cake cap binds instead of flour; above 22 the oven has slack and its price drops to 0. A price is valid only between those breakpoints.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            2,
+            1
+           ],
+           [
+            1,
+            2
+           ],
+           [
+            0,
+            1
+           ]
+          ],
+          "b": [
+           10,
+           11,
+           5
+          ],
+          "c": [
+           4,
+           5
+          ],
+          "names": [
+           "oven",
+           "flour",
+           "cakes"
+          ],
+          "row": 0,
+          "shift": 13,
+          "xmax": 12,
+          "ymax": 7,
+          "caption": "23 hours: the oven has slack"
+         }
+        },
+        {
+         "say": "Should the bakery add a pastry using 3 oven hours and 3 bags? At the shadow prices those resources are worth $3·1+3·2=9$. It pays only if a tray earns more than 9.",
+         "ask": {
+          "q": "The pastry earns 8 a tray. Add it?",
+          "opts": [
+           "no: its resources are worth 9 where they are",
+           "yes: 8 is a positive profit"
+          ],
+          "correct": 0,
+          "why": "Reduced cost 8 − 9 < 0: each tray would displace 9 of bread and cake."
+         }
+        },
+        {
+         "say": "What moves the answer, and what doesn't.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "b moves within range: z moves by y·Δb",
+           "c moves within range: z moves by x·Δc",
+           "past either range: a new basis, re-solve",
+           "a slack constraint's b: z unchanged"
+          ],
+          "caption": "sensitivity"
+         },
+         "steps": 4
         }
        ]
       }
@@ -37562,6 +38511,285 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Push as much as possible from s to t, each edge carrying at most its capacity, with flow conserved at every middle node. Augment along paths with room until none is left.",
+         "fig": {
+          "kind": "algo",
+          "mode": "flow",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.5,
+            0
+           ],
+           [
+            "b",
+            0.5,
+            1
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            10
+           ],
+           [
+            "s",
+            "b",
+            5
+           ],
+           [
+            "a",
+            "b",
+            15
+           ],
+           [
+            "a",
+            "t",
+            4
+           ],
+           [
+            "b",
+            "t",
+            9
+           ]
+          ],
+          "step": 0,
+          "caption": "labels: flow / capacity",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 3,
+           "step": 1,
+           "label": "augmenting paths"
+          }
+         }
+        },
+        {
+         "say": "Every s-t cut bounds every flow, since all flow must cross it. Here the edges into t carry 4 + 9 = 13 at most, and 13 is reached: flow and cut certify each other.",
+         "fig": {
+          "kind": "algo",
+          "mode": "flow",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.5,
+            0
+           ],
+           [
+            "b",
+            0.5,
+            1
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            10
+           ],
+           [
+            "s",
+            "b",
+            5
+           ],
+           [
+            "a",
+            "b",
+            15
+           ],
+           [
+            "a",
+            "t",
+            4
+           ],
+           [
+            "b",
+            "t",
+            9
+           ]
+          ],
+          "caption": "red dashes: the minimum cut"
+         }
+        },
+        {
+         "say": "Greedy augmenting can get stuck. Send 3 along s→a→b→t first and, if flow may only go forward, nothing more fits — yet 5 is possible.",
+         "fig": {
+          "kind": "algo",
+          "mode": "flow",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.5,
+            0
+           ],
+           [
+            "b",
+            0.5,
+            1
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            3
+           ],
+           [
+            "s",
+            "b",
+            2
+           ],
+           [
+            "a",
+            "b",
+            3
+           ],
+           [
+            "a",
+            "t",
+            2
+           ],
+           [
+            "b",
+            "t",
+            3
+           ]
+          ],
+          "paths": [
+           [
+            "s",
+            "a",
+            "b",
+            "t"
+           ]
+          ],
+          "noback": true,
+          "caption": "no reverse edges: stuck at 3"
+         }
+        },
+        {
+         "say": "The residual graph adds a reverse edge for every unit of flow, so a later path can UNDO it. s→b→a→t pushes 2 back across a→b and reaches 5, the min cut.",
+         "fig": {
+          "kind": "algo",
+          "mode": "flow",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.5,
+            0
+           ],
+           [
+            "b",
+            0.5,
+            1
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            3
+           ],
+           [
+            "s",
+            "b",
+            2
+           ],
+           [
+            "a",
+            "b",
+            3
+           ],
+           [
+            "a",
+            "t",
+            2
+           ],
+           [
+            "b",
+            "t",
+            3
+           ]
+          ],
+          "paths": [
+           [
+            "s",
+            "a",
+            "b",
+            "t"
+           ],
+           [
+            "s",
+            "b",
+            "a",
+            "t"
+           ]
+          ],
+          "step": 1,
+          "caption": "the second path uses b→a, an undo",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 2,
+           "step": 1,
+           "label": "augmenting paths"
+          }
+         },
+         "ask": {
+          "q": "A network's source has out-capacity 20 and some cut has capacity 12. The max flow is",
+          "opts": [
+           "at most 12",
+           "exactly 20",
+           "at least 12"
+          ],
+          "correct": 0,
+          "why": "Every cut is an upper bound; the source's edges form just one cut among many."
+         }
+        }
        ]
       },
       {
@@ -37660,6 +38888,225 @@ const EMBEDDED={
          "src": "msande211/authored:shortest-path",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Shortest paths are an LP too, but Dijkstra is faster: finalise the closest unfinished node, relax its edges, repeat. A label is only final when its node is popped.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.33,
+            0
+           ],
+           [
+            "b",
+            0.33,
+            1
+           ],
+           [
+            "c",
+            0.67,
+            0
+           ],
+           [
+            "d",
+            0.67,
+            1
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            2
+           ],
+           [
+            "s",
+            "b",
+            7
+           ],
+           [
+            "a",
+            "b",
+            3
+           ],
+           [
+            "a",
+            "c",
+            7
+           ],
+           [
+            "b",
+            "d",
+            2
+           ],
+           [
+            "c",
+            "t",
+            3
+           ],
+           [
+            "d",
+            "c",
+            1
+           ],
+           [
+            "d",
+            "t",
+            6
+           ]
+          ],
+          "directed": true,
+          "algo": "dijkstra",
+          "src": "s",
+          "target": "t",
+          "step": 1,
+          "caption": "each step finalises one node",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 6,
+           "step": 1,
+           "label": "step"
+          }
+         }
+        },
+        {
+         "say": "t is first labelled 13 via d, but the true distance is 11: s→a→b→d→c→t. Stopping when t is first LABELLED, not when it is popped, reports the 13.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.33,
+            0
+           ],
+           [
+            "b",
+            0.33,
+            1
+           ],
+           [
+            "c",
+            0.67,
+            0
+           ],
+           [
+            "d",
+            0.67,
+            1
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            2
+           ],
+           [
+            "s",
+            "b",
+            7
+           ],
+           [
+            "a",
+            "b",
+            3
+           ],
+           [
+            "a",
+            "c",
+            7
+           ],
+           [
+            "b",
+            "d",
+            2
+           ],
+           [
+            "c",
+            "t",
+            3
+           ],
+           [
+            "d",
+            "c",
+            1
+           ],
+           [
+            "d",
+            "t",
+            6
+           ]
+          ],
+          "directed": true,
+          "algo": "dijkstra",
+          "src": "s",
+          "target": "t",
+          "caption": "the shortest path: 11"
+         },
+         "ask": {
+          "q": "Dijkstra's correctness needs",
+          "opts": [
+           "nonnegative edge weights",
+           "an acyclic graph",
+           "integer weights"
+          ],
+          "correct": 0,
+          "why": "A negative edge could make a detour through an unfinished node shorter than a finalised label."
+         }
+        },
+        {
+         "say": "Transportation: 2 plants (30, 20) supply 2 cities (25, 25). Fix the amount $x$ plant 1 sends city 1 and the rest follows. Cost is linear in $x$, so it is best at an end: $x=25$, cost 190.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x₁₁ = x, x₁₂ = 30 − x",
+           "x₂₁ = 25 − x, x₂₂ = x − 5",
+           "cost = 4x + 6(30−x) + 5(25−x) + 3(x−5)",
+           "= 290 − 4x, on 5 ≤ x ≤ 25",
+           "best x = 25: cost 190"
+          ],
+          "caption": "one free variable"
+         },
+         "steps": 5
+        },
+        {
+         "say": "With integer supplies and demands, every corner of a transportation LP is integer, so the LP answer ships whole trucks with no integer programming at all.",
+         "ask": {
+          "q": "Northwest corner fills cells top-left first. Its plan is",
+          "opts": [
+           "a feasible starting corner, not necessarily optimal",
+           "always the cheapest plan"
+          ],
+          "correct": 0,
+          "why": "It ignores costs entirely; simplex (or stepping-stone) then improves it."
+         }
         }
        ]
       }
@@ -37771,6 +39218,127 @@ const EMBEDDED={
          "src": "msande211/authored:knapsack",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Make the variables whole: maximise $5x+8y$ with $x+y\\le6$, $5x+9y\\le45$, $x,y$ integer. Drop integrality and the LP relaxation gives 41.25 at (2.25, 3.75).",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            5,
+            9
+           ]
+          ],
+          "b": [
+           6,
+           45
+          ],
+          "c": [
+           5,
+           8
+          ],
+          "int": true,
+          "xmax": 7,
+          "ymax": 6,
+          "caption": "dots: the integer plans"
+         }
+        },
+        {
+         "say": "The relaxation's region contains every integer plan, so its optimum BOUNDS the integer one: no integer plan beats 41.25. The best is 40 at (0, 5), a different corner of the lattice entirely.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            5,
+            9
+           ]
+          ],
+          "b": [
+           6,
+           45
+          ],
+          "c": [
+           5,
+           8
+          ],
+          "int": true,
+          "xmax": 7,
+          "ymax": 6,
+          "z": 40,
+          "caption": "gold ring: the integer optimum"
+         },
+         "ask": {
+          "q": "Rounding (2.25, 3.75) to the nearest integers gives (2, 4). It is",
+          "opts": [
+           "infeasible: 5·2 + 9·4 = 46 > 45",
+           "the integer optimum"
+          ],
+          "correct": 0,
+          "why": "Rounding can leave the region; rounding down to (2, 3) is feasible but earns only 34."
+         }
+        },
+        {
+         "say": "Drag the level line down from the LP optimum: the first dot it touches inside the region is the integer optimum.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            5,
+            9
+           ]
+          ],
+          "b": [
+           6,
+           45
+          ],
+          "c": [
+           5,
+           8
+          ],
+          "int": true,
+          "xmax": 7,
+          "ymax": 6,
+          "z": 41,
+          "caption": "5x + 8y = z",
+          "control": {
+           "field": "z",
+           "min": 30,
+           "max": 42,
+           "step": 0.5,
+           "label": "z"
+          }
+         }
+        },
+        {
+         "say": "The gap between relaxation and integer optimum is what branch and bound has to close.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "LP relaxation: 41.25",
+           "integer optimum: 40",
+           "every integer plan ≤ 41.25",
+           "rounded: (2, 4) infeasible, (2, 3) = 34"
+          ],
+          "caption": "bound and gap"
+         },
+         "steps": 4
         }
        ]
       },
@@ -37886,6 +39454,148 @@ const EMBEDDED={
          "src": "msande211/authored:branch-and-bound",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Branch on a fractional variable: $x=2.25$ splits into $x\\le2$ and $x\\ge3$, which removes the sliver between and keeps every integer plan. Solve an LP at each node.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bb",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            5,
+            9
+           ]
+          ],
+          "b": [
+           6,
+           45
+          ],
+          "c": [
+           5,
+           8
+          ],
+          "step": 1,
+          "caption": "nodes in the order solved",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 9,
+           "step": 1,
+           "label": "LPs solved"
+          }
+         }
+        },
+        {
+         "say": "Prune a node when its LP is infeasible, when it is integer (a candidate), or when its bound is NO BETTER than the best integer plan so far. x ≥ 3 bounds at 39, below the incumbent 40: pruned, never explored.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bb",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            5,
+            9
+           ]
+          ],
+          "b": [
+           6,
+           45
+          ],
+          "c": [
+           5,
+           8
+          ],
+          "caption": "9 LPs, optimum 40 at (0, 5)"
+         },
+         "ask": {
+          "q": "The incumbent is 40 and a node's bound is exactly 40. Prune it?",
+          "opts": [
+           "yes: it cannot do better than 40",
+           "no: only prune when the bound is below 40"
+          ],
+          "correct": 0,
+          "why": "If you only want one optimal plan, a tie is not an improvement."
+         }
+        },
+        {
+         "say": "The branched region, drawn: $x\\ge3$ leaves only a triangle whose best corner earns 39.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lp",
+          "A": [
+           [
+            1,
+            1
+           ],
+           [
+            5,
+            9
+           ]
+          ],
+          "b": [
+           6,
+           45
+          ],
+          "c": [
+           5,
+           8
+          ],
+          "int": true,
+          "bounds": [
+           3,
+           null,
+           null,
+           null
+          ],
+          "xmax": 7,
+          "ymax": 6,
+          "caption": "the x ≥ 3 node"
+         }
+        },
+        {
+         "say": "Binary variables model yes-or-no. Knapsack: capacity 10, items (weight, value) (3,9), (5,10), (5,10), (2,3). Greedy by value per weight grabs the 6 first and ends at 16; the DP, trying take-or-skip for each, finds 20: the two 5s.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "knap",
+          "items": [
+           [
+            6,
+            13
+           ],
+           [
+            5,
+            10
+           ],
+           [
+            5,
+            10
+           ],
+           [
+            2,
+            3
+           ]
+          ],
+          "W": 10,
+          "step": 12,
+          "caption": "rows labelled weight,value",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 44,
+           "step": 1,
+           "label": "cells filled"
+          }
+         }
         }
        ]
       }
