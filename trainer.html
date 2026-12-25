@@ -693,15 +693,24 @@ function tfLerpSpec(a, b, u) {
   if (!a || !b || a.kind !== b.kind) return u < 0.5 ? a : b;
   const e = tfSmooth(Math.min(1, Math.max(0, u)));
   const mix = (x, y) => {
+    /* the END is the target exactly: x + (y - x) * 1 is not y in floating point, and
+       cs107's float deck went 16777217 -> 0.1 and drew 0.10000000149011612 */
+    if (e >= 1) return y;
     if (typeof x === "number" && typeof y === "number") return x + (y - x) * e;
     if (Array.isArray(x) && Array.isArray(y) && x.length === y.length
         && x.every(v => typeof v === "number") && y.every(v => typeof v === "number"))
-      return x.map((v, i) => v + (y[i] - v) * e);
+      return x.map((v, i) => e >= 1 ? y[i] : v + (y[i] - v) * e);
     return e < 0.5 ? x : y;
   };
   const out = {};
   for (const k of Object.keys(b)) out[k] = (k in a) ? mix(a[k], b[k]) : b[k];
-  for (const k of Object.keys(a)) if (!(k in out)) out[k] = a[k];
+  /* A key only the OLD slide set is dropped at the halfway switch, like any other
+     non-numeric change. It used to be carried for good, so a slide that left a key unset
+     showed the PREVIOUS slide's value when reached by Next but its own default when opened
+     fresh, and every gate checks the spec alone: cs107's "coalescing: the request fits"
+     drew 'c=malloc(40) fails ... no coalescing', cs161's "3 edits" stopped at step 9, and
+     cs221's expectimax kept alpha-beta's pruning -- 31 of 224 same-kind transitions. */
+  if (e < 0.5) for (const k of Object.keys(a)) if (!(k in out)) out[k] = a[k];
   out.kind = a.kind;
   return out;
 }
@@ -4338,7 +4347,11 @@ function tfAlgo(s, t) {
       if (!b.free && H) g += `<rect x="${f(X(b.st))}" y="${y0}" width="${f(X(b.st + H) - X(b.st))}" height="34" fill="var(--ink-3)" fill-opacity="0.35"/>`;
       g += T9((X(b.st) + X(b.st + b.sz)) / 2, y0 + 21, b.free ? `free ${b.sz}` : `${b.nm} ${b.sz}`, b.free ? "var(--go)" : "var(--ink)", "middle", 9);
       g += T9(X(b.st), y0 + 46, String(b.st), "var(--ink-3)", "middle", 7.5); });
-    ops.forEach((o, k) => { g += T9(L - 12 + k * Math.min(64, (Rr - L + 24) / ops.length), top + 8, o, k < stp ? k === stp - 1 ? "var(--key)" : "var(--ink-3)" : "var(--line)", "start", 8.5); });
+    /* the op labels STAGGER onto two rows when the widest cannot fit its slot (0.6em mono
+       at 8.5px): five ops like "a=malloc(10)" ran into one another at phone width */
+    const opW = Math.min(64, (Rr - L + 24) / ops.length), opTwo = Math.max(0, ...ops.map(o => o.length)) * 8.5 * 0.6 > opW - 6;
+    ops.forEach((o, k) => { g += T9(L - 12 + k * opW, top + 8 + (opTwo && k % 2 ? 11 : 0), o, k < stp ? k === stp - 1 ? "var(--key)" : "var(--ink-3)" : "var(--line)", "start", 8.5); });
+    data.push(`data-oprows="${opTwo ? 2 : 1}"`);
     const freeB = blocks.filter(b => b.free), freeTot = freeB.reduce((a, b) => a + b.sz, 0), big = Math.max(0, ...freeB.map(b => b.sz));
     data.push(`data-blocks="${blocks.map(b => (b.free ? "f" : b.nm) + b.sz).join(",")}" data-free="${freeTot}" data-largest="${big}" data-fail="${fail ? fail : ""}"`);
     read.push([fail ? `${fail} fails: ${freeTot} free, largest block ${big}` : `${blocks.filter(b => !b.free).length} allocated; ${freeTot} bytes free in ${freeB.length} block${freeB.length === 1 ? "" : "s"}`, fail ? "var(--no)" : "var(--key)"],
