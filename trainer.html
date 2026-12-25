@@ -2145,11 +2145,58 @@ function tfPlane(s, t) {
       const w = ap(M, e.v), av = ap(A, e.v);
       res = Math.max(res, Math.hypot(av[0] - e.l * e.v[0], av[1] - e.l * e.v[1]));
       mid = Math.max(mid, Math.abs(w[0] * e.v[1] - w[1] * e.v[0]));
-      g += tfArrow(P([0, 0]), P(w), "var(--go)", 2.6);
+      /* in a phase portrait the lines are the point; an arrow for Av would read as a
+         trajectory going the wrong way when lambda < 0 (render, 2026-12-25) */
+      if (!show.has("flow")) g += tfArrow(P([0, 0]), P(w), "var(--go)", 2.6);
     }
     data.push(`data-eig="${es.map(e => e.l.toFixed(6)).join(",")}" data-eigres="${res.toExponential(2)}"
       data-eigoff="${mid.toExponential(2)}" data-eigcount="${es.length}"`);
     read.push([es.length ? `λ = ${es.map(e => +e.l.toFixed(2)).join(", ")}` : "no real λ", "var(--go)"]);
+  }
+  if (show.has("flow")) {
+    /* x' = Ax: the direction field (A at every point, normalised) and RK4 trajectories from
+       `starts`, forward in time drawn solid and backward faint. The portrait is A's, not
+       M(t)'s -- an animated matrix would be a different equation each frame. */
+    const [fa, fb, fc, fd] = A, V = p => [fa * p[0] + fb * p[1], fc * p[0] + fd * p[1]];
+    const rk = (x, h) => {
+      const k1 = V(x), k2 = V([x[0] + h * k1[0] / 2, x[1] + h * k1[1] / 2]);
+      const k3 = V([x[0] + h * k2[0] / 2, x[1] + h * k2[1] / 2]), k4 = V([x[0] + h * k3[0], x[1] + h * k3[1]]);
+      return [x[0] + h * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) / 6, x[1] + h * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) / 6];
+    };
+    for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+      const p = [o[0] + i * R / 5.5, o[1] + j * R / 5.5], v = V(p), n = Math.hypot(v[0], v[1]);
+      if (n < 1e-9) continue;
+      const q = P(p), u = [v[0] / n * 4.5, -v[1] / n * 4.5];
+      g += `<line x1="${f(q[0] - u[0])}" y1="${f(q[1] - u[1])}" x2="${f(q[0] + u[0])}" y2="${f(q[1] + u[1])}"
+        stroke="var(--ink-3)" stroke-opacity="0.5"/><circle cx="${f(q[0] + u[0])}" cy="${f(q[1] + u[1])}" r="1.2" fill="var(--ink-3)" fill-opacity="0.6"/>`;
+    }
+    const lim = 2.5 * far0, tmax = num(s.tmax, 8), hh = 0.01;
+    (s.starts || []).forEach(x0 => {
+      for (const dir of [1, -1]) {
+        const tr_ = [[x0[0], x0[1]]]; let x = [x0[0], x0[1]];
+        const steps = Math.round(tmax / hh * (dir > 0 ? k : 1));
+        for (let i = 0; i < steps; i++) {
+          x = rk(x, dir * hh);
+          if (!isFinite(x[0]) || Math.hypot(x[0] - o[0], x[1] - o[1]) > lim) break;
+          tr_.push(x);
+        }
+        if (tr_.length > 1) g += `<polyline points="${pts(tr_)}" fill="none" stroke="var(--key)"
+          stroke-width="${dir > 0 ? 2 : 1.2}" stroke-opacity="${dir > 0 ? 0.95 : 0.35}"/>`;
+      }
+      g += `<circle cx="${f(P(x0)[0])}" cy="${f(P(x0)[1])}" r="3" fill="var(--key)"/>`;
+    });
+    const tr = fa + fd, dt = fa * fd - fb * fc, disc = tr * tr - 4 * dt, z = 1e-12;
+    const cls = dt < -z ? "saddle" : Math.abs(dt) <= z ? "degenerate"
+      : disc < -z ? (Math.abs(tr) <= z ? "center" : tr < 0 ? "stable spiral" : "unstable spiral")
+      : (tr < 0 ? "stable node" : "unstable node");
+    let tc = "";
+    if ((s.starts || []).length) {
+      let x = [s.starts[0][0], s.starts[0][1]]; const tck = num(s.tcheck, 0.5), m = Math.round(tck / 0.001);
+      for (let i = 0; i < m; i++) x = rk(x, tck / m);
+      tc = ` data-traj="${x.map(v => v.toFixed(6)).join(",")}"`;
+    }
+    data.push(`data-class="${cls}" data-tr="${tr.toFixed(6)}" data-det="${dt.toFixed(6)}"${tc}`);
+    read.push([`tr ${+tr.toFixed(2)}, det ${+dt.toFixed(2)}`, "var(--ink-3)"], [cls, cls.startsWith("stable") || cls === "center" ? "var(--go)" : "var(--no)"]);
   }
   if (show.has("basis")) {
     g += tfArrow(P([0, 0]), P(ap(M, [1, 0])), "var(--key)", 2.4)
@@ -2251,6 +2298,154 @@ function tfPlane(s, t) {
      aria-label="${tfEsc(s.caption || "a picture of the plane")}"`, s.caption);
 }
 
+/* ---- ode: Math 53's figure, one drawing per kind of equation the course solves.
+     slope    y' = F(t, y) as a slope field, the true solution through (t0, y0) by fine RK4,
+              and Euler's method with step h drawn as the tangent-line polygon it is
+              (F: "lin" a*y + b + c*t, "logistic" r*y*(1 - y/K), "sq" y^2, "cbrt" y^(1/3))
+     osc      y'' + c y' + kk y = F cos(w t): the solution against t, with c on a slider,
+              and the regime named from c^2 - 4kk
+     fourier  partial sums of the square wave or the sawtooth f(x) = x, N on a slider
+     heat     u(x, t) = sum b_n e^{-k n^2 t} sin(n x) on [0, pi], t on a slider
+   Every value printed is computed from what is drawn and exposed as data-*, so the gates
+   can hold the picture to closed forms worked out in the test. */
+function tfOdeF(s) {
+  const a = s.a ?? 0, b = s.b ?? 0, c = s.c ?? 0;
+  switch (s.F) {
+    case "logistic": { const r = s.r ?? 1, K = s.K ?? 1; return (t, y) => r * y * (1 - y / K); }
+    case "sq": return (t, y) => y * y;
+    case "cbrt": return (t, y) => Math.cbrt(y);
+    default: return (t, y) => a * y + b + c * t;
+  }
+}
+function tfRk4(F, t0, y0, t1, n) {
+  const h = (t1 - t0) / n, pts = [[t0, y0]];
+  let t = t0, y = y0;
+  for (let i = 0; i < n; i++) {
+    const k1 = F(t, y), k2 = F(t + h / 2, y + h * k1 / 2), k3 = F(t + h / 2, y + h * k2 / 2), k4 = F(t + h, y + h * k3);
+    y += h * (k1 + 2 * k2 + 2 * k3 + k4) / 6; t += h;
+    if (!isFinite(y) || Math.abs(y) > 1e6) break;
+    pts.push([t, y]);
+  }
+  return pts;
+}
+function tfOde(s, t) {
+  const k = tfE(t), mode = s.mode || "slope", f = v => v.toFixed(1), num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+  const L = TF_PAD, Rr = TF_W - TF_PAD, top = 12, bot = TF_H - 32;
+  const box = (x0, x1, y0, y1) => ({ X: x => L + (x - x0) / (x1 - x0) * (Rr - L), Y: y => bot - (y - y0) / (y1 - y0) * (bot - top) });
+  const inY = (B, lo, hi) => p => p[1] >= lo - 1e-9 && p[1] <= hi + 1e-9;
+  const poly = (pts, B) => pts.map(p => `${f(B.X(p[0]))},${f(B.Y(p[1]))}`).join(" ");
+  const clipRuns = (pts, ok) => { const out = []; let cur = [];
+    for (const p of pts) { if (ok(p)) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } }
+    if (cur.length > 1) out.push(cur); return out; };
+  let g = "", read = [];
+  const data = [];
+  const axes = (B, x0, x1, y0, y1) => {
+    const yz = Math.min(bot, Math.max(top, B.Y(Math.min(y1, Math.max(y0, 0)))));
+    return `<line x1="${L}" y1="${f(yz)}" x2="${Rr}" y2="${f(yz)}" stroke="var(--line)"/>
+      <line x1="${f(B.X(Math.min(x1, Math.max(x0, 0))))}" y1="${top}" x2="${f(B.X(Math.min(x1, Math.max(x0, 0))))}" y2="${bot}" stroke="var(--line)"/>`; };
+  if (mode === "slope") {
+    const [t0, t1] = s.t || [0, 2], [ylo, yhi] = s.y || [0, 4], B = box(t0, t1, ylo, yhi), F = tfOdeF(s);
+    const y0 = num(s.y0, 1);
+    g += axes(B, t0, t1, ylo, yhi);
+    const pxT = (Rr - L) / (t1 - t0), pxY = (bot - top) / (yhi - ylo);
+    for (let i = 0; i < 15; i++) for (let j = 0; j < 9; j++) {
+      const tc = t0 + (i + 0.5) * (t1 - t0) / 15, yc = ylo + (j + 0.5) * (yhi - ylo) / 9, m = F(tc, yc);
+      let vx = pxT, vy = -m * pxY; const n = Math.hypot(vx, vy) || 1; vx *= 5 / n; vy *= 5 / n;
+      g += `<line x1="${f(B.X(tc) - vx)}" y1="${f(B.Y(yc) - vy)}" x2="${f(B.X(tc) + vx)}" y2="${f(B.Y(yc) + vy)}" stroke="var(--ink-3)" stroke-opacity="0.55"/>`;
+    }
+    const ex = tfRk4(F, t0, y0, t1, 2000), exEnd = ex[ex.length - 1];
+    const blew = exEnd[0] < t1 - 1e-6;
+    for (const run of clipRuns(ex, inY(B, ylo, yhi)))
+      g += `<polyline points="${poly(run, B)}" fill="none" stroke="var(--key)" stroke-width="2.2"/>`;
+    if (s.both && Math.abs(y0) < 1e-12 && s.F === "cbrt") {
+      /* y' = y^(1/3), y(0) = 0: y = 0 is a solution and so is y = (2t/3)^(3/2) -- the field
+         cannot tell them apart because d/dy y^(1/3) blows up at 0 */
+      const alt = []; for (let i = 0; i <= 200; i++) { const tt = t0 + (t1 - t0) * i / 200; alt.push([tt, Math.pow(Math.max(0, 2 * (tt - t0) / 3), 1.5)]); }
+      for (const run of clipRuns(alt, inY(B, ylo, yhi)))
+        g += `<polyline points="${poly(run, B)}" fill="none" stroke="var(--gold)" stroke-width="2.2" stroke-dasharray="6 3"/>`;
+      data.push(`data-alt="${alt[alt.length - 1][1].toFixed(6)}"`);
+      read.push(["more than one solution through (0, 0)", "var(--gold)"]);
+    }
+    data.push(`data-exact="${blew ? "inf" : exEnd[1].toFixed(6)}" data-blowup="${blew ? exEnd[0].toFixed(4) : "none"}"`);
+    if (typeof s.h === "number" && s.h > 0) {
+      const n = Math.max(1, Math.round((t1 - t0) / s.h)), h = (t1 - t0) / n, eu = [[t0, y0]];
+      let yy = y0;
+      for (let i = 0; i < n; i++) { yy += h * F(t0 + i * h, yy); eu.push([t0 + (i + 1) * h, yy]); }
+      const shown = eu.slice(0, 1 + Math.ceil(n * k));
+      for (const run of clipRuns(shown, inY(B, ylo, yhi)))
+        g += `<polyline points="${poly(run, B)}" fill="none" stroke="var(--no)" stroke-width="1.8"/>`;
+      shown.filter(inY(B, ylo, yhi)).forEach(p => { g += `<circle cx="${f(B.X(p[0]))}" cy="${f(B.Y(p[1]))}" r="2.6" fill="var(--no)"/>`; });
+      data.push(`data-euler="${yy.toFixed(6)}" data-h="${h.toFixed(6)}"`);
+      read.push([`Euler, h = ${+h.toFixed(3)}: y(${t1}) ≈ ${+yy.toFixed(3)}`, "var(--no)"]);
+    }
+    read.push([blew ? `solution blows up at t ≈ ${+exEnd[0].toFixed(2)}` : `solution: y(${t1}) = ${+exEnd[1].toFixed(3)}`, "var(--key)"]);
+  } else if (mode === "osc") {
+    const c = num(s.c, 0.5), kk = num(s.kk, 4), Fo = num(s.F, 0), w = num(s.w, 1), T = num(s.T, 10);
+    const yA = num(s.y0, 1), vA = num(s.v0, 0), n = 1200, h = T / n;
+    const acc = (tt, y, v) => -c * v - kk * y + Fo * Math.cos(w * tt);
+    const pts = [[0, yA]]; let y = yA, v = vA, tt = 0, ymax = Math.abs(yA);
+    for (let i = 0; i < n; i++) {
+      const a1 = acc(tt, y, v), b1 = v;
+      const a2 = acc(tt + h / 2, y + h * b1 / 2, v + h * a1 / 2), b2 = v + h * a1 / 2;
+      const a3 = acc(tt + h / 2, y + h * b2 / 2, v + h * a2 / 2), b3 = v + h * a2 / 2;
+      const a4 = acc(tt + h, y + h * b3, v + h * a3), b4 = v + h * a3;
+      y += h * (b1 + 2 * b2 + 2 * b3 + b4) / 6; v += h * (a1 + 2 * a2 + 2 * a3 + a4) / 6; tt += h;
+      pts.push([tt, y]); ymax = Math.max(ymax, Math.abs(y));
+    }
+    const Y = Math.max(1e-9, num(s.ymax, ymax * 1.1)), B = box(0, T, -Y, Y);
+    g += axes(B, 0, T, -Y, Y);
+    const shown = pts.slice(0, 1 + Math.ceil(n * k));
+    g += `<polyline points="${poly(shown.filter(inY(B, -Y, Y)), B)}" fill="none" stroke="var(--key)" stroke-width="2.2"/>`;
+    const disc = c * c - 4 * kk, eps = 1e-9 * Math.max(1, c * c + 4 * kk);
+    const regime = Fo !== 0 ? (c === 0 && Math.abs(w * w - kk) < 1e-9 ? "resonance" : "forced")
+      : disc > eps ? "overdamped" : disc < -eps ? (c === 0 ? "undamped" : "underdamped") : "critically damped";
+    data.push(`data-yT="${pts[n][1].toFixed(6)}" data-disc="${disc.toFixed(6)}" data-regime="${regime}" data-ymax="${ymax.toFixed(6)}"`);
+    read.push([`c = ${+c.toFixed(2)}:  c² − 4k = ${+disc.toFixed(2)}  → ${regime}`, "var(--ink)"]);
+  } else if (mode === "fourier") {
+    const N = Math.max(1, Math.round(num(s.N, 5))), wave = s.wave === "saw" ? "saw" : "square";
+    const bn = nn => wave === "saw" ? 2 * (nn % 2 ? 1 : -1) / nn : (nn % 2 ? 4 / (Math.PI * nn) : 0);
+    const S = x => { let v = 0; for (let nn = 1; nn <= N; nn++) v += bn(nn) * Math.sin(nn * x); return v; };
+    const tgt = x => wave === "saw" ? x : (x > 0 ? 1 : x < 0 ? -1 : 0);
+    const Y = wave === "saw" ? 4.2 : 1.5, B = box(-Math.PI, Math.PI, -Y, Y);
+    g += axes(B, -Math.PI, Math.PI, -Y, Y);
+    const tl = [], ps = [];
+    let mx = -Infinity;
+    for (let i = 0; i <= 600; i++) {
+      const x = -Math.PI + 2 * Math.PI * i / 600, v = S(x);
+      ps.push([x, v]); if (x > 0 && x < Math.PI) mx = Math.max(mx, v);
+    }
+    /* the overshoot is a needle of width ~pi/N next to the jump: the 600-point drawing can
+       straddle it, so the max is also searched finely on (0, 3pi/N) */
+    for (let i = 1; i <= 3000; i++) mx = Math.max(mx, S(3 * Math.PI / N * i / 3000));
+    if (wave === "saw") { tl.push([-Math.PI, -Math.PI], [Math.PI, Math.PI]); }
+    else { tl.push([-Math.PI, -1], [0, -1]); }
+    g += `<polyline points="${poly(tl, B)}" fill="none" stroke="var(--ink-3)" stroke-dasharray="5 3"/>`;
+    if (wave === "square") g += `<polyline points="${poly([[0, 1], [Math.PI, 1]], B)}" fill="none" stroke="var(--ink-3)" stroke-dasharray="5 3"/>`;
+    const shown = ps.map(([x, v]) => [x, v * k]);
+    g += `<polyline points="${poly(shown, B)}" fill="none" stroke="var(--key)" stroke-width="2"/>`;
+    g += `<circle cx="${f(B.X(0))}" cy="${f(B.Y(S(0) * k))}" r="3.4" fill="var(--no)"/>`;
+    data.push(`data-max="${mx.toFixed(6)}" data-at0="${S(0).toFixed(6)}" data-mid="${S(Math.PI / 2).toFixed(6)}" data-N="${N}"`);
+    read.push([`N = ${N}: peak ${mx.toFixed(3)}, value at 0 = ${Math.abs(S(0)) < 1e-12 ? 0 : S(0).toFixed(3)}`, "var(--key)"]);
+  } else if (mode === "heat") {
+    const bs = s.bs || [1], kc = num(s.k, 1), tt = Math.max(0, num(s.time, 0));
+    const u = (x, T) => bs.reduce((acc, b, i) => acc + b * Math.exp(-kc * (i + 1) * (i + 1) * T) * Math.sin((i + 1) * x), 0);
+    let Y = 0; for (let i = 0; i <= 200; i++) Y = Math.max(Y, Math.abs(u(Math.PI * i / 200, 0)));
+    Y = Math.max(1e-9, Y * 1.15);
+    const B = box(0, Math.PI, -Y, Y);
+    g += axes(B, 0, Math.PI, -Y, Y);
+    const p0 = [], p1 = [];
+    for (let i = 0; i <= 200; i++) { const x = Math.PI * i / 200; p0.push([x, u(x, 0)]); p1.push([x, u(x, tt * k)]); }
+    g += `<polyline points="${poly(p0, B)}" fill="none" stroke="var(--ink-3)" stroke-dasharray="5 3"/>
+      <polyline points="${poly(p1, B)}" fill="none" stroke="var(--no)" stroke-width="2.2"/>`;
+    data.push(`data-umid="${u(Math.PI / 2, tt).toFixed(6)}" data-time="${tt}"`);
+    read.push([`t = ${+tt.toFixed(3)}:  u(π/2) = ${u(Math.PI / 2, tt).toFixed(3)}`, "var(--no)"]);
+  }
+  const body = g + read.slice(0, 2).map((r, i) => `<text x="${L}" y="${TF_H - 16 + i * 14 - (read.length > 1 ? 7 : 0)}" font-size="12" fill="${r[1]}"
+      font-family="var(--fm)">${tfAccents(r[0])}</text>`).join("");
+  return tfSvg(body, `data-kind="ode" data-mode="${mode}" ${data.join(" ")}
+     aria-label="${tfEsc(s.caption || "a differential equation, drawn")}"`, s.caption);
+}
+
 function teachfig(spec, t) {
   if (!spec || !spec.kind) return "";
   const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
@@ -2279,6 +2474,7 @@ function teachfig(spec, t) {
     case "contrasts": return tfContrasts(spec, tt);
     case "simplex": return tfSimplex(spec, tt);
     case "plane": return tfPlane(spec, tt);
+    case "ode": return tfOde(spec, tt);
     default: return "";
   }
 }
@@ -12079,6 +12275,103 @@ const EMBEDDED={
          "f": "Salt leaves at (concentration)$\\times$(flow) $=\\frac{Q}{100}\\cdot5$, so $Q'=-0.05Q$ and $Q=20e^{-0.05t}$. At $t=20$, $Q=20e^{-1}\\approx7.358$. Answering 0 removes 5 kg (not 5 L) per minute: the outflow carries salt at the CURRENT concentration, which falls as the tank dilutes.",
          "unit": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A differential equation gives the slope of the unknown function at every point. Draw those slopes and a solution is any curve that follows them; the initial condition picks which one.",
+         "fig": {
+          "kind": "ode",
+          "mode": "slope",
+          "F": "lin",
+          "a": -0.5,
+          "b": 1.5,
+          "y0": 0.5,
+          "t": [
+           0,
+           6
+          ],
+          "y": [
+           0,
+           4
+          ],
+          "caption": "y′ = −0.5(y − 3): every curve heads for 3"
+         }
+        },
+        {
+         "say": "Separable equations are the ones where $t$ and $y$ can be put on opposite sides. Then both sides integrate on their own.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "dy/dt = k y",
+           "dy/y = k dt            separate",
+           "ln|y| = k t + C        integrate",
+           "y = A·exp(kt)"
+          ],
+          "caption": "exponential growth, derived rather than assumed"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A linear equation $y'+py=q$ usually does not separate. The fix is to multiply by a function $\\mu$ chosen so the left side becomes ONE derivative, $(\\mu y)'$ — the product rule run backwards.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "y′ + p y = q",
+           "multiply by μ:  μy′ + μp y = μq",
+           "want μ′ = μp, i.e. μ = exp(∫p dt)",
+           "then (μy)′ = μq:  integrate, divide by μ"
+          ],
+          "caption": "the integrating factor is whatever makes this work"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Worked: $y'+y=t$ with $y(0)=0$. Here $\\mu=e^t$, so $(e^ty)'=te^t$, which integrates by parts to $(t-1)e^t+C$; the start fixes $C=1$.",
+         "fig": {
+          "kind": "ode",
+          "mode": "slope",
+          "F": "lin",
+          "a": -1,
+          "c": 1,
+          "y0": 0,
+          "t": [
+           0,
+           3
+          ],
+          "y": [
+           -0.5,
+           2.5
+          ],
+          "caption": "y = t − 1 + e^(−t): it settles onto the line y = t − 1"
+         },
+         "ask": {
+          "q": "The integrating factor for y′ − 3y = q(t) is",
+          "opts": [
+           "exp(−3t)",
+           "exp(3t)"
+          ],
+          "correct": 0,
+          "why": "μ = exp(∫p dt) with p = −3, the coefficient as it stands on the left. The sign comes with p, which is why the equation must be written as y′ + p y = q first."
+         }
+        },
+        {
+         "say": "Linear equations have solutions wherever $p$ and $q$ are continuous. Nonlinear ones can simply end: $y'=y^2$ from $y(0)=2$ is $2/(1-2t)$, gone at $t=\\frac12$, with the slope field perfectly smooth the whole way.",
+         "fig": {
+          "kind": "ode",
+          "mode": "slope",
+          "F": "sq",
+          "y0": 2,
+          "t": [
+           0,
+           0.8
+          ],
+          "y": [
+           0,
+           20
+          ],
+          "caption": "finite-time blow-up: the curve leaves the top of the picture"
+         }
+        }
        ]
       },
       {
@@ -12189,6 +12482,110 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Euler's method walks the slope field: from where you are, follow the tangent for a step $h$, then read the slope again. Drag $h$ and watch the polygon peel away from the true curve.",
+         "fig": {
+          "kind": "ode",
+          "mode": "slope",
+          "F": "lin",
+          "a": 1,
+          "y0": 1,
+          "t": [
+           0,
+           2
+          ],
+          "y": [
+           0,
+           8
+          ],
+          "h": 0.5,
+          "caption": "y′ = y from y(0) = 1: red is Euler, blue is e^t",
+          "control": {
+           "field": "h",
+           "min": 0.05,
+           "max": 1,
+           "step": 0.05,
+           "label": "h"
+          }
+         }
+        },
+        {
+         "say": "Why the error halves when $h$ does: each step is off by about $\\frac12y''h^2$ (the tangent's miss), and reaching a fixed time takes $T/h$ steps.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "one step: error ≈ ½ y″ h²",
+           "steps to reach T:  T/h",
+           "total: (T/h) · h² ∝ h",
+           "first order: halve h, halve the error"
+          ],
+          "caption": "the local h² loses one power to the number of steps"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Existence and uniqueness: if $f$ and $\\partial f/\\partial y$ are continuous near the start, exactly one solution goes through it. Where $\\partial f/\\partial y$ blows up, uniqueness can fail — $y'=y^{1/3}$ at $y=0$ is the standard case.",
+         "fig": {
+          "kind": "ode",
+          "mode": "slope",
+          "F": "cbrt",
+          "y0": 0,
+          "t": [
+           0,
+           3
+          ],
+          "y": [
+           -0.5,
+           3
+          ],
+          "both": true,
+          "caption": "y = 0 and y = (2t/3)^(3/2) both start at the origin"
+         }
+        },
+        {
+         "say": "$M\\,dx+N\\,dy=0$ is exact when it is the differential of one function $F$, so $M=F_x$ and $N=F_y$. Mixed partials agree, which gives a test to run before anything else.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "want F with F_x = M,  F_y = N",
+           "F_xy = F_yx  ⇒  M_y = N_x",
+           "(2x + y) dx + (x + 2y) dy:  M_y = 1 = N_x",
+           "F = x² + xy + y²,  solutions F = C"
+          ],
+          "caption": "exactness is checked, then F is integrated"
+         },
+         "steps": 4
+        },
+        {
+         "say": "So the solutions of an exact equation are the level curves of $F$ — here ellipses. Integrating $M$ in $x$ gets $F$ up to a function of $y$, which $N$ then pins down.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.5,
+          "q": [
+           1,
+           0.5,
+           1
+          ],
+          "levels": [
+           0.5,
+           1.5,
+           3
+          ],
+          "caption": "x² + xy + y² = C, one curve per starting point"
+         },
+         "ask": {
+          "q": "y dx + 2x dy = 0. Is it exact?",
+          "opts": [
+           "no: M_y = 1 but N_x = 2",
+           "yes: both terms are linear"
+          ],
+          "correct": 0,
+          "why": "The test is M_y = N_x, and 1 ≠ 2. (It becomes exact after multiplying by a suitable factor, but as written it is not.)"
+         }
         }
        ]
       }
@@ -12336,6 +12733,93 @@ const EMBEDDED={
          "tag": "derive",
          "note": "The order matters: the repeated-root condition is used only at the fourth step, which is exactly why $te^{rt}$ fails for distinct roots."
         }
+       ],
+       "teach": [
+        {
+         "say": "Constant-coefficient equations have exponential solutions, because differentiating $e^{rt}$ only multiplies it by $r$. The equation then collapses to a quadratic in $r$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "y = exp(rt):  y′ = r y,  y″ = r² y",
+           "y″ + b y′ + c y = (r² + b r + c) y",
+           "y ≠ 0  ⇒  r² + b r + c = 0"
+          ],
+          "caption": "the characteristic equation"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Its roots decide the shape, and there are exactly three cases.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "distinct real r₁, r₂:",
+           "    C₁ exp(r₁t) + C₂ exp(r₂t)",
+           "repeated r:   (C₁ + C₂ t) exp(rt)",
+           "complex α ± iβ:",
+           "    exp(αt)(C₁ cos βt + C₂ sin βt)"
+          ],
+          "caption": "exponentials, a polynomial times one, or a decaying wave"
+         },
+         "steps": 5
+        },
+        {
+         "say": "A mass on a spring is $y''+cy'+ky=0$. Drag the damping: below $c=2\\sqrt k=4$ the roots are complex and it rings; at 4 it returns fastest without overshooting; above, it creeps back.",
+         "fig": {
+          "kind": "ode",
+          "mode": "osc",
+          "c": 1,
+          "kk": 4,
+          "T": 10,
+          "y0": 1,
+          "v0": 0,
+          "ymax": 1.1,
+          "caption": "k = 4, released from y = 1 at rest",
+          "control": {
+           "field": "c",
+           "min": 0,
+           "max": 8,
+           "step": 0.25,
+           "label": "c"
+          }
+         }
+        },
+        {
+         "say": "Why a repeated root gives $te^{rt}$: write $p(r)=r^2+br+c$. Applying the equation to $te^{rt}$ produces $p$ and its derivative, and a double root kills both.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "L[t·exp(rt)] = p(r)·t·exp(rt) + p′(r)·exp(rt)",
+           "double root:  p(r) = 0  and  p′(r) = 0",
+           "so t·exp(rt) is a second solution"
+          ],
+          "caption": "the factor t is not a guess"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Two solutions are needed because the equation is second order: one for $y(0)$, one for $y'(0)$. Two copies of the same exponential count once.",
+         "fig": {
+          "kind": "ode",
+          "mode": "osc",
+          "c": 6,
+          "kk": 9,
+          "T": 4,
+          "y0": 1,
+          "v0": 0,
+          "ymax": 1.1,
+          "caption": "r² + 6r + 9 = 0: the critically damped return"
+         },
+         "ask": {
+          "q": "r² + 6r + 9 = 0 has the double root −3. The general solution is",
+          "opts": [
+           "(C₁ + C₂t)·exp(−3t)",
+           "C₁·exp(−3t) + C₂·exp(−3t)"
+          ],
+          "correct": 0,
+          "why": "The second option is (C₁ + C₂)·exp(−3t): one constant in disguise, so it cannot match both y(0) and y′(0). The extra solution is t·exp(−3t)."
+         }
+        }
        ]
       },
       {
@@ -12434,6 +12918,83 @@ const EMBEDDED={
          "src": "math53/authored:variation-of-parameters",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Forced equations are solved in two halves. The difference of two solutions of the forced equation solves the unforced one, so one particular solution plus every homogeneous one is all of them.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "L[y₁] = g  and  L[y₂] = g",
+           "⇒  L[y₁ − y₂] = 0",
+           "so every solution is y_p + y_h"
+          ],
+          "caption": "find ONE y_p, then add the family you already know"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Undetermined coefficients: guess the shape of the forcing with unknown constants, and match. For a cosine, guess a cosine AND a sine — the derivative of one is the other.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "y″ + y′ + y = cos t",
+           "guess y_p = A cos t + B sin t",
+           "y_p″ = −y_p, so the left side is y_p′",
+           "−A sin t + B cos t = cos t:  B = 1, A = 0",
+           "y_p = sin t"
+          ],
+          "caption": "check: −sin t + cos t + sin t = cos t"
+         },
+         "steps": 5
+        },
+        {
+         "say": "When the guess already solves the homogeneous equation it cannot produce the forcing, and you multiply it by $t$. Physically that is resonance: force a spring at its own frequency and the amplitude grows without bound.",
+         "fig": {
+          "kind": "ode",
+          "mode": "osc",
+          "c": 0,
+          "kk": 4,
+          "F": 1,
+          "w": 2,
+          "T": 20,
+          "y0": 0,
+          "caption": "y″ + 4y = cos 2t from rest: the envelope grows like t/4"
+         },
+         "ask": {
+          "q": "y″ − y = exp(t). The guess A·exp(t) fails because",
+          "opts": [
+           "exp(t) already solves y″ − y = 0",
+           "A would have to be negative"
+          ],
+          "correct": 0,
+          "why": "Plugging in gives A·exp(t) − A·exp(t) = 0, never exp(t). The fix is the same as for a repeated root: try A·t·exp(t)."
+         }
+        },
+        {
+         "say": "With a little damping the amplitude stays bounded, but it still peaks as the forcing frequency nears the natural one, $\\sqrt k=2$. Drag $\\omega$ and find the peak.",
+         "fig": {
+          "kind": "ode",
+          "mode": "osc",
+          "c": 0.3,
+          "kk": 4,
+          "F": 1,
+          "w": 1,
+          "T": 30,
+          "y0": 0,
+          "caption": "y″ + 0.3y′ + 4y = cos ωt",
+          "control": {
+           "field": "w",
+           "min": 0.5,
+           "max": 3.5,
+           "step": 0.1,
+           "label": "ω"
+          }
+         }
+        },
+        {
+         "say": "Variation of parameters handles any forcing, at the price of two integrals: let the constants in $C_1y_1+C_2y_2$ vary, and the Wronskian $y_1y_2'-y_1'y_2$ appears as the denominator. Undetermined coefficients is the shortcut when the forcing allows it."
         }
        ]
       }
@@ -12596,6 +13157,74 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "The Laplace transform turns differentiation into multiplication by $s$. One integration by parts shows it, and shows where the initial condition comes from.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "L{y′} = ∫ exp(−st) y′ dt  (0 to ∞)",
+           "      = [exp(−st) y] + s ∫ exp(−st) y dt",
+           "      = −y(0) + s Y(s)"
+          ],
+          "caption": "the boundary term at t = 0 IS the initial condition"
+         },
+         "steps": 3
+        },
+        {
+         "say": "So a differential equation with its initial condition becomes algebra in $Y(s)$: transform, solve for $Y$, then recognise $Y$ in a table.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "y′ + 2y = 0,   y(0) = 5",
+           "sY − 5 + 2Y = 0",
+           "Y = 5/(s + 2)",
+           "y = 5·exp(−2t)"
+          ],
+          "caption": "no general solution, no constants to fit afterwards"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Inverting usually needs partial fractions, which cut a rational $Y$ into pieces the table knows.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "y″ + 4y′ + 3y = 0,  y(0) = 0,  y′(0) = 2",
+           "(s² + 4s + 3) Y = 2",
+           "Y = 2/((s + 1)(s + 3)) = 1/(s + 1) − 1/(s + 3)",
+           "y = exp(−t) − exp(−3t)"
+          ],
+          "caption": "each pole of Y is an exponential in y"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Here is that solution, overdamped: the roots $-1$ and $-3$ are real, so it rises once and decays without oscillating. The poles of $Y$ are the roots of the characteristic equation — the two methods meet.",
+         "fig": {
+          "kind": "ode",
+          "mode": "osc",
+          "c": 4,
+          "kk": 3,
+          "T": 6,
+          "y0": 0,
+          "v0": 2,
+          "caption": "y = e^(−t) − e^(−3t)"
+         },
+         "ask": {
+          "q": "Why does L{y′} contain y(0)?",
+          "opts": [
+           "integration by parts leaves the boundary term at t = 0",
+           "it is a convention"
+          ],
+          "correct": 0,
+          "why": "The term [exp(−st) y] from 0 to ∞ is −y(0) when y grows slower than exp(st). It is the reason Laplace methods need no constants fitted at the end."
+         }
+        },
+        {
+         "say": "Two rules do most of the remaining work. Multiplying by $e^{at}$ shifts the transform, $F(s-a)$; a switch that turns on at time $c$ multiplies it by $e^{-cs}$. Shift in one variable is an exponential in the other, both ways round."
+        }
        ]
       }
      ]
@@ -12730,6 +13359,129 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$T=2$ and $D=1+4=5$, so $\\lambda=\\frac{2\\pm\\sqrt{4-20}}{2}=1\\pm2i$: $\\alpha=1$ (the spiral grows) and $\\beta=2$. Answering 4 takes $\\sqrt{16}$ without the halving; answering 1 reads off the real part.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "For $x'=Ax$, try a solution that keeps its direction, $x=e^{\\lambda t}v$. Then the equation is exactly Math 51's eigenvector equation.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x = exp(λt) v",
+           "x′ = λ exp(λt) v,    Ax = exp(λt) Av",
+           "x′ = Ax  ⇔  Av = λv"
+          ],
+          "caption": "each eigenpair is a straight-line solution"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Here $A=[-2\\ 1;\\ 1\\ -2]$, eigenvalues $-1$ along $(1,1)$ and $-3$ along $(1,-1)$. Starts on an eigen-line stay on it; every other trajectory is a blend, and the slower decay, $-1$, wins — so they arrive along $(1,1)$.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow",
+           "eig"
+          ],
+          "R": 3,
+          "a": -2,
+          "b": 1,
+          "c": 1,
+          "d": -2,
+          "starts": [
+           [
+            2.5,
+            0.5
+           ],
+           [
+            -2.5,
+            1
+           ],
+           [
+            0.5,
+            -2.6
+           ],
+           [
+            -1,
+            2.6
+           ],
+           [
+            2.4,
+            -2.4
+           ]
+          ],
+          "caption": "a stable node: everything ends at the origin"
+         }
+        },
+        {
+         "say": "Superposing the two straight-line solutions gives all of them, and the start fixes the weights.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "λ₁ = −1, v₁ = (1, 1);   λ₂ = −3, v₂ = (1, −1)",
+           "x(t) = C₁ exp(−t) v₁ + C₂ exp(−3t) v₂",
+           "x(0) = (2, 0):  C₁ + C₂ = 2,  C₁ − C₂ = 0",
+           "C₁ = C₂ = 1"
+          ],
+          "caption": "two eigenpairs, two constants, two initial values"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Complex eigenvalues $\\alpha\\pm i\\beta$ mean rotation: no direction survives, and solutions spiral, inward when $\\alpha<0$. This $A$ has $\\alpha=-0.5$ and $\\beta=2$.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow"
+          ],
+          "R": 3,
+          "a": -0.5,
+          "b": -2,
+          "c": 2,
+          "d": -0.5,
+          "starts": [
+           [
+            2.6,
+            0
+           ]
+          ],
+          "caption": "a stable spiral: it turns at rate 2 and shrinks like e^(−t/2)"
+         }
+        },
+        {
+         "say": "In the long run the largest eigenvalue takes over, whatever the start — unless the start has no component along its eigenvector at all.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow",
+           "eig"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 1,
+          "c": 4,
+          "d": 1,
+          "starts": [
+           [
+            0.3,
+            0.2
+           ],
+           [
+            -0.4,
+            0.1
+           ]
+          ],
+          "caption": "λ = 3 and −1: trajectories leave along (1, 2)"
+         },
+         "ask": {
+          "q": "x′ = Ax has eigenvalues 2 and −1. From a start on neither eigen-line, x(t) for large t",
+          "opts": [
+           "grows along the λ = 2 eigenvector",
+           "decays to 0"
+          ],
+          "correct": 0,
+          "why": "The exp(2t) term grows and exp(−t) dies, so the solution turns toward the λ = 2 direction and grows. Only a start exactly on the λ = −1 line decays."
+         }
         }
        ]
       },
@@ -12911,6 +13663,134 @@ const EMBEDDED={
          "tag": "derive",
          "note": "Evaluate AFTER differentiating: plugging the equilibrium into $f$ first gives zero, and the derivative of a constant tells you nothing."
         }
+       ],
+       "teach": [
+        {
+         "say": "For 2×2 systems the eigenvalues are fixed by their sum and product, $\\operatorname{tr}A$ and $\\operatorname{det}A$. So the whole phase portrait is decided by those two numbers.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "λ² − (tr A) λ + det A = 0",
+           "det < 0: real, opposite signs → saddle",
+           "det > 0, tr² < 4det: spiral (center if tr = 0)",
+           "det > 0, tr² ≥ 4det: node",
+           "stable exactly when tr < 0 and det > 0"
+          ],
+          "caption": "two numbers, every case"
+         },
+         "steps": 5
+        },
+        {
+         "say": "A negative determinant is a saddle whatever the trace: one eigen-line pulls in, the other pushes out, and almost every trajectory comes near the origin and leaves.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow",
+           "eig"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 1,
+          "c": 4,
+          "d": 1,
+          "starts": [
+           [
+            1.4,
+            -2.7
+           ],
+           [
+            1.2,
+            -2.7
+           ],
+           [
+            -1.4,
+            2.7
+           ],
+           [
+            -1.2,
+            2.7
+           ]
+          ],
+          "caption": "tr 2, det −3: a saddle"
+         },
+         "ask": {
+          "q": "tr A = 0 and det A > 0 for a LINEAR system. The origin is",
+          "opts": [
+           "a center",
+           "a stable spiral"
+          ],
+          "correct": 0,
+          "why": "det > 0 and tr² < 4det give complex eigenvalues, and tr = 0 makes their real part zero: closed orbits, neither in nor out."
+         }
+        },
+        {
+         "say": "With zero trace and positive determinant the eigenvalues are purely imaginary and every orbit closes — an undamped oscillator, drawn as a system.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow"
+          ],
+          "R": 3,
+          "a": 0,
+          "b": 2,
+          "c": -2,
+          "d": 0,
+          "starts": [
+           [
+            1,
+            0
+           ],
+           [
+            2,
+            0
+           ],
+           [
+            2.8,
+            0
+           ]
+          ],
+          "caption": "x′ = 2y, y′ = −2x: circles"
+         }
+        },
+        {
+         "say": "Nonlinear systems are classified by linearising: near an equilibrium the system acts like its Jacobian there. For the damped pendulum the bottom is stable and the top is a saddle.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x′ = y,   y′ = −sin x − 0.5 y",
+           "J = [0 1; −cos x  −0.5]",
+           "(0, 0):  tr −0.5, det 1  → stable spiral",
+           "(π, 0):  det −1          → saddle"
+          ],
+          "caption": "linearise, then use the trace–determinant table"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The bottom of the pendulum, linearised. The one case linearisation cannot settle is a center: the neglected terms can tip closed orbits into slow spirals either way.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow"
+          ],
+          "R": 3,
+          "a": 0,
+          "b": 1,
+          "c": -1,
+          "d": -0.5,
+          "starts": [
+           [
+            2.6,
+            0
+           ],
+           [
+            -2.6,
+            1
+           ]
+          ],
+          "caption": "J at (0, 0): spirals into the resting pendulum"
+         }
+        }
        ]
       }
      ]
@@ -13023,6 +13903,68 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A Fourier series writes a periodic function as a sum of sines and cosines, and each coefficient is a projection, exactly as in Math 51: the sines are orthogonal, so $b_n$ is the component of $f$ along $\\operatorname{sin} nx$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "∫ sin mx · sin nx dx = 0 (m ≠ n), π (m = n)",
+           "      (integrals over −π to π)",
+           "f = Σ bₙ sin nx: multiply by sin mx, integrate",
+           "∫ f sin mx dx = π b_m"
+          ],
+          "caption": "orthogonality kills every term but one"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Add terms and the partial sums hug the square wave — except beside the jump, where they overshoot by about 9% of the jump however many terms you take. Drag $N$: the overshoot narrows but does not shrink.",
+         "fig": {
+          "kind": "ode",
+          "mode": "fourier",
+          "wave": "square",
+          "N": 3,
+          "caption": "the square wave, b_n = 4/(nπ) for odd n",
+          "control": {
+           "field": "N",
+           "min": 1,
+           "max": 60,
+           "step": 1,
+           "label": "N"
+          }
+         }
+        },
+        {
+         "say": "At the jump itself every partial sum passes through the midpoint, because each sine is zero there. The series converges to the average of the two one-sided limits — not to whichever value $f$ was assigned.",
+         "fig": {
+          "kind": "ode",
+          "mode": "fourier",
+          "wave": "square",
+          "N": 15,
+          "caption": "the red dot: every partial sum is 0 at the jump"
+         }
+        },
+        {
+         "say": "Symmetry halves the work before any integral: an odd function needs only sines, an even one only cosines. $f(x)=x$ is odd, so its series is all sines — and its own jump, at $\\pm\\pi$ where the periodic copies meet, shows the same overshoot.",
+         "fig": {
+          "kind": "ode",
+          "mode": "fourier",
+          "wave": "saw",
+          "N": 10,
+          "caption": "f(x) = x, first 10 sines"
+         },
+         "ask": {
+          "q": "Which coefficients vanish for an ODD function f on (−π, π)?",
+          "opts": [
+           "every aₙ, the cosines",
+           "every bₙ, the sines"
+          ],
+          "correct": 0,
+          "why": "f(x) cos nx is odd when f is, so it integrates to 0 over a symmetric interval; f(x) sin nx is even and survives."
+         }
+        }
        ]
       },
       {
@@ -13121,6 +14063,103 @@ const EMBEDDED={
          "src": "math53/authored:heat-equation",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "$u_t=ku_{xx}$ says a point warms when it sits below the average of its neighbours — curvature drives the flow. Drag $t$ and watch the sharp features go first.",
+         "fig": {
+          "kind": "ode",
+          "mode": "heat",
+          "bs": [
+           1,
+           0,
+           0.5,
+           0,
+           0.3
+          ],
+          "k": 1,
+          "time": 0.02,
+          "caption": "ends held at 0; dashed is t = 0",
+          "control": {
+           "field": "time",
+           "min": 0,
+           "max": 1,
+           "step": 0.01,
+           "label": "t"
+          }
+         }
+        },
+        {
+         "say": "Separation of variables: suppose $u=X(x)T(t)$. Then a function of $t$ equals a function of $x$, so both are one constant, and the zero ends allow only sines.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "u = X(x) T(t):   X T′ = k X″ T",
+           "T′/(kT) = X″/X = −λ   (a constant)",
+           "X(0) = X(π) = 0  ⇒  X = sin nx,  λ = n²",
+           "T = exp(−k n² t)"
+          ],
+          "caption": "each sine is a mode with its own decay rate"
+         },
+         "steps": 4
+        },
+        {
+         "say": "So each mode decays on its own clock, $e^{-kn^2t}$: mode 3 dies nine times faster than mode 1. That is why a jagged start becomes one smooth hump almost at once.",
+         "fig": {
+          "kind": "ode",
+          "mode": "heat",
+          "bs": [
+           1,
+           0,
+           0.6,
+           0,
+           0.4,
+           0,
+           0.3
+          ],
+          "k": 1,
+          "time": 0.1,
+          "caption": "at t = 0.1 the n = 7 mode keeps 0.7% of itself, n = 1 keeps 90%"
+         }
+        },
+        {
+         "say": "Worked: start from $4\\operatorname{sin} x-\\operatorname{sin} 3x$ with $k=1$. Each mode decays separately, and the midpoint value at $t=\\frac12$ follows.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "u(x, 0) = 4 sin x − sin 3x",
+           "u = 4·exp(−t) sin x − exp(−9t) sin 3x",
+           "x = π/2:  sin 3x = −1",
+           "u(π/2, ½) = 4·exp(−½) + exp(−4.5) ≈ 2.437"
+          ],
+          "caption": "the next slide's figure reports the same number"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Here it is, drawn at $t=\\frac12$: the $\\operatorname{sin} 3x$ wiggle is already gone.",
+         "fig": {
+          "kind": "ode",
+          "mode": "heat",
+          "bs": [
+           4,
+           0,
+           -1
+          ],
+          "k": 1,
+          "time": 0.5,
+          "caption": "4 sin x − sin 3x after t = ½"
+         },
+         "ask": {
+          "q": "Double the conductivity k. Mode n then decays",
+          "opts": [
+           "twice as fast",
+           "four times as fast"
+          ],
+          "correct": 0,
+          "why": "The rate is k n²: linear in k. The square belongs to the mode number, which is why higher modes, not higher conductivity, decay quadratically faster."
+         }
         }
        ]
       }
