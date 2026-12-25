@@ -134,6 +134,22 @@ button:disabled{opacity:.55;cursor:default}
 .fig{display:block;overflow:visible}
 .cfig{float:right;margin:-4px -4px 0 8px} .cfig .fig{width:64px;height:59px}
 .rank{font-family:var(--fd);font-style:italic}
+/* THE PREDICTION ROW, written in the working space above the exercise like a note to
+   yourself before starting it. Graphite marginalia, not a call to action: it must not
+   compete with the options, which are what the reader is there to answer.
+   16px on the buttons, like every other tappable field here -- iPhone Safari zooms a
+   smaller one and does not zoom back. */
+.predict{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
+.plab{font-family:var(--fm);font-size:11.5px;color:var(--ink-3)}
+.pbtn{font-size:16px;padding:6px 11px}
+.pbtn[aria-pressed="true"]{border-color:var(--key);color:var(--key);font-weight:600}
+/* What was predicted, once it is a record rather than a choice. */
+.pwas{font-family:var(--fm);font-size:11.5px;color:var(--ink);font-weight:600}
+/* Confident and wrong takes the margin red, because it IS the correction mark -- the
+   same ink the page already uses for a wrong answer and a level drop. */
+.fb.cocky{border-color:var(--no)}
+.calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
+  margin:2px 0 2px;font-variant-numeric:tabular-nums}
 /* The "I guessed" toggle. Pressed reads as a state, not a colour alone: the label changes,
    and it takes the highlighter. */
 .guess[aria-pressed="true"]{border-style:dashed;border-color:var(--gold);
@@ -262,7 +278,8 @@ const KEY="stats200.v1";
    it sits in the temporal dead zone until this line runs, so `let S = load()` two
    lines down threw "Cannot access DEFAULTS before initialization" and the page
    rendered BLANK. node --check passed: it is a runtime error, not a syntax one. */
-const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{}, examFor:{}});
+const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{}, examFor:{},
+                         cal:{sure:{n:0,right:0}, unsure:{n:0,right:0}}});
 let S = load();
 /* DEFAULTS IS THE ONLY PLACE THESE ARE NAMED, and a stored blob is MERGED over it rather
    than returned as-is. The previous version returned the stored object untouched, so a
@@ -392,7 +409,65 @@ function strength(id){
    per-item, so -- like `miss` -- no DEFAULTS merge covers them: every read must tolerate
    their absence, which the `||0` does. */
 function isShaky(it){ return !!it && (it.shaky||0) > (it.sure||0); }
+/* CONFIDENTLY WRONG, as a STAMP for the same reason `shaky` is one. A boolean here would
+   be worse than useless: the store's old `true` is merged back into every push, so the
+   flag could never be retired, and an item the user had since fixed would sit on the
+   review list for good -- a calibration readout whose whole purpose is to show change,
+   unable to show it. `cocky` is the answer count at which they predicted "I can do this"
+   and got it wrong, and it is live only while it exceeds `sure`, so the next confident
+   right answer clears it exactly as it clears `shaky` (grade() writes `sure` on every
+   right answer, which is what retires both).
+
+   It earns its place beside `miss`, which does not cover it: `miss` records WHICH wrong
+   option was chosen and only for multiple choice, where this records the belief that you
+   knew -- and does it for numeric and ordering items too, which is where a confidently
+   wrong reconstruction is least visible. */
+function isCocky(it){ return !!it && (it.cocky||0) > (it.sure||0); }
+function cockyCount(){ let n=0; for(const id in S.items) if(isCocky(S.items[id])) n++; return n; }
 function shakyCount(){ let n=0; for(const id in S.items) if(isShaky(S.items[id])) n++; return n; }
+
+/* CALIBRATION: THE PREDICTION, NOT THE REPORT.
+
+   "I guessed" is pressed AFTER the answer is known, and that is the weaker of the two
+   questions. Hindsight rewrites it -- once the right option is on screen it feels like
+   the one you meant -- and it is structurally blind in one direction: nobody presses
+   "I guessed" after a WRONG answer, so the app has never been able to see the case worth
+   seeing, which is believing you knew something and being wrong. That is the "I knew
+   that" illusion, and it is where a reader's study time goes missing: an item you are
+   confident about and wrong about is one you will never choose to revise.
+
+   So the question is asked BEFORE the answer, where the judgement is real. Two buttons,
+   one tap, optional -- and for the unsure case it is not extra work at all, it MOVES the
+   tap that already existed: predicting "not sure" and turning out right sets exactly the
+   flag the post-answer toggle sets, and leaves it undoable in the same place.
+
+   WHAT IS STORED, and why it is a RECORD rather than four counters. The sync merge has no
+   clock (see sync.py), so everything it holds must either be order-independent or lose
+   cleanly. Counters merged field-by-field with max() do not: one device at 8-of-10 and
+   another at 15-of-20 would merge to 8-of-20, a ratio neither device ever measured. So
+   the four numbers merge AS ONE RECORD -- the device with more predictions wins outright,
+   exactly as _item_merge resolves an item. That under-counts a genuinely split history,
+   which is the same compromise `xp` already makes, and it never invents a figure.
+
+   The DEFAULTS merge seeds the KEY, not its SHAPE: a blob written by any other version of
+   this field replaces `cal` wholesale, and its buckets are one level down where no merge
+   reaches. That is what this normaliser is for, and it is not the redundant defensive
+   read that DEFAULTS replaced. */
+function calBucket(k){
+  if(!S.cal || typeof S.cal!=="object") S.cal=DEFAULTS().cal;
+  const b=S.cal[k];
+  if(!b || typeof b!=="object") return (S.cal[k]={n:0,right:0});
+  if(typeof b.n!=="number") b.n=0;
+  if(typeof b.right!=="number") b.right=0;
+  return b;
+}
+function calTotal(){ return calBucket("sure").n + calBucket("unsure").n; }
+/* The share right in one bucket, or null when there is not enough to read. FIVE, because
+   a ratio over one or two answers is noise wearing a percentage, and printing it would be
+   the same dishonesty as a benchmark from a single run. The view says so in words rather
+   than drawing a bar nobody should trust. */
+const CAL_MIN = 5;
+function calRate(k){ const b=calBucket(k); return b.n >= CAL_MIN ? b.right/b.n : null; }
 const snap = o => o==null ? null : JSON.parse(JSON.stringify(o));
 /* Toggle the flag on one answered-right entry {q, before, after, xpBefore}. ON undoes the
    advance grade() just made: the level stays where it was BEFORE this answer and the item
@@ -814,6 +889,7 @@ function home(){
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
+     ${calTotal()?`<button id="go-calib">Calibration${cockyCount()?` (${cockyCount()} confident misses)`:""}</button>`:""}
    </div>
    <h2>Units</h2>
    ${C.units.map(u=>`
@@ -851,6 +927,8 @@ function home(){
   if(gm) gm.onclick=()=>{view={name:"misses"};render();};
   const gs=document.getElementById("go-shaky");
   if(gs) gs.onclick=()=>{view={name:"shaky"};render();};
+  const gk=document.getElementById("go-calib");
+  if(gk) gk.onclick=()=>{view={name:"calib"};render();};
   el.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{
     const u=C.units.find(x=>x.id===b.dataset.u), l=u.lessons.find(x=>x.id===b.dataset.l);
     startSession(l.items.slice(), `${u.name} — ${l.name}`, l.idea, false,
@@ -1128,7 +1206,8 @@ function sessionView(){
     <div class="prog"><i style="width:${pct}%"></i></div>
     ${sess.i===0&&sess.idea?`<div class="note">${tex(sess.idea)}</div>`:""}
     ${sess.readText?`<div class="rowbtns"><button id="reread">Read the argument</button></div>`:""}
-    <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>${body}
+    <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
+      ${predictRow()}${body}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button></div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -1139,6 +1218,7 @@ function sessionView(){
   const rr=document.getElementById("reread");
   if(rr) rr.onclick=()=>{view={name:"read"};render();};
 
+  wirePredict();
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>b.onclick=()=>answer(q,+b.dataset.n));
   if(q.kind==="num"){
     const go=()=>answer(q, parseFloat(document.getElementById("numin").value));
@@ -1214,6 +1294,33 @@ function answer(q,a){
     const it=S.items[q.id]; it.miss = it.miss || {};
     it.miss[a] = (it.miss[a]||0) + 1; save();
   }
+  /* THE PREDICTION, SCORED. Read once, here, from a value set before any of this ran --
+     which is the entire reason the control sits above the options rather than beside the
+     "I guessed" toggle. */
+  const pred = sess.pred || null;
+  entry.pred = pred;
+  if(pred){
+    const b=calBucket(pred); b.n++; if(ok) b.right++;
+    /* Confidently wrong: stamped per item, so the readout has something to DO rather than
+       only a percentage to report. See isCocky for why it is a count and not a flag. */
+    if(pred==="sure" && !ok) S.items[q.id].cocky = S.items[q.id].seen;
+    save();
+  }
+  /* PREDICTING "NOT SURE" AND TURNING OUT RIGHT IS THE RIGHT-BUT-UNSURE CASE, so it sets
+     the same stamp -- through setGuessed, not by writing `shaky` by hand, so the XP
+     discount and the schedule knock-back come out identical and the post-answer toggle
+     still undoes it in the usual place.
+
+     THE DECISION THIS FORCES, made deliberately rather than by default: `shaky` now has
+     two writers, one asking before the answer and one after, and a device on a cached old
+     page keeps writing only the second. They are NOT migrated or versioned, because they
+     are not two meanings -- both say "right, but not confidently", the claim the stamp
+     exists to make, and the scheduler's response to each is the one it already gives. The
+     old writer is a SUBSET of the new one, so a max-merge across a new page and a stale
+     one cannot produce a reading neither device meant. What would have needed versioning
+     is the opposite direction -- a pre-answer "sure" that was WRONG -- and that is why it
+     went to its own key (`cocky`) instead of being squeezed into this one. */
+  if(pred==="unsure" && ok) setGuessed(entry, true);
   sess.answers.push(entry); if(ok)sess.right++;
   if(sess.exam){ next(); return; }                    // exam: hold feedback to the end
   // Feedback keyed to the OPTION CHOSEN, which is the whole point of the distractors.
@@ -1250,14 +1357,47 @@ function answer(q,a){
     el.querySelectorAll(".opt[data-s]").forEach(b=>b.disabled=true);
     document.getElementById("ordergo").disabled=true;
   }
+  /* The row becomes the RECORD of what was predicted. Left as live buttons it would
+     invite a change after the result is known, which is the hindsight this feature exists
+     to get out from under. */
+  const prow=document.getElementById("predict");
+  if(prow) prow.innerHTML = pred
+    ? `<span class="plab">You said:</span> <span class="pwas">${pred==="sure"?"I can do this":"Not sure"}</span>`
+    : `<span class="plab">No prediction on this one.</span>`;
+  /* THE CASE THE POST-ANSWER TOGGLE CANNOT SEE. Said plainly, and only when it happened. */
+  const cocky = pred==="sure" && !ok
+    ? `<div class="fb cocky" id="cockynote"><b>You expected to get that one.</b> That is the
+       gap worth knowing about — an item you are wrong about and confident about is one you
+       would never have chosen to revise.</div>` : "";
   document.getElementById("fb").innerHTML=
-    `<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
+    `${cocky}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
      <div class="src">source: ${esc(q.src)}</div>
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>`;
   if(ok) wireGuess(entry,"guessq");
   document.getElementById("nextq").onclick=next;
   document.getElementById("nextq").focus();
+}
+/* THE PREDICTION CONTROL. Optional on purpose: a required tap on every question would
+   buy cleaner data by making the thing worse to use, and a prediction given grudgingly to
+   clear a modal is not a prediction. The readout pays for that choice by saying how many
+   answers it speaks for, and by refusing to draw a figure from fewer than five.
+
+   Both buttons toggle off, so a mis-tap is correctable before answering and nothing is
+   recorded until an answer is given -- `sess.pred` is read in answer(), once. */
+function predictInner(){
+  const p=sess.pred;
+  return `<span class="plab">Before you answer:</span>
+    <button class="pbtn" data-p="sure" aria-pressed="${p==="sure"}">I can do this</button>
+    <button class="pbtn" data-p="unsure" aria-pressed="${p==="unsure"}">Not sure</button>`;
+}
+function predictRow(){ return `<div class="predict" id="predict">${predictInner()}</div>`; }
+function wirePredict(){
+  const row=document.getElementById("predict"); if(!row) return;
+  el.querySelectorAll(".pbtn[data-p]").forEach(b=>b.onclick=()=>{
+    sess.pred = sess.pred===b.dataset.p ? null : b.dataset.p;
+    row.innerHTML=predictInner(); wirePredict();
+  });
 }
 /* One control, offered only after a RIGHT answer. aria-pressed carries the state, so it
    reads as a toggle to a screen reader rather than as a one-shot action. */
@@ -1269,7 +1409,7 @@ function wireGuess(e,id){
   const b=document.getElementById(id); if(!b) return;
   b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); };
 }
-function next(){ sess.i++; sess.pick=null; sess.shuf=null; render(); }
+function next(){ sess.i++; sess.pick=null; sess.shuf=null; sess.pred=null; render(); }
 
 /* What this session did to the level, in either direction. A drop is reported as
    plainly as a rise: a wrong answer resets an item, and the level is the truth about
@@ -1385,13 +1525,28 @@ function missView(){
 /* The other half of "what you keep missing": answers that were right and should not be
    trusted yet. Grouped by course, current course first, and one button drills exactly
    these. An item leaves this list when it is next answered right WITHOUT the flag. */
-function shakyItems(){
+/* EVERY item a flag can land on, current course first, each carrying the prose that says
+   where it came from.
+
+   MIXED REVIEW IS IN HERE, and it was the bug this replaces: the list walked
+   units -> lessons -> items only, and a mixed item belongs to no lesson (content_test
+   asserts exactly that), so an item flagged during mixed review -- the default session,
+   reached by the first button on the home screen -- could never appear on the list it had
+   just been added to. The count said one thing and the page showed nothing. Both flag
+   views read this now, so neither can drift from the other. */
+function flaggedItems(pred){
   const out=[];
   const order=[C, ...DATA.courses.filter(c=>c!==C)];
-  for(const c of order) for(const u of c.units) for(const l of u.lessons) for(const q of l.items)
-    if(isShaky(S.items[q.id])) out.push({q,c,u,l});
+  for(const c of order){
+    for(const u of c.units) for(const l of u.lessons) for(const q of l.items)
+      if(pred(S.items[q.id])) out.push({q, c, where:`${c.course} · ${u.name} · ${l.name}`});
+    for(const q of (c.mixed||[]))
+      if(pred(S.items[q.id])) out.push({q, c, where:`${c.course} · mixed review`});
+  }
   return out;
 }
+function shakyItems(){ return flaggedItems(isShaky); }
+function cockyItems(){ return flaggedItems(isCocky); }
 function shakyView(){
   const rows=shakyItems();
   el.innerHTML = `
@@ -1402,7 +1557,7 @@ function shakyView(){
        <button class="primary" id="shaky-go">Review these (${Math.min(rows.length,12)})</button></div>`:""}
    ${rows.length?rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">?</span>
-       <div class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${esc(r.l.name)}</div>
+       <div class="src">${esc(r.where)}</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
      </div>`).join(""):`<div class="card">Nothing flagged. After a right answer, press
        “I guessed” when you could not have said why.</div>`}
@@ -1411,6 +1566,68 @@ function shakyView(){
   if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,12), "Right but unsure",
     "Each of these you answered right once without being sure. Answer it again — and only leave the guess flag off if you could explain it.", false);
   document.getElementById("shaky-back").onclick=()=>{view={name:"home"};render();};
+}
+
+/* THE READOUT. Two numbers and a sentence about the gap between them, which is the whole
+   of what this can honestly say. Deliberately not a chart: a reliability diagram over
+   forty answers is a picture of noise, and the point here is a judgement the reader can
+   act on this week, not a figure to admire. */
+function pctOrNull(r){ return r===null ? null : Math.round(r*100); }
+/* The sentence the two rates earn, and nothing more than they earn. Four cases, in the
+   order they are worth saying -- and the first one is the refusal, because for most of a
+   first week that is the true answer. */
+function calVerdict(){
+  const sure=pctOrNull(calRate("sure")), unsure=pctOrNull(calRate("unsure"));
+  if(sure===null && unsure===null)
+    return `Not enough predictions yet to say anything. ${CAL_MIN} in a column is the
+      minimum worth reading; below that a percentage is noise wearing a decimal point.`;
+  if(sure===null || unsure===null)
+    return `Only one column has enough answers to read so far. The comparison between them
+      is the useful part, so keep predicting on both.`;
+  const gap=sure-unsure;
+  if(gap>=15) return `Your judgement is tracking: you are ${gap} points more accurate on the
+    questions you expected to get than on the ones you doubted. That is what a prediction is
+    supposed to do, and it means the doubt is worth listening to.`;
+  if(gap<=0) return `Your judgement is inverted here — you did no better on the questions you
+    expected to get than on the ones you doubted. The confidence is not carrying information
+    yet, so treat “I can do this” as untested rather than as a reason to skip something.`;
+  return `The two columns are close (${gap} points apart), so your sense of which questions
+    you have is only weakly informative so far. A bigger gap is the thing to watch for.`;
+}
+function calibView(){
+  const rows=cockyItems();
+  const sure=calBucket("sure"), unsure=calBucket("unsure");
+  const line=(b,label)=>{
+    const pct = b.n>=CAL_MIN ? `${Math.round(100*b.right/b.n)}%` : "—";
+    return `<div class="card"><div class="src">${esc(label)}</div>
+      <div class="calnum">${pct}</div>
+      <div class="src">${b.right} right of ${b.n} ${b.n===1?"prediction":"predictions"}${
+        b.n<CAL_MIN?` · ${CAL_MIN-b.n} more to read a figure`:""}</div></div>`;
+  };
+  el.innerHTML = `
+   <h1>Calibration</h1>
+   <p class="sub">Knowing whether you know something is a separate skill from knowing it,
+     and it is the one an exam punishes hardest — the questions that cost you marks are the
+     ones you did not think to revise. This counts the predictions you made
+     <i>before</i> answering, which is the only moment the judgement is real.</p>
+   ${line(sure,"You said: I can do this")}
+   ${line(unsure,"You said: Not sure")}
+   <p class="sub">${calVerdict()}</p>
+   <h2>Confident and wrong</h2>
+   <p class="sub">The gap worth closing. One confident right answer takes an item off this
+     list${rows.length?"":" — there is nothing on it"}.</p>
+   ${rows.length?`<div class="rowbtns" style="margin-bottom:14px">
+       <button class="primary" id="cal-go">Review these (${Math.min(rows.length,12)})</button></div>`:""}
+   ${rows.map(r=>`
+     <div class="card"><span class="exno q" aria-hidden="true">!</span>
+       <div class="src">${esc(r.where)}</div>
+       <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
+     </div>`).join("")}
+   <div class="rowbtns"><button id="cal-back">Back</button></div>`;
+  const go=document.getElementById("cal-go");
+  if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,12), "Confident and wrong",
+    "You expected to get each of these and did not. Answer again — and predict again first.", false);
+  document.getElementById("cal-back").onclick=()=>{view={name:"home"};render();};
 }
 
 function coursesView(){
@@ -1445,6 +1662,7 @@ function render(){
   if(view.name==="plan") return planView();
   if(view.name==="misses") return missView();
   if(view.name==="shaky") return shakyView();
+  if(view.name==="calib") return calibView();
   if(view.name==="exams") return examsView();
   if(view.name==="how") return howView();
   return home();
