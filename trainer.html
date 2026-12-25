@@ -2046,6 +2046,211 @@ function tfSimplex(s, t) {
      aria-label="${tfEsc(s.caption || "the probability triangle with the Hardy-Weinberg curve")}"`, s.caption);
 }
 
+/* ---- plane: the linear-algebra figure. Everything Math 51 says about a 2x2 matrix is a
+   statement about what it does to the plane, so this draws THAT: the grid, the unit
+   square and the basis carried from where they start (t=0, the identity) to where A puts
+   them (t=1). The clock runs M(t) = (1-k)I + kA, which has A's eigenvectors at every k --
+   so an eigenvector visibly stays on its line through the whole motion while every other
+   vector turns off its own, and that is the definition, watched. Layers:
+     square  the image of the unit square; its SIGNED shoelace area is reported, so the
+             claim "det is the area scaling" is checked on the polygon actually drawn
+     basis   A e1 and A e2, the columns of A
+     grid    the integer grid carried by M(t)
+     circle  the unit circle and its image (the stretch of a symmetric A is its top
+             eigenvalue -- the quadratic-form maximum)
+     eig     A's real eigen-lines and a vector on each, carried by M(t)
+     proj    vecs[0] = a, vecs[1] = b: b's projection onto a and the residual, square-cornered
+   `q` = [p, q, r] draws level curves of f = px^2 + 2qxy + ry^2 (rays: f(ru) = r^2 f(u), so a
+   level c lies at r = sqrt(c/f(u)) wherever c and f(u) share a sign -- ellipses and
+   hyperbolas from one rule) and the gradient 2Qx at `at`. `line` = [al, be, ga] draws the
+   constraint al x + be y = ga, and `slide` puts `at` on it at x = slide, for Lagrange.
+   Every number the figure prints is computed from what it drew, and is exposed as data-*. */
+function tfPlaneEig(a, b, c, d) {
+  const tr = a + d, det = a * d - b * c, disc = tr * tr / 4 - det;
+  if (disc < -1e-12) return [];
+  const r = Math.sqrt(Math.max(0, disc)), out = [];
+  for (const l of r < 1e-12 ? [tr / 2] : [tr / 2 + r, tr / 2 - r]) {
+    const cand = Math.abs(b) > 1e-12 ? [[b, l - a]] : Math.abs(c) > 1e-12 ? [[l - d, c]]
+      : Math.abs(a - d) < 1e-12 ? [[1, 0], [0, 1]] : Math.abs(l - a) < 1e-12 ? [[1, 0]] : [[0, 1]];
+    for (const v of cand) { const n = Math.hypot(v[0], v[1]); out.push({ l, v: [v[0] / n, v[1] / n] }); }
+  }
+  return out;
+}
+function tfArrow(p0, p1, col, w, dash) {
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy);
+  const f = v => v.toFixed(1);
+  let s = `<line x1="${f(p0[0])}" y1="${f(p0[1])}" x2="${f(p1[0])}" y2="${f(p1[1])}" stroke="${col}"
+    stroke-width="${w}" stroke-linecap="round"${dash ? ' stroke-dasharray="4 3"' : ""}/>`;
+  if (L > 6 && !dash) {
+    const ux = dx / L, uy = dy / L, h = 7;
+    s += `<polygon points="${f(p1[0])},${f(p1[1])} ${f(p1[0] - h * ux - h * 0.45 * uy)},${f(p1[1] - h * uy + h * 0.45 * ux)}
+      ${f(p1[0] - h * ux + h * 0.45 * uy)},${f(p1[1] - h * uy - h * 0.45 * ux)}" fill="${col}"/>`;
+  }
+  return s;
+}
+function tfPlane(s, t) {
+  const k = tfE(t), num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+  const A = [num(s.a, 1), num(s.b, 0), num(s.c, 0), num(s.d, 1)];
+  const M = [1 + (A[0] - 1) * k, A[1] * k, A[2] * k, 1 + (A[3] - 1) * k];
+  const ap = (m, p) => [m[0] * p[0] + m[1] * p[1], m[2] * p[0] + m[3] * p[1]];
+  const R = num(s.R, 3), X0 = 14, Y0 = 8, SZ = TF_H - 16, cx = X0 + SZ / 2, cy = Y0 + SZ / 2;
+  /* `center` moves the view, not the origin: a Lagrange optimum at (3, 3) wants the
+     first quadrant filled, and centring on 0 put the point at the edge and clipped its
+     gradients (render, 2026-12-25). Rays and grid reach out by |center| further. */
+  const o = Array.isArray(s.center) ? s.center : [0, 0], far0 = R + Math.hypot(o[0], o[1]);
+  const sc = SZ / 2 / R, P = p => [cx + (p[0] - o[0]) * sc, cy - (p[1] - o[1]) * sc];
+  const show = new Set(s.show || []), vecs = s.vecs || [], f = v => v.toFixed(1);
+  const pts = arr => arr.map(p => P(p).map(f).join(",")).join(" ");
+  const data = [], read = [];
+  const O = P([0, 0]);
+  let g = `<line x1="${X0}" y1="${f(O[1])}" x2="${X0 + SZ}" y2="${f(O[1])}" stroke="var(--line)"/>
+    <line x1="${f(O[0])}" y1="${Y0}" x2="${f(O[0])}" y2="${Y0 + SZ}" stroke="var(--line)"/>`;
+  if (show.has("grid"))
+    for (let i = -Math.ceil(2 * far0); i <= Math.ceil(2 * far0); i++) {
+      const a1 = P(ap(M, [i, -3 * far0])), a2 = P(ap(M, [i, 3 * far0]));
+      const b1 = P(ap(M, [-3 * far0, i])), b2 = P(ap(M, [3 * far0, i]));
+      g += `<line x1="${f(a1[0])}" y1="${f(a1[1])}" x2="${f(a2[0])}" y2="${f(a2[1])}" stroke="var(--key)" stroke-opacity="0.22"/>
+        <line x1="${f(b1[0])}" y1="${f(b1[1])}" x2="${f(b2[0])}" y2="${f(b2[1])}" stroke="var(--key)" stroke-opacity="0.22"/>`;
+    }
+  if (show.has("square")) {
+    const sq = [[0, 0], [1, 0], [1, 1], [0, 1]].map(p => ap(M, p));
+    let area = 0;
+    for (let i = 0; i < 4; i++) { const p = sq[i], q = sq[(i + 1) % 4]; area += p[0] * q[1] - q[0] * p[1]; }
+    area /= 2;
+    g += `<polygon points="${pts(sq)}" fill="${area < 0 ? "var(--no)" : "var(--gold)"}" fill-opacity="0.32"
+      stroke="${area < 0 ? "var(--no)" : "var(--gold)"}" stroke-width="1.4"/>`;
+    data.push(`data-area="${area.toFixed(6)}"`);
+    read.push([`area ${area.toFixed(2)}`, area < 0 ? "var(--no)" : "var(--gold)"]);
+    if (area < 0) read.push(["(flipped)", "var(--no)"]);
+  }
+  if (show.has("circle")) {
+    const ring = [], img = [];
+    let rmax = 0;
+    for (let i = 0; i <= 96; i++) {
+      const th = 2 * Math.PI * i / 96, u = [Math.cos(th), Math.sin(th)], w = ap(M, u);
+      ring.push(u); img.push(w); rmax = Math.max(rmax, Math.hypot(w[0], w[1]));
+    }
+    g += `<polyline points="${pts(ring)}" fill="none" stroke="var(--ink-3)" stroke-dasharray="3 3"/>
+      <polyline points="${pts(img)}" fill="var(--key)" fill-opacity="0.10" stroke="var(--key)" stroke-width="1.6"/>`;
+    data.push(`data-stretch="${rmax.toFixed(6)}"`);
+    read.push([`max stretch ${rmax.toFixed(2)}`, "var(--key)"]);
+  }
+  if (show.has("eig")) {
+    const es = tfPlaneEig(A[0], A[1], A[2], A[3]);
+    let res = 0, mid = 0;
+    for (const e of es) {
+      const far = [e.v[0] * 3 * far0, e.v[1] * 3 * far0], p1 = P(far), p2 = P([-far[0], -far[1]]);
+      g += `<line x1="${f(p1[0])}" y1="${f(p1[1])}" x2="${f(p2[0])}" y2="${f(p2[1])}" stroke="var(--go)"
+        stroke-width="1.2" stroke-dasharray="6 4"/>`;
+      const w = ap(M, e.v), av = ap(A, e.v);
+      res = Math.max(res, Math.hypot(av[0] - e.l * e.v[0], av[1] - e.l * e.v[1]));
+      mid = Math.max(mid, Math.abs(w[0] * e.v[1] - w[1] * e.v[0]));
+      g += tfArrow(P([0, 0]), P(w), "var(--go)", 2.6);
+    }
+    data.push(`data-eig="${es.map(e => e.l.toFixed(6)).join(",")}" data-eigres="${res.toExponential(2)}"
+      data-eigoff="${mid.toExponential(2)}" data-eigcount="${es.length}"`);
+    read.push([es.length ? `λ = ${es.map(e => +e.l.toFixed(2)).join(", ")}` : "no real λ", "var(--go)"]);
+  }
+  if (show.has("basis")) {
+    g += tfArrow(P([0, 0]), P(ap(M, [1, 0])), "var(--key)", 2.4)
+       + tfArrow(P([0, 0]), P(ap(M, [0, 1])), "var(--gold)", 2.4);
+  }
+  vecs.forEach((v, i) => {
+    if (show.has("proj") && i > 1) return;
+    const w = s.image ? ap(M, v) : v, lab = v[2] || "", c = i === 0 ? "var(--ink)" : "var(--key)";
+    g += tfArrow(P([0, 0]), P(w), c, 2.2);
+    if (lab) { const q = P(w); g += `<text x="${f(q[0] + 5)}" y="${f(q[1] - 5)}" font-size="12" fill="${c}" font-family="var(--f)">${tfEsc(lab)}</text>`; }
+  });
+  if (show.has("proj") && vecs.length >= 2) {
+    const a = vecs[0], b = vecs[1], cf = (a[0] * b[0] + a[1] * b[1]) / (a[0] * a[0] + a[1] * a[1]);
+    const p = [cf * a[0] * k, cf * a[1] * k], far = [a[0] * 3 * far0, a[1] * 3 * far0];
+    const rd = (b[0] - cf * a[0]) * a[0] + (b[1] - cf * a[1]) * a[1];
+    const l1 = P(far), l2 = P([-far[0], -far[1]]);
+    g += `<line x1="${f(l1[0])}" y1="${f(l1[1])}" x2="${f(l2[0])}" y2="${f(l2[1])}" stroke="var(--ink-3)" stroke-opacity="0.5"/>`;
+    g += tfArrow(P([0, 0]), P(p), "var(--go)", 3.4);
+    g += tfArrow(P(b), P(p), "var(--no)", 1.6, true);
+    if (k > 0.98) {
+      const na = Math.hypot(a[0], a[1]), u = [a[0] / na, a[1] / na], wv = [b[0] - cf * a[0], b[1] - cf * a[1]];
+      const nw = Math.hypot(wv[0], wv[1]) || 1, e = 0.18 * R / 3, n2 = [wv[0] / nw, wv[1] / nw];
+      const c0 = [cf * a[0], cf * a[1]];
+      const q1 = [c0[0] - u[0] * e * Math.sign(cf || 1), c0[1] - u[1] * e * Math.sign(cf || 1)];
+      g += `<polyline points="${pts([q1, [q1[0] + n2[0] * e, q1[1] + n2[1] * e], [c0[0] + n2[0] * e, c0[1] + n2[1] * e]])}"
+        fill="none" stroke="var(--ink-3)"/>`;
+    }
+    data.push(`data-coef="${cf.toFixed(6)}" data-rdot="${rd.toExponential(2)}"`);
+    read.push([`c = a·b/a·a = ${+cf.toFixed(3)}`, "var(--go)"], [`(b − ca)·a = ${Math.abs(rd) < 1e-9 ? 0 : rd.toFixed(3)}`, "var(--no)"]);
+  }
+  if (Array.isArray(s.q)) {
+    const [qp, qq, qr] = s.q, F = (x, y) => qp * x * x + 2 * qq * x * y + qr * y * y;
+    let at = Array.isArray(s.at) ? s.at : null;
+    if (Array.isArray(s.line) && typeof s.slide === "number") {
+      const [al, be, ga] = s.line; at = [s.slide, (ga - al * s.slide) / be];
+    }
+    const levels = (s.levels || []).slice();
+    const c0 = at ? F(at[0], at[1]) : null;
+    if (c0 !== null && Math.abs(c0) > 1e-9) levels.push(c0);
+    levels.forEach((c, li) => {
+      let seg = [], segs = [];
+      for (let i = 0; i <= 360; i++) {
+        const th = 2 * Math.PI * i / 360, u = [Math.cos(th), Math.sin(th)], fu = F(u[0], u[1]);
+        const r = fu * c > 0 ? Math.sqrt(c / fu) : Infinity;
+        if (r < 2.2 * far0) seg.push([u[0] * r, u[1] * r]); else { if (seg.length > 1) segs.push(seg); seg = []; }
+      }
+      if (seg.length > 1) segs.push(seg);
+      const last = li === levels.length - 1 && c0 !== null && c === c0;
+      for (const sgm of segs)
+        g += `<polyline points="${pts(sgm)}" fill="none" stroke="${last ? "var(--ink)" : "var(--ink-3)"}"
+          stroke-width="${last ? 1.6 : 1}" stroke-opacity="${last ? 0.9 : 0.55}"/>`;
+    });
+    if (Array.isArray(s.line)) {
+      const [al, be, ga] = s.line, ends = Math.abs(be) > 1e-9
+        ? [[-3 * far0, (ga + al * 3 * far0) / be], [3 * far0, (ga - al * 3 * far0) / be]]
+        : [[ga / al, -3 * far0], [ga / al, 3 * far0]];
+      const e1 = P(ends[0]), e2 = P(ends[1]);
+      g += `<line x1="${f(e1[0])}" y1="${f(e1[1])}" x2="${f(e2[0])}" y2="${f(e2[1])}" stroke="var(--gold)" stroke-width="2"/>`;
+    }
+    if (at) {
+      const gr = [2 * (qp * at[0] + qq * at[1]), 2 * (qq * at[0] + qr * at[1])], gs = num(s.gscale, 0.35) * k;
+      /* the tangent of the level curve through `at`, read off the DRAWN rule (two rays
+         either side), so the perpendicularity printed is a property of the picture */
+      const th0 = Math.atan2(at[1], at[0]), dl = 1e-4, onl = th => {
+        const u = [Math.cos(th), Math.sin(th)], r = Math.sqrt(c0 / F(u[0], u[1])); return [u[0] * r, u[1] * r]; };
+      let perp = NaN;
+      if (Math.abs(c0) > 1e-9) {
+        const pa = onl(th0 - dl), pb = onl(th0 + dl), T = [pb[0] - pa[0], pb[1] - pa[1]];
+        perp = Math.abs(gr[0] * T[0] + gr[1] * T[1]) / (Math.hypot(...gr) * Math.hypot(...T) || 1);
+      }
+      g += tfArrow(P(at), P([at[0] + gr[0] * gs, at[1] + gr[1] * gs]), "var(--no)", 2.4);
+      g += `<circle cx="${f(P(at)[0])}" cy="${f(P(at)[1])}" r="3.4" fill="var(--ink)"/>`;
+      data.push(`data-grad="${gr.map(v => v.toFixed(6)).join(",")}" data-perp="${isNaN(perp) ? "nan" : perp.toExponential(2)}"
+        data-f="${(c0 ?? 0).toFixed(6)}"`);
+      read.push([`f = ${+(c0 ?? 0).toFixed(3)}`, "var(--ink)"], [`∇f = (${gr.map(v => +v.toFixed(2)).join(", ")})`, "var(--no)"]);
+      if (Array.isArray(s.line)) {
+        const [al, be] = s.line, gg = [al, be];
+        const par = Math.abs(gr[0] * gg[1] - gr[1] * gg[0]) / (Math.hypot(...gr) * Math.hypot(...gg) || 1);
+        const ang = Math.asin(Math.min(1, par)) * 180 / Math.PI;
+        /* drawn under ∇f and 1.6x as long, so at the optimum, where they are parallel, both show */
+        const gx = 1.6 * Math.hypot(...gr) / Math.hypot(al, be) * gs;
+        g += tfArrow(P(at), P([at[0] + al * gx, at[1] + be * gx]), "var(--gold)", 2)
+           + tfArrow(P(at), P([at[0] + gr[0] * gs, at[1] + gr[1] * gs]), "var(--no)", 2.4);
+        data.push(`data-par="${par.toExponential(2)}" data-at="${at.map(v => v.toFixed(6)).join(",")}"`);
+        read.push([`∇f vs ∇g: ${ang.toFixed(1)}°`, ang < 0.5 ? "var(--go)" : "var(--gold)"]);
+      }
+    }
+  }
+  if (s.a !== undefined || s.b !== undefined || s.c !== undefined || s.d !== undefined) {
+    const r2 = v => String(+v.toFixed(2)), nm = tfEsc(s.name || "A");
+    read.unshift([`${nm} = [${r2(A[0])} ${r2(A[1])}; ${r2(A[2])} ${r2(A[3])}]`, "var(--ink)"],
+                 [`det ${nm} = ${r2(A[0] * A[3] - A[1] * A[2])}`, "var(--ink-3)"]);
+  }
+  const tx = X0 + SZ + 14;
+  const body = `<svg x="${X0}" y="${Y0}" width="${SZ}" height="${SZ}" viewBox="${X0} ${Y0} ${SZ} ${SZ}" overflow="hidden">${g}</svg>`
+    + read.slice(0, 7).map((r, i) => `<text x="${tx}" y="${24 + i * 20}" font-size="12" fill="${r[1]}"
+      font-family="var(--fm)">${tfAccents(r[0])}</text>`).join("");
+  return tfSvg(body, `data-kind="plane" ${data.join(" ")}
+     aria-label="${tfEsc(s.caption || "a picture of the plane")}"`, s.caption);
+}
+
 function teachfig(spec, t) {
   if (!spec || !spec.kind) return "";
   const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
@@ -2073,6 +2278,7 @@ function teachfig(spec, t) {
     case "gsq": return tfGsq(spec, tt);
     case "contrasts": return tfContrasts(spec, tt);
     case "simplex": return tfSimplex(spec, tt);
+    case "plane": return tfPlane(spec, tt);
     default: return "";
   }
 }
@@ -8959,6 +9165,95 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "The dot product multiplies matching coordinates and adds. The definition hides what it measures, and the measurement is the whole lecture: $u\\cdot v=|u||v|\\cos\\theta$, how much two vectors point the same way."
+        },
+        {
+         "say": "Where the cosine comes from: expand $|u-v|^2$ with the dot product, then compare it with the law of cosines for the triangle $u$, $v$, $u-v$. The $|u|^2$ and $|v|^2$ match, so the cross terms must too.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "|u − v|² = (u − v)·(u − v)",
+           "         = |u|² − 2 u·v + |v|²",
+           "law of cosines: |u|² + |v|² − 2|u||v| cos θ",
+           "⇒  u·v = |u||v| cos θ"
+          ],
+          "caption": "the algebra and the triangle must agree"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Projecting $b$ onto the line through $a$ means finding the multiple $ca$ whose leftover $b-ca$ is perpendicular to $a$. Perpendicular means dot product zero, and that one condition fixes $c$.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "proj"
+          ],
+          "R": 3,
+          "vecs": [
+           [
+            2.5,
+            1,
+            "a"
+           ],
+           [
+            1,
+            2.5,
+            "b"
+           ]
+          ],
+          "caption": "the leftover is dashed, and it meets the line at a right angle"
+         }
+        },
+        {
+         "say": "So the coefficient is a ratio of two dot products, and nothing about the formula had to be memorised.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "(b − c a) · a = 0",
+           "b·a − c (a·a) = 0",
+           "c = a·b / a·a",
+           "proj_a b = (a·b / a·a) a"
+          ],
+          "caption": "perpendicular leftover, solved for c"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The sign of $u\\cdot v$ is the sign of $\\cos\\theta$, which is all it can tell you without the lengths: positive is an acute angle, negative obtuse, zero a right angle.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 3,
+          "vecs": [
+           [
+            2,
+            0.6,
+            "u"
+           ],
+           [
+            -0.8,
+            2.2,
+            "v"
+           ]
+          ],
+          "caption": "u·v = −1.6 + 1.32 < 0: more than 90° apart"
+         },
+         "ask": {
+          "q": "u·v = 0 for two nonzero vectors u and v. Then",
+          "opts": [
+           "they are perpendicular",
+           "one of them is the zero vector"
+          ],
+          "correct": 0,
+          "why": "cos θ = 0 with both lengths nonzero, so θ = 90°. The zero vector is excluded by the question, and it is the only other way to get 0."
+         }
+        },
+        {
+         "say": "The one trap: divide by $a\\cdot a$, not by $|a|$. Dividing by $|a|$ gives the right answer only when $a$ already has length 1, which is why it survives in examples and fails in exams."
+        }
        ]
       },
       {
@@ -9057,6 +9352,85 @@ const EMBEDDED={
          "src": "math51/authored:row-reduction",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Row reduction replaces a system with a simpler one that has exactly the same solutions: subtract multiples of one equation from another until each equation introduces one new variable, then read the answer from the bottom up.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x +  y +  z =  6",
+           "     y −  z = −1    R2 − 2·R1",
+           "     y + 2z =  8    R3 − R1",
+           "         3z =  9    R3 − R2",
+           "z = 3,  y = 2,  x = 1   (back-substitute)"
+          ],
+          "caption": "2x + 3y + z = 11 and x + 2y + 3z = 14 were the other two rows"
+         },
+         "steps": 5
+        },
+        {
+         "say": "Why the solutions survive: every row operation can be undone by another one. So anything solving the new system solves the old one, and the reverse — the two systems are the same question asked more plainly."
+        },
+        {
+         "say": "After reduction each pivot is a variable the equations pin down, and each column without one is free. The rank is the number of pivots; a consistent system has (unknowns − rank) free parameters.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "[ 1  2  0  3 | 4 ]",
+           "[ 0  0  1  1 | 2 ]",
+           "pivots in columns 1 and 3, so rank 2",
+           "x₂, x₄ free: 4 − 2 = 2 parameters"
+          ],
+          "caption": "two equations pin two variables; the other two are yours"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The column picture: $Ax$ is a combination of the columns of $A$, so the reachable right-hand sides are the span of the columns. Drag $d$ to 1 and the columns line up — the whole grid collapses onto a line, and most $b$ cannot be reached.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "square",
+           "basis"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 2,
+          "c": 0.5,
+          "d": 1.6,
+          "caption": "columns (1, 0.5) and (2, d)",
+          "control": {
+           "field": "d",
+           "min": 0,
+           "max": 2,
+           "step": 0.1,
+           "label": "d"
+          }
+         }
+        },
+        {
+         "say": "So a square system's fate is decided by its rank, before you know $b$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "n × n, rank n: one solution, for every b",
+           "rank < n, b reachable: infinitely many",
+           "rank < n, b not reachable: none"
+          ],
+          "caption": "never 'exactly two'"
+         },
+         "ask": {
+          "q": "A 4 × 4 system has rank 4. For a given b it has",
+          "opts": [
+           "exactly one solution",
+           "one or none, depending on b"
+          ],
+          "correct": 0,
+          "why": "Rank 4 means four pivots: the columns span all of ℝ⁴, so every b is reachable, and no free variables means the solution is unique."
+         }
         }
        ]
       }
@@ -9172,6 +9546,93 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A matrix is a function: it sends $x$ to $Ax$, and everything about it shows in where it sends the two basis vectors. Its columns ARE those images — the blue arrow is column 1, the gold one column 2.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "square",
+           "basis"
+          ],
+          "R": 3,
+          "a": 2,
+          "b": -1,
+          "c": 1,
+          "d": 1,
+          "caption": "the grid is carried by A; straight lines stay straight"
+         }
+        },
+        {
+         "say": "A product is two functions in a row, and $AB$ means do $B$ first: $(AB)x=A(Bx)$, and $B$ is the one touching $x$. Here $R$ rotates by 90° and $S$ stretches $x$ by 2. $SR$ rotates, then stretches —",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "square",
+           "basis"
+          ],
+          "R": 2.5,
+          "a": 0,
+          "b": -2,
+          "c": 1,
+          "d": 0,
+          "caption": "SR = [0 −2; 1 0]: e₁ ends at (0, 1)"
+         }
+        },
+        {
+         "say": "— and $RS$ stretches, then rotates. Same two moves, different order, different matrix. That is why order matters, and why matrix algebra is not number algebra.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "square",
+           "basis"
+          ],
+          "R": 2.5,
+          "a": 0,
+          "b": -1,
+          "c": 2,
+          "d": 0,
+          "caption": "RS = [0 −1; 2 0]: e₁ ends at (0, 2)"
+         }
+        },
+        {
+         "say": "Undoing a sequence reverses it — socks then shoes is undone shoes first. So the inverse of 'B then A' is 'undo A, then undo B'.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "(AB)(B⁻¹A⁻¹) = A(BB⁻¹)A⁻¹",
+           "             = A I A⁻¹",
+           "             = I",
+           "so (AB)⁻¹ = B⁻¹A⁻¹"
+          ],
+          "caption": "the middle cancels only in this order"
+         },
+         "ask": {
+          "q": "Is (AB)⁻¹ = A⁻¹B⁻¹ ever right?",
+          "opts": [
+           "yes, when A and B commute",
+           "never"
+          ],
+          "correct": 0,
+          "why": "B⁻¹A⁻¹ is always right; it equals A⁻¹B⁻¹ exactly when A⁻¹ and B⁻¹ commute, which happens when A and B do. The order is the rule, the coincidence is not."
+         },
+         "steps": 4
+        },
+        {
+         "say": "For 2×2 the inverse has a formula worth carrying: swap the diagonal, negate the off-diagonal, divide by $ad-bc$. When $ad-bc=0$ there is nothing to divide by — that matrix squashed the plane, and a squash cannot be undone.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A = [a b; c d]",
+           "[a b; c d]·[d −b; −c a] = (ad − bc) I",
+           "A⁻¹ = [d −b; −c a] / (ad − bc)"
+          ],
+          "caption": "multiply it out once and you never need to memorise it"
+         },
+         "steps": 3
+        }
        ]
       },
       {
@@ -9254,6 +9715,101 @@ const EMBEDDED={
          "src": "math51/authored:determinant",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "The determinant is the factor by which a matrix scales area, with a sign for whether it flips the plane over. Drag $d$ and watch the square: its area is $\\operatorname{det} A$, and it turns red the moment $\\operatorname{det} A$ goes negative.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "square",
+           "basis"
+          ],
+          "R": 3,
+          "a": 2,
+          "b": 1,
+          "c": 0.5,
+          "d": 1.5,
+          "caption": "A = [2 1; 0.5 d]: det = 2d − 0.5",
+          "control": {
+           "field": "d",
+           "min": -1,
+           "max": 2,
+           "step": 0.05,
+           "label": "d"
+          }
+         }
+        },
+        {
+         "say": "Why the 2×2 area is $ad-bc$: put the parallelogram spanned by $(a,c)$ and $(b,d)$ in its bounding box and subtract the corners — two pairs of triangles and two rectangles.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "box (a+b)(c+d) = ac + ad + bc + bd",
+           "corner triangles: ac + bd",
+           "corner rectangles: 2bc",
+           "area = ad − bc"
+          ],
+          "caption": "everything but ad − bc is corner"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Scaling a matrix by $c$ scales EVERY one of its $n$ columns, and the volume picks up a factor of $c$ per column: $\\operatorname{det}(cA)=c^n\\operatorname{det} A$. In the plane, doubling a matrix quadruples the area.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "square"
+          ],
+          "R": 3,
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 2,
+          "caption": "2I: both sides double, area × 4"
+         }
+        },
+        {
+         "say": "Products are compositions, and area factors compose by multiplying: $B$ scales area by $\\operatorname{det} B$, then $A$ scales the result by $\\operatorname{det} A$. Sums have no such rule.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "det(AB) = det A · det B",
+           "det(A + B) ≠ det A + det B in general",
+           "A = B = I₂:  det(2I) = 4,  but 1 + 1 = 2"
+          ],
+          "caption": "one rule for products, none for sums"
+         },
+         "steps": 3
+        },
+        {
+         "say": "So $\\operatorname{det} A=0$ is the test for invertibility. A nonzero area factor means nothing was squashed, so every output came from exactly one input; a zero one means the plane went onto a line, and many inputs share each output.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "square",
+           "basis"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 0.5,
+          "c": 2,
+          "d": 1,
+          "caption": "det = 1 − 1 = 0: the square is flat"
+         },
+         "ask": {
+          "q": "det A = 0 for a 3 × 3 matrix A. Then Ax = 0 has",
+          "opts": [
+           "a nonzero solution",
+           "only x = 0"
+          ],
+          "correct": 0,
+          "why": "A squashed space into a plane or lower, so some nonzero direction is sent to 0. Only x = 0 would mean A is one-to-one, which a zero volume rules out."
+         }
         }
        ]
       },
@@ -9353,6 +9909,88 @@ const EMBEDDED={
          "src": "math51/authored:rank-nullity",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A subspace is a set closed under adding and scaling, so it must contain $0$: flat, through the origin, and infinite. The column space of this matrix is a line through 0, because both columns lie on it.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "basis"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 2,
+          "c": 0.5,
+          "d": 1,
+          "caption": "Col A: every output lands on the line through (1, 0.5)"
+         }
+        },
+        {
+         "say": "The null space is everything $A$ sends to zero. It is a subspace, and it measures what $A$ forgets: if $Ax=Ay$ then $A(x-y)=0$, so two inputs with the same output differ by an element of $\\operatorname{Nul}A$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Ax = 0  and  Ay = 0",
+           "⇒  A(x + y) = Ax + Ay = 0",
+           "⇒  A(cx) = c·Ax = 0",
+           "closed under both: a subspace"
+          ],
+          "caption": "the two closure checks, done"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Rank–nullity is counting the columns twice. After reduction each column is a pivot column or a free one. Pivots count the rank; each free column gives one basis vector of the null space. Together they are all $n$ columns.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "R = [1 2 0 −1; 0 0 1 3; 0 0 0 0]",
+           "pivot cols 1, 3   →  rank 2",
+           "free cols 2, 4    →  dim Nul A = 2",
+           "2 + 2 = 4 = number of columns"
+          ],
+          "caption": "rank + nullity = n"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The basis of $\\operatorname{Col}A$ is the pivot columns of the ORIGINAL $A$, not of $R$. Row operations keep the dependencies among the columns but move the columns themselves, and $R$'s columns usually do not lie in $\\operatorname{Col}A$ at all.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A = [1 3; 2 6]   reduces to   R = [1 3; 0 0]",
+           "pivot in column 1",
+           "Col A = span{(1, 2)}: the line y = 2x",
+           "R's column 1 is (1, 0): NOT on that line"
+          ],
+          "caption": "read the positions off R, the vectors off A"
+         },
+         "steps": 4
+        },
+        {
+         "say": "So the dimensions are fixed by the pivot count alone, and the count does not care how many rows there are.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "m × n,  rank r",
+           "dim Col A = r",
+           "dim Nul A = n − r"
+          ],
+          "caption": "n is the number of columns"
+         },
+         "ask": {
+          "q": "A is 5 × 7 with rank 3. dim Nul A is",
+          "opts": [
+           "4",
+           "2",
+           "3"
+          ],
+          "correct": 0,
+          "why": "Nullity is columns minus rank: 7 − 3 = 4. Using the 5 rows gives 2, which is the dimension of a different space (the left null space)."
+         }
         }
        ]
       }
@@ -9466,6 +10104,110 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Most vectors change direction under a matrix. An eigenvector is one that does not: $A$ only stretches it, $Av=\\lambda v$. Watch the grid move — the two green vectors never leave their dashed lines, and one of them flips because its $\\lambda$ is negative.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "eig"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 2,
+          "c": 1,
+          "d": 0,
+          "caption": "A = [1 2; 1 0]: everything else turns"
+         }
+        },
+        {
+         "say": "Where the equation for $\\lambda$ comes from: an eigenvector is a nonzero solution of $(A-\\lambda I)v=0$, and a matrix with a nonzero null vector is singular.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Av = λv,   v ≠ 0",
+           "(A − λI) v = 0,   v ≠ 0",
+           "A − λI sends a nonzero vector to 0",
+           "⇒  det(A − λI) = 0"
+          ],
+          "caption": "the characteristic equation is 'A − λI squashes'"
+         },
+         "steps": 4
+        },
+        {
+         "say": "For the matrix above, that is a quadratic in $\\lambda$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "det [1−λ  2; 1  −λ] = 0",
+           "(1 − λ)(−λ) − 2 = 0",
+           "λ² − λ − 2 = 0",
+           "(λ − 2)(λ + 1) = 0:  λ = 2, −1"
+          ],
+          "caption": "the two lines in the picture, found by algebra"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Two free checks: eigenvalues add to the trace and multiply to the determinant. Here $2+(-1)=1+0$ and $2\\cdot(-1)=-2=\\operatorname{det} A$ — the square is flipped because one eigenvalue is negative.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "square",
+           "eig"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 2,
+          "c": 1,
+          "d": 0,
+          "caption": "area −2 = 2 × (−1)"
+         }
+        },
+        {
+         "say": "The diagonal shows the eigenvalues only for a triangular matrix. For a full one the diagonal is just entries: this swap matrix has zeros there, yet keeps (1, 1) and flips (1, −1).",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "eig"
+          ],
+          "R": 3,
+          "a": 0,
+          "b": 1,
+          "c": 1,
+          "d": 0,
+          "caption": "λ = 1 and −1, not 0 and 0"
+         },
+         "ask": {
+          "q": "A = [0 1; 1 0]. Its eigenvalues are",
+          "opts": [
+           "1 and −1",
+           "0 and 0"
+          ],
+          "correct": 0,
+          "why": "det(A − λI) = λ² − 1. The zeros on the diagonal would be the eigenvalues only if the off-diagonal entries were zero too, or below the diagonal entirely."
+         }
+        },
+        {
+         "say": "And a real matrix need not have real eigenvectors at all. A 90° rotation turns every vector, so no line survives, and $\\lambda^2+1=0$ has no real root.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "eig",
+           "basis"
+          ],
+          "R": 3,
+          "a": 0,
+          "b": -1,
+          "c": 1,
+          "d": 0,
+          "caption": "no eigen-line to draw"
+         }
+        }
        ]
       },
       {
@@ -9564,6 +10306,112 @@ const EMBEDDED={
          "src": "math51/authored:diagonalization",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "If $A$ has a full set of independent eigenvectors, use them as the axes. In those coordinates $A$ does nothing but stretch each axis by its eigenvalue, and that is all $A=PDP^{-1}$ says: change in, stretch, change back.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "eig"
+          ],
+          "R": 3,
+          "a": 2,
+          "b": 1,
+          "c": 1,
+          "d": 2,
+          "caption": "along the green lines A just multiplies by 3 and by 1"
+         }
+        },
+        {
+         "say": "Powers are where it pays. Every inner $P^{-1}P$ cancels, leaving powers of the diagonal, and powers of a diagonal are powers of numbers.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A = P D P⁻¹",
+           "A² = P D [[P⁻¹P]] D P⁻¹ = P D² P⁻¹",
+           "Aᵏ = P Dᵏ P⁻¹",
+           "Dᵏ = diag(λ₁ᵏ, λ₂ᵏ)"
+          ],
+          "caption": "the middle factors cancel in pairs"
+         },
+         "steps": 4
+        },
+        {
+         "say": "For $A=[2\\ 1;\\ 1\\ 2]$ the eigenvalues are 3 and 1, and the closed form can be checked against squaring $A$ by hand.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Aᵏ = ½ [3ᵏ + 1  3ᵏ − 1; 3ᵏ − 1  3ᵏ + 1]",
+           "k = 2:  ½ [10 8; 8 10] = [5 4; 4 5]",
+           "A·A = [4+1  2+2; 2+2  1+4] = [5 4; 4 5]"
+          ],
+          "caption": "the 3ᵏ term takes over: Aᵏx turns toward (1, 1)"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Diagonalising needs enough eigenvectors. A shear has the eigenvalue 1 twice but only ONE eigen-line, so there is no eigenbasis and no $PDP^{-1}$ — repeated eigenvalues are where to look for trouble.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "eig"
+          ],
+          "R": 3,
+          "a": 1,
+          "b": 1,
+          "c": 0,
+          "d": 1,
+          "caption": "one dashed line, where two were needed"
+         }
+        },
+        {
+         "say": "Symmetric matrices are the good case: real eigenvalues and PERPENDICULAR eigenvectors, so $A=QDQ^{\\top}$ with $Q$ a rotation. In rotated coordinates $x^{\\top}Ax$ becomes $\\lambda_1y_1^2+\\lambda_2y_2^2$, and its level curves are ellipses on the eigen-axes.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.5,
+          "q": [
+           2,
+           1,
+           2
+          ],
+          "levels": [
+           1,
+           3,
+           6
+          ],
+          "caption": "2x² + 2xy + 2y²: ellipses tilted along (1, 1) and (1, −1)"
+         }
+        },
+        {
+         "say": "On the unit circle $y_1^2+y_2^2=1$, so $x^{\\top}Ax$ is a weighted average of the eigenvalues: never above $\\lambda_1$, reached on its eigenvector. The circle's image shows the same number as its longest stretch.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle",
+           "eig"
+          ],
+          "R": 3.4,
+          "a": 2,
+          "b": 1,
+          "c": 1,
+          "d": 2,
+          "caption": "longest stretch 3 = λ₁, along (1, 1)"
+         },
+         "ask": {
+          "q": "A is symmetric with eigenvalues 5 and 2. The largest xᵀAx over unit x is",
+          "opts": [
+           "5",
+           "7",
+           "√5"
+          ],
+          "correct": 0,
+          "why": "It is a weighted average of 5 and 2 with weights y₁², y₂² that sum to 1, so at most 5, reached at the top eigenvector. Adding the eigenvalues gives the trace, not a maximum."
+         }
         }
        ]
       }
@@ -9680,6 +10528,93 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A partial derivative freezes every variable but one and asks how fast $f$ changes along that axis. The gradient collects them, $∇f=(f_x,f_y)$, and is drawn here as a red arrow on the level curves of $f=x^2+2y^2$.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.5,
+          "q": [
+           1,
+           0,
+           2
+          ],
+          "levels": [
+           0.5,
+           2,
+           4
+          ],
+          "at": [
+           1,
+           0.5
+          ],
+          "caption": "∇f at (1, 0.5) is (2x, 4y) = (2, 2)"
+         }
+        },
+        {
+         "say": "The rate in any other direction comes from the chain rule along the line $p+tu$, and it is a dot product — which is why only a UNIT $u$ gives a rate per unit distance.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "D_u f = d/dt f(p + t u) at t = 0",
+           "      = f_x u₁ + f_y u₂",
+           "      = ∇f · u",
+           "      = |∇f| cos θ"
+          ],
+          "caption": "largest when u points along ∇f, and that rate is |∇f|"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Along a level curve $f$ does not change, so the rate along its tangent is zero: $∇f$ is perpendicular to the level curve, pointing toward higher values. That holds even at a saddle, where the level curves are hyperbolas.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.5,
+          "q": [
+           1,
+           2,
+           1
+          ],
+          "levels": [
+           -2,
+           -0.5,
+           0.5,
+           2
+          ],
+          "at": [
+           0.3,
+           -1.4
+          ],
+          "caption": "x² + 4xy + y²: the arrow crosses its curve at a right angle"
+         }
+        },
+        {
+         "say": "So to use $D_uf=∇f\\cdot u$, normalise first. Using the raw direction multiplies the answer by its length.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "direction (1, 1):  |(1, 1)| = √2",
+           "u = (1, 1)/√2",
+           "D_u f = (f_x + f_y)/√2"
+          ],
+          "caption": "not f_x + f_y"
+         },
+         "ask": {
+          "q": "To get the rate of change of f toward (1, 1), dot ∇f with",
+          "opts": [
+           "(1, 1)/√2",
+           "(1, 1)"
+          ],
+          "correct": 0,
+          "why": "The direction must be a unit vector; (1, 1) has length √2, so dotting with it overstates the rate by a factor of √2."
+         }
+        },
+        {
+         "say": "The trap: partials only look along the two axes. A function can have both partials at a point and still jump there along a diagonal — having a gradient is weaker than being differentiable, which needs the tangent plane to work in EVERY direction."
+        }
        ]
       },
       {
@@ -9778,6 +10713,86 @@ const EMBEDDED={
          "src": "math51/authored:chain-rule",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "When $z$ depends on $x$ and $y$, and both depend on $t$, a nudge in $t$ reaches $z$ along two paths. The chain rule is one term per path, each a product of the derivatives along it.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "t → x → z   contributes  (∂z/∂x)(dx/dt)",
+           "t → y → z   contributes  (∂z/∂y)(dy/dt)",
+           "dz/dt = sum of the two"
+          ],
+          "caption": "one term per path from input to output"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Where it comes from: near a point $f$ is its tangent plane, so a small change is a sum of the two partial effects. Divide by $\\Delta t$ and let it shrink.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Δz ≈ f_x Δx + f_y Δy     (tangent plane)",
+           "Δz/Δt ≈ f_x Δx/Δt + f_y Δy/Δt",
+           "let Δt shrink:  dz/dt = f_x x′ + f_y y′"
+          ],
+          "caption": "the derivation is the linear approximation, divided"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Check it where the answer is known by substitution: with $x=t$ and $y=t^2$, $z=x^2y$ is just $t^4$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "z = x²y,   x = t,   y = t²",
+           "f_x x′ + f_y y′ = 2xy·1 + x²·2t",
+           "                = 2t³ + 2t³ = 4t³",
+           "direct: z = t⁴,  dz/dt = 4t³"
+          ],
+          "caption": "two paths, each contributing half"
+         },
+         "steps": 4
+        },
+        {
+         "say": "For maps between spaces the derivative is a matrix, the Jacobian, and near a point the map acts like it. $F(u,v)=(u^2-v^2,2uv)$ at $(1,0.5)$ has Jacobian $[2\\ -1;\\ 1\\ 2]$, so it scales small areas by its determinant, 5.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "grid",
+           "square"
+          ],
+          "R": 3,
+          "a": 2,
+          "b": -1,
+          "c": 1,
+          "d": 2,
+          "caption": "the local picture of F near (1, 0.5)"
+         }
+        },
+        {
+         "say": "Composition becomes multiplication, in the order you compose: $D(F∘G)=DF\\,DG$, the outer map on the left, each evaluated where it is applied. The shapes enforce it — the inner dimensions must match.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "G: ℝ² → ℝ³,   DG is 3 × 2",
+           "F: ℝ³ → ℝ²,   DF is 2 × 3, at G(p)",
+           "D(F∘G) = DF · DG:  (2 × 3)(3 × 2) = 2 × 2"
+          ],
+          "caption": "DG · DF would be 3 × 3: the wrong map"
+         },
+         "ask": {
+          "q": "z = f(x, y), where x and y both depend on s and t. ∂z/∂s has",
+          "opts": [
+           "two terms, one through x and one through y",
+           "one term"
+          ],
+          "correct": 0,
+          "why": "s reaches z through x and through y, so two paths, two products: f_x·∂x/∂s + f_y·∂y/∂s. t is held fixed, so it adds no path."
+         },
+         "steps": 3
         }
        ]
       },
@@ -9878,6 +10893,89 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "At an interior maximum or minimum every directional derivative is zero, so $∇f=0$. That finds the candidates and says nothing about which kind each one is: a bowl, a dome and a saddle all have a flat point.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.5,
+          "q": [
+           1,
+           0,
+           2
+          ],
+          "levels": [
+           0.5,
+           1.5,
+           3
+          ],
+          "caption": "x² + 2y²: closed rings around the bottom of a bowl"
+         }
+        },
+        {
+         "say": "Near a critical point $f$ is its quadratic part, $\\frac12h^{\\top}Hh$, with $H$ the Hessian. So classifying is the eigenvalue question of the last unit, settled for 2×2 by the sign of $D=\\operatorname{det} H$ and of $f_{xx}$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "f(p + h) ≈ f(p) + ½ hᵀ H h",
+           "D = f_xx f_yy − f_xy²  (= det H = λ₁λ₂)",
+           "D > 0, f_xx > 0  →  minimum",
+           "D > 0, f_xx < 0  →  maximum",
+           "D < 0            →  saddle"
+          ],
+          "caption": "D < 0 means eigenvalues of opposite sign"
+         },
+         "steps": 5
+        },
+        {
+         "say": "That is why $D$ outranks $f_{xx}$. For $x^2+3xy+y^2$ both $f_{xx}$ and $f_{yy}$ are positive, yet $D=4-9<0$: the surface rises along the axes and falls along $y=-x$.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.5,
+          "q": [
+           1,
+           1.5,
+           1
+          ],
+          "levels": [
+           -2,
+           -0.5,
+           0.5,
+           2
+          ],
+          "caption": "hyperbolas, not rings: a saddle"
+         },
+         "ask": {
+          "q": "At a critical point f_xx > 0 and f_yy > 0. Is it a minimum?",
+          "opts": [
+           "not necessarily: D can still be negative",
+           "yes"
+          ],
+          "correct": 0,
+          "why": "Both axes curving up says nothing about the diagonals. x² + 3xy + y² curves up along both axes and down along y = −x, and D = −5 says so."
+         }
+        },
+        {
+         "say": "A worked one, start to finish: two candidates, two different verdicts.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "f = x² + y³ − 3y",
+           "∇f = (2x, 3y² − 3) = 0:  (0, 1), (0, −1)",
+           "H = [2 0; 0 6y]",
+           "(0, 1):   D = 12 > 0, f_xx > 0: minimum, f = −2",
+           "(0, −1):  D = −12 < 0: saddle"
+          ],
+          "caption": "the cubic term makes y = ±1 behave differently"
+         },
+         "steps": 5
+        },
+        {
+         "say": "And when $D=0$ the test is silent, not negative: the quadratic part is flat in some direction and the higher terms decide. Look along lines through the point before calling it anything."
+        }
        ]
       },
       {
@@ -9960,6 +11058,109 @@ const EMBEDDED={
          "src": "math51/authored:lagrange",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Maximise $xy$ along the line $x+y=6$. Slide the point along the gold line: while $∇f$ leans along the line you can still climb, and the angle printed reaches 0 exactly where the level curve touches the line.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 3.6,
+          "q": [
+           0,
+           0.5,
+           0
+          ],
+          "levels": [
+           3,
+           6
+          ],
+          "line": [
+           1,
+           1,
+           6
+          ],
+          "slide": 1.5,
+          "gscale": 0.45,
+          "center": [
+           3,
+           3
+          ],
+          "caption": "red: ∇f; gold: ∇g, perpendicular to the line",
+          "control": {
+           "field": "slide",
+           "min": 0.5,
+           "max": 5.5,
+           "step": 0.25,
+           "label": "x"
+          }
+         }
+        },
+        {
+         "say": "At the optimum $∇f$ has no component along the curve, so it is perpendicular to the curve — as $∇g$ is. Parallel vectors differ by a scale, $∇f=\\lambda∇g$, and with the constraint that is three equations in $x$, $y$, $\\lambda$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "∇f = (y, x),   ∇g = (1, 1)",
+           "y = λ,   x = λ,   x + y = 6",
+           "⇒  x = y = λ = 3,   f = 9"
+          ],
+          "caption": "the slider's answer, by algebra"
+         },
+         "steps": 3
+        },
+        {
+         "say": "$\\lambda$ is not a nuisance variable. It is the rate at which the best value moves as the constraint is relaxed, $df^*/dc=\\lambda$, and here that can be checked exactly.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x + y = c  ⇒  x = y = c/2",
+           "f*(c) = c²/4",
+           "df*/dc = c/2 = λ",
+           "c = 6: λ = 3;   f*(6.1) − f*(6) = 0.3025"
+          ],
+          "caption": "a unit more of c is worth about λ more f"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Minimising works the same way. The smallest circle $x^2+y^2=r^2$ touching the line $x+2y=5$ touches it tangentially, at $(1,2)$, where the two gradients line up.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.6,
+          "q": [
+           1,
+           0,
+           1
+          ],
+          "levels": [
+           1,
+           3
+          ],
+          "line": [
+           1,
+           2,
+           5
+          ],
+          "slide": 1,
+          "gscale": 0.3,
+          "center": [
+           0.8,
+           1.6
+          ],
+          "caption": "∇f = (2, 4) = 2·∇g"
+         },
+         "ask": {
+          "q": "At a point of g = c where ∇f is NOT parallel to ∇g,",
+          "opts": [
+           "moving along the curve can still increase f",
+           "f is at its maximum"
+          ],
+          "correct": 0,
+          "why": "∇f then has a component along the curve, and moving that way raises f to first order. A constrained max needs that component to be zero."
+         }
         }
        ]
       }
@@ -10073,6 +11274,97 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "$Ax=b$ has no solution when $b$ is not in $\\operatorname{Col}A$. Least squares asks for the closest reachable point instead, and the closest point of a line or plane is the foot of the perpendicular: the projection of $b$.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "proj"
+          ],
+          "R": 3,
+          "vecs": [
+           [
+            2.5,
+            1,
+            "a"
+           ],
+           [
+            1,
+            2.5,
+            "b"
+           ]
+          ],
+          "caption": "one column a: Col A is its line, Ax̂ is the foot"
+         }
+        },
+        {
+         "say": "Perpendicular to the column space means perpendicular to every column, and stacking those dot products is multiplying by $A^{\\top}$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "r = b − A x̂  must be ⊥ Col A",
+           "⇔  aᵢ · r = 0  for every column aᵢ",
+           "⇔  Aᵀ(b − A x̂) = 0",
+           "⇔  AᵀA x̂ = Aᵀb"
+          ],
+          "caption": "the normal equations: the residual is normal to Col A"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With one unknown and $A$ a column of ones, every equation says '$x$ is this number', and the normal equation returns their mean.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x = 2,  x = 3,  x = 7,  x = 8",
+           "AᵀA = 4,   Aᵀb = 2 + 3 + 7 + 8 = 20",
+           "x̂ = 20/4 = 5, the mean"
+          ],
+          "caption": "the average is a least-squares answer"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Fitting $y=c+mx$ is the same projection with two columns, ones and $x$. The residuals are the vertical gaps; being orthogonal to the ones column, they sum to zero, which is why the line passes through $(\\bar x,\\bar y)$.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 0.9,
+          "n": 12,
+          "seed": 5,
+          "show": [
+           "fit",
+           "resid",
+           "mean"
+          ],
+          "caption": "the fitted line and its residuals"
+         }
+        },
+        {
+         "say": "$A^{\\top}A$ is square and symmetric, and it is invertible exactly when the columns of $A$ are independent. Then $\\hat x=(A^{\\top}A)^{-1}A^{\\top}b$; otherwise the projection is still unique, but several $x$ produce it.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "independent columns:  AᵀA invertible",
+           "x̂ = (AᵀA)⁻¹ Aᵀ b",
+           "Ax̂ = A(AᵀA)⁻¹Aᵀ b: the projection of b"
+          ],
+          "caption": "unique projection, unique x̂ only with independent columns"
+         },
+         "ask": {
+          "q": "AᵀA x̂ = Aᵀb has exactly one solution when",
+          "opts": [
+           "A's columns are independent",
+           "b lies in Col A"
+          ],
+          "correct": 0,
+          "why": "Independent columns make AᵀA invertible. Whether b is in Col A decides only whether the residual is zero, not whether x̂ is unique."
+         },
+         "steps": 3
+        }
        ]
       },
       {
@@ -10172,6 +11464,105 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A Markov matrix moves probability around: column $j$ says where the mass now at state $j$ goes next, so each column sums to 1 and total probability is kept. Start everyone at B with $P=[0.9\\ 0.2;\\ 0.1\\ 0.8]$ and watch the share at A settle.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.0,
+           0.2,
+           0.34,
+           0.438,
+           0.507,
+           0.555,
+           0.588,
+           0.612,
+           0.628
+          ],
+          "labels": [
+           "k=0",
+           "k=1",
+           "k=2",
+           "k=3",
+           "k=4",
+           "k=5",
+           "k=6",
+           "k=7",
+           "k=8"
+          ],
+          "caption": "fraction at A after k steps, from x₀ = (0, 1)"
+         }
+        },
+        {
+         "say": "Why a steady state exists: columns summing to 1 says the row of ones is unchanged by $P$ from the left, so 1 is an eigenvalue of $P^{\\top}$ — and $P$ has the same eigenvalues as its transpose.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "each column of P sums to 1",
+           "⇔  (1, 1) P = (1, 1)",
+           "⇒  1 is an eigenvalue of Pᵀ, hence of P",
+           "steady state: P q = q,  q₁ + q₂ = 1"
+          ],
+          "caption": "λ = 1 is guaranteed, not lucky"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Finding it is a null space and a rescaling.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "(P − I) q = 0:   −0.1 q₁ + 0.2 q₂ = 0",
+           "q ∝ (2, 1)",
+           "q = (2/3, 1/3)"
+          ],
+          "caption": "the bars above were heading for 0.667"
+         },
+         "steps": 3
+        },
+        {
+         "say": "The other eigenvalue sets the speed. Here it is $0.9+0.8-1=0.7$ (trace minus 1), so the gap to the steady state shrinks by 30% each step.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.667,
+           0.467,
+           0.327,
+           0.229,
+           0.16,
+           0.112,
+           0.078,
+           0.055,
+           0.038
+          ],
+          "labels": [
+           "k=0",
+           "k=1",
+           "k=2",
+           "k=3",
+           "k=4",
+           "k=5",
+           "k=6",
+           "k=7",
+           "k=8"
+          ],
+          "caption": "distance from 2/3: each bar is 0.7 of the one before"
+         },
+         "ask": {
+          "q": "Start at x₀ = (1, 0) instead. The long-run distribution is",
+          "opts": [
+           "still (2/3, 1/3)",
+           "different, because the start differs"
+          ],
+          "correct": 0,
+          "why": "The start only sets the size of the gap; the gap shrinks by 0.7 a step whatever it is, so every start ends at the λ = 1 eigenvector."
+         }
+        },
+        {
+         "say": "The guarantee needs every entry positive (or some power of $P$ so). A chain that swaps two states every step has $\\lambda=-1$ as well, and its gap never shrinks — it oscillates forever."
+        }
        ]
       },
       {
@@ -10270,6 +11661,81 @@ const EMBEDDED={
          "src": "math51/authored:pca",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Centred data in two variables: which direction has the most spread? Variance along a unit vector $u$ is $u^{\\top}Su$, a quadratic form in $u$ — so this is the maximum of a quadratic form on the unit circle, which the eigenvalue unit already solved.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle",
+           "eig"
+          ],
+          "R": 6.5,
+          "a": 5,
+          "b": 2,
+          "c": 2,
+          "d": 2,
+          "name": "S",
+          "caption": "S = [5 2; 2 2] stretches the unit circle most along (2, 1)"
+         }
+        },
+        {
+         "say": "Why $u^{\\top}Su$: the spread along $u$ is the mean square of the projections $u\\cdot x_i$, and that rearranges into the covariance matrix sandwiched by $u$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Var along u = mean of (u · xᵢ)²",
+           "            = uᵀ (mean of xᵢxᵢᵀ) u = uᵀSu",
+           "max on |u| = 1:   2Su = 2λu   (Lagrange)",
+           "⇒  Su = λu,  uᵀSu = λ: take the top λ"
+          ],
+          "caption": "the first principal component is the top eigenvector"
+         },
+         "steps": 4
+        },
+        {
+         "say": "For $S=[5\\ 2;\\ 2\\ 2]$ the numbers come straight out of the characteristic equation.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "det(S − λI) = (5 − λ)(2 − λ) − 4",
+           "            = λ² − 7λ + 6 = (λ − 6)(λ − 1)",
+           "λ = 6:  (S − 6I)u = 0  ⇒  u ∝ (2, 1)",
+           "share = 6 / (6 + 1) ≈ 0.857"
+          ],
+          "caption": "86% of the variance lies along one line"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The first component is not the regression line. Regression minimises VERTICAL gaps — it predicts $y$ from $x$ — while PCA minimises perpendicular ones and treats the two variables alike.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 1.1,
+          "n": 14,
+          "seed": 9,
+          "show": [
+           "fit",
+           "resid"
+          ],
+          "caption": "regression's residuals are vertical; PCA's would meet the line square"
+         },
+         "ask": {
+          "q": "S has eigenvalues 9 and 1. The fraction of variance on the first component is",
+          "opts": [
+           "0.9",
+           "0.75"
+          ],
+          "correct": 0,
+          "why": "Variances are the eigenvalues themselves: 9/(9 + 1). Taking square roots first, 3/(3 + 1), is mixing up standard deviations with variances."
+         }
+        },
+        {
+         "say": "Units matter, because variance does. Measure one variable in cents instead of dollars and its variance grows 10,000-fold, dragging the first component onto it. Standardise first unless the units are genuinely comparable."
         }
        ]
       }
