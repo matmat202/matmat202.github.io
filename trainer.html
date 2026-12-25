@@ -2845,6 +2845,19 @@ function tfAlgoGraph(s) {
       for (const a of adj[u]) if (!done.has(a.to) && (!(a.to in dist) || dist[u] + a.w < dist[a.to])) { dist[a.to] = dist[u] + a.w; pred[a.to] = a.k; }
     }
     res.neg = E.some(e => e.w < 0);
+  } else if (algo === "ucs" || algo === "astar") {
+    /* graph search with a closed set and the goal test on POP: UCS orders by past cost, A* by
+       past cost + h. With an admissible but inconsistent h the closed set can lock in a worse
+       path, which is the lesson's point, so it is not patched with reopening. */
+    const hh = s.h || {}, Hh = v => algo === "astar" ? (hh[v] ?? 0) : 0, tgt = s.target, g0 = { [src]: 0 }, done = new Set(), pred = {};
+    while (true) {
+      let u = null; for (const i of ids) if (!done.has(i) && i in g0 && (u === null || g0[i] + Hh(i) < g0[u] + Hh(u))) u = i;
+      if (u === null) break;
+      done.add(u); dist[u] = g0[u]; ev.push({ node: u, edge: pred[u] }); if (pred[u] !== undefined) res.tree.push(pred[u]);
+      if (u === tgt) break;
+      for (const a of adj[u]) if (!done.has(a.to) && (!(a.to in g0) || g0[u] + a.w < g0[a.to])) { g0[a.to] = g0[u] + a.w; pred[a.to] = a.k; }
+    }
+    res.pops = ev.map(e => e.node);
   } else if (algo === "bellman") {
     ids.forEach(i => { dist[i] = Infinity; }); dist[src] = 0;
     const rounds = Math.max(0, Math.round(s.step ?? ids.length - 1));
@@ -3036,11 +3049,13 @@ function tfAlgo(s, t) {
     G.ids.forEach(id => { const [x, y] = pos[id], on = onN.has(id), cur = last && last.node === id && G.algo !== "bellman";
       g += `<circle cx="${f(x)}" cy="${f(y)}" r="10" fill="${on ? "var(--key-soft)" : "var(--bg)"}" stroke="${cur ? "var(--gold)" : on ? "var(--key)" : "var(--ink-3)"}" stroke-width="${cur ? 2.6 : 1.5}"/>` + T9(x, y + 3.5, id, "var(--ink)", "middle", 10);
       const dv = G.dist[id];
-      if ((G.algo === "bfs" || G.algo === "dijkstra") && on || G.algo === "bellman") g += T9(x, y - 13, dv === undefined || dv === Infinity ? "∞" : r3(dv), "var(--no)", "middle", 10); });
+      if ((G.algo === "bfs" || G.algo === "dijkstra" || G.algo === "ucs" || G.algo === "astar") && on || G.algo === "bellman") g += T9(x, y - 13, dv === undefined || dv === Infinity ? "∞" : r3(dv), "var(--no)", "middle", 10);
+      if (G.algo === "astar" && s.h && s.h[id] !== undefined) g += T9(x, y + 21, `h ${r3(s.h[id])}`, "var(--gold)", "middle", 9); });
     data.push(`data-algo="${G.algo}" data-events="${nE}" data-dist="${G.ids.map(i => `${i}:${G.dist[i] === undefined || G.dist[i] === Infinity ? "inf" : G.dist[i]}`).join(",")}" data-tree="${G.tree.join(",")}" data-weight="${G.weight}"`);
     if (G.order) data.push(`data-order="${G.order.join(",")}" data-nontree="${G.nontree}"`);
     if (G.algo === "bellman") data.push(`data-settled="${G.settled}"`);
-    const nm = { bfs: "BFS", dfs: "DFS", topo: "topological order", dijkstra: "Dijkstra", bellman: "Bellman-Ford", kruskal: "Kruskal", prim: "Prim" }[G.algo];
+    if (G.pops) data.push(`data-pops="${G.pops.join(",")}"`);
+    const nm = { bfs: "BFS", dfs: "DFS", topo: "topological order", dijkstra: "Dijkstra", ucs: "UCS", astar: "A*", bellman: "Bellman-Ford", kruskal: "Kruskal", prim: "Prim" }[G.algo];
     const tgt = s.target;
     const res = G.algo === "kruskal" || G.algo === "prim" ? `tree weight so far ${evS.filter(e => e.edge !== undefined).reduce((a, e) => a + G.E[e.edge].w, 0)}${shown === nE ? " — the MST" : ""}`
       : G.algo === "topo" ? `order: ${G.order.join(" ")}` : G.algo === "dfs" ? `tree edges ${G.tree.length}, others ${G.nontree}`
@@ -3101,6 +3116,158 @@ function tfAlgo(s, t) {
     data.push(`data-cost="${H.cost}" data-codes="${fr.map(([sym]) => `${sym}=${H.codes[sym]}`).join(",")}"`);
     read.push([sh === M ? fr.map(([sym]) => `${sym}=${H.codes[sym]}`).join(" ") : `merge ${sh} of ${M}: the two lightest join`, "var(--ink)"],
               [sh === M ? `bits = Σ f · length = ${H.cost}` : `${fr.length - sh} trees left`, "var(--key)"]);
+  } else if (mode === "minimax") {
+    /* tree: nested arrays, numbers at the leaves; types per depth from the root, cycling:
+       "max", "min", "exp" (chance: the average). ab = alpha-beta, left to right. */
+    const types = s.types || ["max", "min"], ab = !!s.ab, ty = d => types[d % types.length];
+    const leaves = [], nodes = [];
+    const lay = (t, d) => { const nd = { d, t: Array.isArray(t) ? null : t, kids: [] };
+      if (Array.isArray(t)) nd.kids = t.map(c => lay(c, d + 1)); else leaves.push(nd); nodes.push(nd); return nd; };
+    const root = lay(s.tree || [], 0), maxD = Math.max(...nodes.map(n => n.d));
+    let evals = 0;
+    const mm = (n, al, be) => {
+      if (!n.kids.length) { n.seen = true; evals++; return (n.v = n.t); }
+      n.seen = true; const T = ty(n.d);
+      if (T === "exp") { let sm = 0; n.kids.forEach(c => { sm += mm(c, -Infinity, Infinity); }); return (n.v = sm / n.kids.length); }
+      let v = T === "max" ? -Infinity : Infinity;
+      for (let i = 0; i < n.kids.length; i++) {
+        const c = mm(n.kids[i], al, be);
+        if (T === "max") { v = Math.max(v, c); if (ab) al = Math.max(al, v); } else { v = Math.min(v, c); if (ab) be = Math.min(be, v); }
+        if (ab && al >= be) { n.kids.slice(i + 1).forEach(function cut(x) { x.cut = true; x.kids.forEach(cut); }); break; }
+      }
+      return (n.v = v);
+    };
+    const val = mm(root, -Infinity, Infinity);
+    const cw = (Rr - L) / Math.max(1, leaves.length); leaves.forEach((n, i) => { n.x = L + (i + 0.5) * cw; });
+    const px = n => { if (!n.kids.length) return n.x; const xs = n.kids.map(px); return (n.x = (xs[0] + xs[xs.length - 1]) / 2); }; px(root);
+    const yy = d => top + 8 + d * (bot - top - 16) / Math.max(1, maxD), shownD = maxD - Math.floor(maxD * k + 1e-9);
+    const draw = n => { n.kids.forEach(c => { g += `<line x1="${f(n.x)}" y1="${f(yy(n.d))}" x2="${f(c.x)}" y2="${f(yy(c.d))}" stroke="${c.cut ? "var(--line)" : "var(--ink-3)"}" stroke-dasharray="${c.cut ? "3 3" : "none"}"/>`; draw(c); });
+      const y = yy(n.d), T = n.kids.length ? ty(n.d) : "leaf", col = n.cut ? "var(--line)" : "var(--ink)";
+      if (T === "max") g += `<polygon points="${f(n.x)},${f(y - 9)} ${f(n.x - 9)},${f(y + 6)} ${f(n.x + 9)},${f(y + 6)}" fill="var(--bg)" stroke="${col}" stroke-width="1.5"/>`;
+      else if (T === "min") g += `<polygon points="${f(n.x)},${f(y + 9)} ${f(n.x - 9)},${f(y - 6)} ${f(n.x + 9)},${f(y - 6)}" fill="var(--bg)" stroke="${col}" stroke-width="1.5"/>`;
+      else if (T === "exp") g += `<circle cx="${f(n.x)}" cy="${f(y)}" r="8" fill="var(--bg)" stroke="${col}" stroke-width="1.5"/>`;
+      const show = !n.cut && n.v !== undefined && (T === "leaf" || n.d >= shownD);
+      if (T === "leaf") g += T9(n.x, y + 4, n.t, n.cut ? "var(--line)" : "var(--ink)", "middle", 11);
+      else if (show) g += T9(n.x + 13, y + 4, r3(n.v), n.d === 0 ? "var(--key)" : "var(--no)", "start", 10); };
+    draw(root);
+    data.push(`data-value="${val}" data-evals="${evals}" data-leaves="${leaves.length}"`);
+    read.push([`value at the root: ${r3(val)}`, "var(--key)"],
+              [ab ? `alpha-beta evaluated ${evals} of ${leaves.length} leaves` : `${leaves.length} leaves, all evaluated`, ab && evals < leaves.length ? "var(--go)" : "var(--ink)"]);
+  } else if (mode === "mdp") {
+    /* states: [name, ...]; acts: {state: {action: [[p, next, r], ...]}}; a state with no
+       actions is terminal (V = 0). iters = value-iteration sweeps from V0 = 0. */
+    const st = s.states || [], A = s.acts || {}, gam = num(s.gamma, 1), it = Math.max(0, Math.round(num(s.iters, 1)));
+    let V = Object.fromEntries(st.map(x => [x, 0])); const pi = {};
+    const Q = (x, a, Vv) => A[x][a].reduce((acc, [p, nx, r]) => acc + p * (r + gam * Vv[nx]), 0);
+    const hist = [V];
+    for (let i = 0; i < it; i++) { const nv = {}; for (const x of st) { const as = Object.keys(A[x] || {}); nv[x] = as.length ? Math.max(...as.map(a => Q(x, a, V))) : 0; } V = nv; hist.push(V); }
+    for (const x of st) { const as = Object.keys(A[x] || {}); if (as.length) pi[x] = as.reduce((b, a) => Q(x, a, V) > Q(x, b, V) + 1e-12 ? a : b); }
+    const vmax = Math.max(1e-9, ...st.map(x => Math.abs(hist[hist.length - 1][x])), ...(s.vmax ? [s.vmax] : [])), bw = (Rr - L) / st.length;
+    st.forEach((x, i) => { const X = L + i * bw, v = V[x] * k, h = Math.abs(v) / vmax * (bot - top - 38);
+      g += `<rect x="${f(X + 6)}" y="${f(bot - 26 - h)}" width="${f(bw - 12)}" height="${f(h)}" fill="${v < 0 ? "var(--no)" : "var(--key)"}" fill-opacity="0.8"/>`
+        + T9(X + bw / 2, bot - 30 - h, r3(V[x]), "var(--ink)", "middle", 10) + T9(X + bw / 2, bot - 13, x, "var(--ink)", "middle", 11)
+        + (pi[x] ? T9(X + bw / 2, bot - 1, pi[x], "var(--gold)", "middle", 10) : ""); });
+    data.push(`data-V="${st.map(x => V[x].toFixed(9)).join(",")}" data-pi="${st.map(x => pi[x] || "-").join(",")}"`);
+    read.push([`after ${it} sweep${it === 1 ? "" : "s"}, γ = ${r3(gam)}: bars are V${String(it).replace(/\d/g, c => "₀₁₂₃₄₅₆₇₈₉"[c])}`, "var(--ink)"],
+              [`greedy policy (gold): ${st.filter(x => pi[x]).map(x => `${x}→${pi[x]}`).join(", ")}`, "var(--gold)"]);
+  } else if (mode === "hmm") {
+    /* two hidden states; prior P(h1 = state 0), stay = P(same state tomorrow), emit[h] =
+       P(observation = 1 | h); obs a 0/1 sequence; t = days filtered so far */
+    const pr = num(s.prior, 0.5), stay = num(s.stay, 0.7), em = s.emit || [0.9, 0.2], obs = s.obs || [], T = obs.length;
+    const tt = Math.min(T, Math.max(1, Math.round(num(s.t, T)))), nm = s.names || ["rain", "sun"];
+    const bel = []; let b = [pr, 1 - pr];
+    for (let d = 0; d < T; d++) {
+      if (d > 0 && s.predict !== false) b = [b[0] * stay + b[1] * (1 - stay), b[0] * (1 - stay) + b[1] * stay];
+      const lk = h => obs[d] ? em[h] : 1 - em[h], u = [b[0] * lk(0), b[1] * lk(1)], z = u[0] + u[1]; b = [u[0] / z, u[1] / z]; bel.push(b);
+    }
+    const bw = (Rr - L) / T;
+    for (let d = 0; d < T; d++) { const X = L + d * bw, on = d < tt, p = on ? bel[d][0] * (d === tt - 1 ? k : 1) : 0, h = p * (bot - top - 26);
+      g += `<rect x="${f(X + 5)}" y="${f(top + 8)}" width="${f(bw - 10)}" height="${f(bot - top - 26)}" fill="none" stroke="var(--line)"/>`
+        + (on ? `<rect x="${f(X + 5)}" y="${f(bot - 18 - h)}" width="${f(bw - 10)}" height="${f(h)}" fill="var(--key)" fill-opacity="0.8"/>` + T9(X + bw / 2, bot - 22 - h, r3(bel[d][0]), "var(--ink)", "middle", 10) : "")
+        + T9(X + bw / 2, bot - 5, obs[d] ? "☂" : "·", obs[d] ? "var(--key)" : "var(--ink-3)", "middle", 12); }
+    data.push(`data-belief="${bel.map(x => x[0].toFixed(9)).join(",")}"`);
+    read.push([`P(${nm[0]} | evidence to day ${tt}) = ${r3(bel[tt - 1][0])}`, "var(--key)"],
+              [s.predict === false ? "no predict step: as if the weather never changed" : `predict (stay ${r3(stay)}), then update, then renormalise`, "var(--ink)"]);
+  } else if (mode === "csp") {
+    /* map colouring by backtracking. nodes/edges as in graph; k colours; mrv picks the
+       variable with fewest legal values (ties: listed order); fc = forward checking */
+    const ids = (s.nodes || []).map(n => n[0]), E = s.edges || [], K = Math.max(1, Math.round(num(s.colors, 3))), mrv = !!s.mrv, fc = !!s.fc;
+    const nb = {}; ids.forEach(i => { nb[i] = []; }); E.forEach(([u, v]) => { nb[u].push(v); nb[v].push(u); });
+    const asg = {}, ev = []; let backs = 0, tries = 0;
+    const legal = (x, dom) => dom[x].filter(c => nb[x].every(y => asg[y] !== c));
+    const bt = dom => {
+      const un = ids.filter(i => !(i in asg)); if (!un.length) return true;
+      const x = mrv ? un.reduce((b, i) => legal(i, dom).length < legal(b, dom).length ? i : b) : un[0];
+      for (const c of legal(x, dom)) {
+        asg[x] = c; tries++; ev.push({ asg: { ...asg }, x });
+        let nd = dom, wipe = false;
+        if (fc) { nd = { ...dom }; for (const y of nb[x]) if (!(y in asg)) { nd[y] = dom[y].filter(q => q !== c); if (!nd[y].length) wipe = true; } }
+        if (!wipe && bt(nd)) return true;
+        delete asg[x]; backs++; ev.push({ asg: { ...asg }, x, back: true, wipe });
+      }
+      return false;
+    };
+    const dom0 = Object.fromEntries(ids.map(i => [i, Array.from({ length: K }, (_, c) => c)]));
+    const ok = bt(dom0), nE = ev.length, step = Math.min(nE, Math.max(0, Math.round(num(s.step, nE)))), sh = Math.min(step, Math.ceil(step * k - 1e-9));
+    const cur = sh ? ev[sh - 1] : { asg: {} }, pal = ["var(--no)", "var(--key)", "var(--go)", "var(--gold)"];
+    const pos = {}; (s.nodes || []).forEach(([id, x, y]) => { pos[id] = [16 + x * (TF_W - 32), 24 + y * (bot - 32)]; });
+    E.forEach(([u, v]) => { g += `<line x1="${f(pos[u][0])}" y1="${f(pos[u][1])}" x2="${f(pos[v][0])}" y2="${f(pos[v][1])}" stroke="var(--line)" stroke-width="1.6"/>`; });
+    ids.forEach(id => { const [x, y] = pos[id], c = cur.asg[id];
+      g += `<circle cx="${f(x)}" cy="${f(y)}" r="11" fill="${c === undefined ? "var(--bg)" : pal[c % 4]}" fill-opacity="${c === undefined ? 1 : 0.85}" stroke="${cur.x === id ? "var(--ink)" : "var(--ink-3)"}" stroke-width="${cur.x === id ? 2.6 : 1.4}"/>` + T9(x, y + 3.5, id, c === undefined ? "var(--ink)" : "var(--bg)", "middle", 10); });
+    data.push(`data-solved="${ok}" data-final="${ids.map(i => `${i}:${asg[i] ?? "-"}`).join(",")}" data-backs="${backs}" data-tries="${tries}" data-events="${nE}"`);
+    read.push([`${mrv ? "MRV" : "listed order"}${fc ? " + forward checking" : ""}: step ${sh} of ${nE}`, "var(--ink)"],
+              [cur.back ? `${cur.x} undone${cur.wipe ? ": a neighbour's domain emptied" : ": nothing below it worked"}` : sh === nE ? (ok ? `solved with ${backs} backtrack${backs === 1 ? "" : "s"}` : "no colouring exists") : `assign ${cur.x ?? ""}`, cur.back ? "var(--no)" : "var(--key)"]);
+  } else if (mode === "ac3") {
+    /* vars: [[name, [values]]]; cons: [[X, op, Y]] with op in < > != =; AC-3 with a FIFO
+       queue of arcs; step = revisions shown */
+    const vs = s.vars || [], cons = s.cons || [], OP = { "<": (a, b) => a < b, ">": (a, b) => a > b, "!=": (a, b) => a !== b, "=": (a, b) => a === b };
+    const D = Object.fromEntries(vs.map(([n, d]) => [n, d.slice()])), arcs = [];
+    cons.forEach(([x, op, y]) => { arcs.push([x, y, (a, b) => OP[op](a, b)]); arcs.push([y, x, (a, b) => OP[op](b, a)]); });
+    const q = arcs.slice(), ev = [], gone = {};
+    while (q.length) {
+      const [x, y, fn] = q.shift(), before = D[x].length;
+      const del = D[x].filter(a => !D[y].some(b => fn(a, b)));
+      D[x] = D[x].filter(a => !del.includes(a)); del.forEach(a => { gone[`${x}:${a}`] = ev.length; });
+      ev.push({ x, y, del });
+      if (D[x].length < before) arcs.forEach(ar => { if (ar[1] === x && ar[0] !== y && !q.includes(ar)) q.push(ar); });
+    }
+    const nE = ev.length, step = Math.min(nE, Math.max(0, Math.round(num(s.step, nE)))), sh = Math.min(step, Math.ceil(step * k - 1e-9));
+    const rh = Math.min(26, (bot - top) / vs.length), allv = [...new Set(vs.flatMap(v => v[1]))].sort((a, b) => a - b), cw = Math.min(30, (Rr - L - 40) / allv.length);
+    vs.forEach(([n, d], i) => { const y = top + i * rh + rh / 2;
+      g += T9(L + 10, y + 4, n, "var(--ink)", "middle", 12);
+      d.forEach(v => { const j = allv.indexOf(v), X = L + 34 + j * cw, cut = (`${n}:${v}` in gone) && gone[`${n}:${v}`] < sh;
+        g += `<rect x="${f(X)}" y="${f(y - rh / 2 + 3)}" width="${f(cw - 4)}" height="${f(rh - 6)}" rx="3" fill="${cut ? "none" : "var(--key-soft)"}" stroke="${cut ? "var(--line)" : "var(--key)"}"/>` + T9(X + (cw - 4) / 2, y + 4, v, cut ? "var(--line)" : "var(--ink)", "middle", 11)
+          + (cut ? `<line x1="${f(X + 2)}" y1="${f(y + rh / 2 - 5)}" x2="${f(X + cw - 6)}" y2="${f(y - rh / 2 + 5)}" stroke="var(--no)" stroke-width="1.4"/>` : ""); }); });
+    const left = vs.reduce((a, [n, d]) => a + d.filter(v => !(`${n}:${v}` in gone && gone[`${n}:${v}`] < sh)).length, 0), last = sh ? ev[sh - 1] : null;
+    data.push(`data-domains="${vs.map(([n]) => `${n}:${D[n].join(" ")}`).join(",")}" data-left="${Object.values(D).reduce((a, d) => a + d.length, 0)}" data-revisions="${nE}"`);
+    read.push([last ? `revise ${last.x} → ${last.y}: ${last.del.length ? `delete ${last.del.join(", ")}` : "nothing to delete"}` : "queue: every arc", last && last.del.length ? "var(--no)" : "var(--ink)"],
+              [`revision ${sh} of ${nE}; values left: ${left}`, "var(--key)"]);
+  } else if (mode === "truth") {
+    /* syms: up to 4 symbols; kb and alpha are formulas in ~ & | > (implies) = (iff) with
+       parentheses. Rows are every model; KB's models are shaded; alpha is checked in them. */
+    const syms = s.syms || ["A", "B"], toks = str => str.replace(/\s+/g, "").match(/[A-Za-z]+|[~&|>=()]/g) || [];
+    const parse = str => { const t = toks(str); let i = 0;
+      const prim = () => { const x = t[i++]; if (x === "~") { const a = prim(); return m => !a(m); } if (x === "(") { const a = iff(); i++; return a; } return m => !!m[x]; };
+      const and = () => { let a = prim(); while (t[i] === "&") { i++; const b = prim(), a0 = a; a = m => a0(m) && b(m); } return a; };
+      const or = () => { let a = and(); while (t[i] === "|") { i++; const b = and(), a0 = a; a = m => a0(m) || b(m); } return a; };
+      const imp = () => { const a = or(); if (t[i] === ">") { i++; const b = imp(); return m => !a(m) || b(m); } return a; };
+      const iff = () => { let a = imp(); while (t[i] === "=") { i++; const b = imp(), a0 = a; a = m => a0(m) === b(m); } return a; };
+      return iff(); };
+    const kbs = (s.kb || []).map(parse), al = s.alpha ? parse(s.alpha) : null, n = syms.length, R = 1 << n;
+    const rows = []; for (let r = 0; r < R; r++) { const m = {}; syms.forEach((x, j) => { m[x] = !!(r >> (n - 1 - j) & 1); }); rows.push([m, kbs.every(fn => fn(m)), al ? al(m) : null]); }
+    const nm = rows.filter(r => r[1]).length, ent = al ? rows.every(r => !r[1] || r[2]) : null, sat = al ? rows.some(r => r[1] && r[2]) : null;
+    const rh = Math.min(16, (TF_H - 26) / (R + 1)), cw = 22, ox = 10, oy = 6, shR = Math.ceil(R * k);
+    const heads = [...syms, "KB", ...(al ? ["α"] : [])];
+    heads.forEach((h, j) => { g += T9(ox + j * cw + cw / 2 + (j >= n ? 6 : 0), oy + rh - 3, h, j >= n ? "var(--key)" : "var(--ink-3)", "middle", Math.min(11, rh * 0.75)); });
+    rows.slice(0, shR).forEach(([m, kb, a], r) => { const y = oy + (r + 1) * rh;
+      if (kb) g += `<rect x="${ox - 2}" y="${f(y)}" width="${f(heads.length * cw + 10)}" height="${f(rh)}" fill="var(--key-soft)"/>`;
+      syms.forEach((x, j) => { g += T9(ox + j * cw + cw / 2, y + rh * 0.75, m[x] ? "T" : "F", "var(--ink-3)", "middle", Math.min(11, rh * 0.75)); });
+      g += T9(ox + n * cw + cw / 2 + 6, y + rh * 0.75, kb ? "T" : "F", kb ? "var(--key)" : "var(--ink-3)", "middle", Math.min(11, rh * 0.75));
+      if (al) g += T9(ox + (n + 1) * cw + cw / 2 + 6, y + rh * 0.75, a ? "T" : "F", kb ? (a ? "var(--go)" : "var(--no)") : "var(--ink-3)", "middle", Math.min(11, rh * 0.75)); });
+    data.push(`data-models="${nm}" data-entails="${ent}" data-sat="${sat}"`);
+    read.push([`KB has ${nm} model${nm === 1 ? "" : "s"} of ${R}`, "var(--key)"]);
+    if (al) read.push([ent ? (nm ? "α holds in every one: KB ⊨ α" : "no models: KB ⊨ anything") : sat ? "α fails in some: KB ⊭ α" : "α fails in all: KB ⊨ ¬α", ent ? "var(--go)" : "var(--no)"]);
+    g += `<!--side:${f(ox + heads.length * cw + 22)}-->`;
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -22815,6 +22982,265 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Uniform cost search pops the frontier state with the cheapest past cost, like Dijkstra. Step through it: red numbers are the costs at which states were popped, and the search stops the moment $G$ is popped.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "S",
+            0,
+            0.5
+           ],
+           [
+            "A",
+            0.3,
+            0.05
+           ],
+           [
+            "B",
+            0.45,
+            0.95
+           ],
+           [
+            "C",
+            0.72,
+            0.3
+           ],
+           [
+            "G",
+            1,
+            0.75
+           ]
+          ],
+          "edges": [
+           [
+            "S",
+            "A",
+            2
+           ],
+           [
+            "S",
+            "B",
+            5
+           ],
+           [
+            "A",
+            "B",
+            2
+           ],
+           [
+            "A",
+            "C",
+            7
+           ],
+           [
+            "B",
+            "C",
+            1
+           ],
+           [
+            "B",
+            "G",
+            8
+           ],
+           [
+            "C",
+            "G",
+            3
+           ]
+          ],
+          "algo": "ucs",
+          "src": "S",
+          "target": "G",
+          "step": 2,
+          "caption": "each step pops one state",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 5,
+           "step": 1,
+           "label": "pops"
+          }
+         }
+        },
+        {
+         "say": "Test for the goal on POP, not on push. $G$ is first pushed from $B$ at cost $4+8=12$, but a cheaper route through $C$ arrives later; only popping guarantees nothing cheaper is left.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "S",
+            0,
+            0.5
+           ],
+           [
+            "A",
+            0.3,
+            0.05
+           ],
+           [
+            "B",
+            0.45,
+            0.95
+           ],
+           [
+            "C",
+            0.72,
+            0.3
+           ],
+           [
+            "G",
+            1,
+            0.75
+           ]
+          ],
+          "edges": [
+           [
+            "S",
+            "A",
+            2
+           ],
+           [
+            "S",
+            "B",
+            5
+           ],
+           [
+            "A",
+            "B",
+            2
+           ],
+           [
+            "A",
+            "C",
+            7
+           ],
+           [
+            "B",
+            "C",
+            1
+           ],
+           [
+            "B",
+            "G",
+            8
+           ],
+           [
+            "C",
+            "G",
+            3
+           ]
+          ],
+          "algo": "ucs",
+          "src": "S",
+          "target": "G",
+          "caption": "the path S–A–B–C–G costs 8"
+         }
+        },
+        {
+         "say": "UCS needs non-negative costs for the same reason Dijkstra does: a popped state's cost is final only if no later step can make a path cheaper.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "frontier: priority = past cost",
+           "pop s; if s is the goal, stop",
+           "for each action: push / lower s′",
+           "costs ≥ 0 ⇒ popped cost is final"
+          ],
+          "caption": "uniform cost search"
+         },
+         "ask": {
+          "q": "UCS first PUSHES the goal at cost 12, and later pops it. When it pops, the cost is",
+          "opts": [
+           "at most 12",
+           "exactly 12"
+          ],
+          "correct": 0,
+          "why": "Between the push and the pop a cheaper route can lower the goal's priority; here it arrives at 8."
+         },
+         "steps": 4
+        },
+        {
+         "say": "The order in which states are popped is the order of their true distance from the start. That is the invariant everything else rests on.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "S",
+            0,
+            0.5
+           ],
+           [
+            "A",
+            0.3,
+            0.05
+           ],
+           [
+            "B",
+            0.45,
+            0.95
+           ],
+           [
+            "C",
+            0.72,
+            0.3
+           ],
+           [
+            "G",
+            1,
+            0.75
+           ]
+          ],
+          "edges": [
+           [
+            "S",
+            "A",
+            2
+           ],
+           [
+            "S",
+            "B",
+            5
+           ],
+           [
+            "A",
+            "B",
+            2
+           ],
+           [
+            "A",
+            "C",
+            7
+           ],
+           [
+            "B",
+            "C",
+            1
+           ],
+           [
+            "B",
+            "G",
+            8
+           ],
+           [
+            "C",
+            "G",
+            3
+           ]
+          ],
+          "algo": "ucs",
+          "src": "S",
+          "target": "G",
+          "step": 4,
+          "caption": "four pops in: S, A, B, C, by distance 0, 2, 4, 5"
+         }
+        }
        ]
       },
       {
@@ -22914,6 +23340,197 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A* orders the frontier by past cost plus a heuristic $h$, an estimate of the cost still to go (gold). Step through it on the same graph: it heads for the goal instead of fanning out.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "S",
+            0,
+            0.5
+           ],
+           [
+            "A",
+            0.3,
+            0.05
+           ],
+           [
+            "B",
+            0.45,
+            0.95
+           ],
+           [
+            "C",
+            0.72,
+            0.3
+           ],
+           [
+            "G",
+            1,
+            0.75
+           ]
+          ],
+          "edges": [
+           [
+            "S",
+            "A",
+            2
+           ],
+           [
+            "S",
+            "B",
+            5
+           ],
+           [
+            "A",
+            "B",
+            2
+           ],
+           [
+            "A",
+            "C",
+            7
+           ],
+           [
+            "B",
+            "C",
+            1
+           ],
+           [
+            "B",
+            "G",
+            8
+           ],
+           [
+            "C",
+            "G",
+            3
+           ]
+          ],
+          "algo": "astar",
+          "src": "S",
+          "target": "G",
+          "h": {
+           "S": 6,
+           "A": 5,
+           "B": 3,
+           "C": 2,
+           "G": 0
+          },
+          "step": 2,
+          "caption": "priority = past cost + h",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 5,
+           "step": 1,
+           "label": "pops"
+          }
+         }
+        },
+        {
+         "say": "$h$ is consistent when it never drops by more than an edge's cost: $h(s)\\le w(s,s')+h(s')$. Then every modified edge cost $w+h(s')-h(s)$ is non-negative, and A* is UCS on those costs — so it is optimal.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "w′(s, s′) = w(s, s′) + h(s′) − h(s)",
+           "consistent ⇒ w′ ≥ 0",
+           "path cost′ = path cost + h(G) − h(S)",
+           "so the cheapest′ path is the cheapest"
+          ],
+          "caption": "A* is UCS on reweighted edges"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Admissible alone (never overestimating) is not enough for a search that never reopens a state. Here $h(B)=5$ overestimates nothing, yet A* closes $A$ at cost 4 before the cheaper route through $B$ arrives.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "S",
+            0,
+            0.5
+           ],
+           [
+            "A",
+            0.5,
+            0.05
+           ],
+           [
+            "B",
+            0.5,
+            0.95
+           ],
+           [
+            "G",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "S",
+            "A",
+            4
+           ],
+           [
+            "S",
+            "B",
+            1
+           ],
+           [
+            "B",
+            "A",
+            1
+           ],
+           [
+            "A",
+            "G",
+            4
+           ]
+          ],
+          "directed": true,
+          "algo": "astar",
+          "src": "S",
+          "target": "G",
+          "h": {
+           "S": 0,
+           "A": 0,
+           "B": 5,
+           "G": 0
+          },
+          "caption": "h(B) = 5 > w(B, A) + h(A) = 1: inconsistent; A* returns 8, the best is 6"
+         },
+         "ask": {
+          "q": "A heuristic never overestimates the remaining cost. For A* that never reopens a closed state, that guarantees",
+          "opts": [
+           "nothing about optimality by itself",
+           "the cheapest path"
+          ],
+          "correct": 0,
+          "why": "Admissibility suffices for tree search; graph search that closes states also needs consistency, as the 6-versus-8 example shows."
+         }
+        },
+        {
+         "say": "Good heuristics come from relaxed problems: drop a rule and solve exactly what is left. On a grid, ignoring walls leaves Manhattan distance, which can only underestimate.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "relax: remove walls",
+           "exact cost of the relaxed problem:",
+           "|Δx| + |Δy|  (Manhattan)",
+           "≤ true cost, and consistent"
+          ],
+          "caption": "heuristics from relaxation"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -23012,6 +23629,111 @@ const EMBEDDED={
          "src": "cs221/authored:alpha-beta",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "In a two-player zero-sum game, MAX (▲) picks the child with the highest value and MIN (▼) the lowest, from the leaves up. The values appear level by level.",
+         "fig": {
+          "kind": "algo",
+          "mode": "minimax",
+          "tree": [
+           [
+            6,
+            2,
+            9
+           ],
+           [
+            8,
+            4,
+            5
+           ],
+           [
+            1,
+            7,
+            3
+           ]
+          ],
+          "caption": "MAX to move; the root is worth 4"
+         }
+        },
+        {
+         "say": "Alpha-beta gets the same value with less work. After the second MIN node, MAX is sure of 4; the third MIN node's first leaf is 1, so it is worth at most 1 and its other leaves cannot matter.",
+         "fig": {
+          "kind": "algo",
+          "mode": "minimax",
+          "tree": [
+           [
+            6,
+            2,
+            9
+           ],
+           [
+            8,
+            4,
+            5
+           ],
+           [
+            1,
+            7,
+            3
+           ]
+          ],
+          "ab": true,
+          "caption": "dashed: pruned, never evaluated"
+         }
+        },
+        {
+         "say": "Against a random opponent, take the average instead of the minimum: expectimax. The same leaves give a different value and a different best move.",
+         "fig": {
+          "kind": "algo",
+          "mode": "minimax",
+          "tree": [
+           [
+            6,
+            2,
+            9
+           ],
+           [
+            8,
+            4,
+            5
+           ],
+           [
+            1,
+            7,
+            3
+           ]
+          ],
+          "types": [
+           "max",
+           "exp"
+          ],
+          "caption": "circles average their children"
+         },
+         "ask": {
+          "q": "Alpha-beta pruning can change",
+          "opts": [
+           "how many leaves are evaluated",
+           "the value of the root"
+          ],
+          "correct": 0,
+          "why": "A pruned branch provably cannot affect the value; only the work changes."
+         }
+        },
+        {
+         "say": "At a MIN node, alpha is the best MAX can already guarantee above. Once the node's running minimum falls to alpha or below, MAX will never choose it: stop.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "MIN node: v = +∞",
+           "for each child: v = min(v, child)",
+           "if v ≤ α: prune the rest",
+           "β = min(β, v); return v"
+          ],
+          "caption": "alpha-beta at one MIN node"
+         },
+         "steps": 4
         }
        ]
       }
@@ -23126,6 +23848,183 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Value iteration computes $V_k$, the best expected return in $k$ steps: $V_{k+1}(s)=\\max_a\\sum T\\,[R+\\gamma V_k(s')]$. Drag the sweeps: the bars grow toward $V^*$. Gold is the greedy action.",
+         "fig": {
+          "kind": "algo",
+          "mode": "mdp",
+          "states": [
+           "cool",
+           "warm",
+           "over"
+          ],
+          "acts": {
+           "cool": {
+            "slow": [
+             [
+              1,
+              "cool",
+              1
+             ]
+            ],
+            "fast": [
+             [
+              0.5,
+              "cool",
+              2
+             ],
+             [
+              0.5,
+              "warm",
+              2
+             ]
+            ]
+           },
+           "warm": {
+            "slow": [
+             [
+              0.5,
+              "cool",
+              1
+             ],
+             [
+              0.5,
+              "warm",
+              1
+             ]
+            ],
+            "fast": [
+             [
+              1,
+              "over",
+              4
+             ]
+            ]
+           }
+          },
+          "gamma": 0.9,
+          "iters": 1,
+          "vmax": 16,
+          "caption": "driving cool or warm; 'fast' from warm overheats for +4",
+          "control": {
+           "field": "iters",
+           "min": 0,
+           "max": 30,
+           "step": 1,
+           "label": "sweeps"
+          }
+         }
+        },
+        {
+         "say": "With one step left, overheating for $+4$ beats driving slowly for $+1$, so the greedy policy in warm says fast. From sweep 2 on, the future is worth more and it says slow — a short horizon gives a short-sighted policy.",
+         "fig": {
+          "kind": "algo",
+          "mode": "mdp",
+          "states": [
+           "cool",
+           "warm",
+           "over"
+          ],
+          "acts": {
+           "cool": {
+            "slow": [
+             [
+              1,
+              "cool",
+              1
+             ]
+            ],
+            "fast": [
+             [
+              0.5,
+              "cool",
+              2
+             ],
+             [
+              0.5,
+              "warm",
+              2
+             ]
+            ]
+           },
+           "warm": {
+            "slow": [
+             [
+              0.5,
+              "cool",
+              1
+             ],
+             [
+              0.5,
+              "warm",
+              1
+             ]
+            ],
+            "fast": [
+             [
+              1,
+              "over",
+              4
+             ]
+            ]
+           }
+          },
+          "gamma": 0.9,
+          "iters": 2,
+          "vmax": 16,
+          "caption": "sweep 2: warm now prefers slow"
+         }
+        },
+        {
+         "say": "Value iteration, as steps. The discount $\\gamma<1$ makes each sweep a contraction, so $V_k\\to V^*$ from any start.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "V₀ = 0 everywhere",
+           "repeat: V(s) ← max_a Σ T [R + γ V(s′)]",
+           "until the change is tiny",
+           "π(s) = the argmax action"
+          ],
+          "caption": "value iteration"
+         },
+         "ask": {
+          "q": "For a FIXED policy $\\pi$, its value is found by",
+          "opts": [
+           "solving the linear equations V = R_π + γ T_π V",
+           "taking a max over actions"
+          ],
+          "correct": 0,
+          "why": "With the action fixed there is no max: policy evaluation is a linear system (or the same sweep without the max)."
+         },
+         "steps": 4
+        },
+        {
+         "say": "With $\\gamma=0.9$ the rewards far away are worth little today: one reward of 1 every step is worth $1/(1-0.9)=10$ in total, and the next ten steps carry about two thirds of it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "mdp",
+          "states": [
+           "s"
+          ],
+          "acts": {
+           "s": {
+            "stay": [
+             [
+              1,
+              "s",
+              1
+             ]
+            ]
+           }
+          },
+          "gamma": 0.9,
+          "iters": 10,
+          "vmax": 10,
+          "caption": "V₁₀ = 1 + 0.9 + … + 0.9⁹ = 6.513"
+         }
+        }
        ]
       },
       {
@@ -23224,6 +24123,76 @@ const EMBEDDED={
          "src": "cs221/authored:q-learning",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Without $T$ and $R$, learn from experience. Q-learning nudges $Q(s,a)$ toward the sample $r+\\gamma\\max Q(s',\\cdot)$ by a step $\\eta$. Worked with $Q=2$, $r=1$, $\\max Q(s')=6$, $\\gamma=0.8$, $\\eta=0.25$:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "target = 1 + 0.8 · 6 = 5.8",
+           "error = 5.8 − 2 = 3.8",
+           "Q ← 2 + 0.25 · 3.8",
+           "Q = 2.95"
+          ],
+          "caption": "one temporal-difference step"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Q-learning is off-policy: the max in the target is the GREEDY next action, so it learns $Q^*$ while behaving any way that keeps visiting every state and action.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "behave:  ε-greedy (explore)",
+           "learn:   max over next actions",
+           "visits all (s, a) often ⇒ Q → Q*",
+           "SARSA uses the action taken instead"
+          ],
+          "caption": "off-policy"
+         },
+         "ask": {
+          "q": "Epsilon-greedy with $\\epsilon=0.1$ and 3 actions takes the greedy action with probability",
+          "opts": [
+           "0.933",
+           "0.9"
+          ],
+          "correct": 0,
+          "why": "0.9 by exploiting, plus 0.1 × 1/3 when the random choice lands on it."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Why explore: a greedy agent with $Q=0$ and positive rewards keeps repeating the first action that paid anything, and never tries the others.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           1.0,
+           0.0,
+           0.0
+          ],
+          "labels": [
+           "tried first",
+           "never tried",
+           "never tried"
+          ],
+          "caption": "Q after greedy play: one estimate, two zeros"
+         }
+        },
+        {
+         "say": "Epsilon-greedy explores a fixed fraction forever; decaying $\\epsilon$ explores early and exploits later. Either way the update is the same four steps.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "observe s; choose a (ε-greedy)",
+           "act: get r, s′",
+           "Q(s,a) += η [r + γ max Q(s′,·) − Q(s,a)]",
+           "s ← s′"
+          ],
+          "caption": "one step of Q-learning"
+         },
+         "steps": 4
         }
        ]
       }
@@ -23337,6 +24306,76 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A Bayes net's joint is the product of its tables. Rain ($0.3$) and the sprinkler ($0.4$) both wet the grass. Each of the four worlds gets prior × prior × $P(W\\mid\\cdot)$:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "R, S:   0.3 · 0.4 · 0.99 = 0.1188",
+           "R, ¬S:  0.3 · 0.6 · 0.90 = 0.1620",
+           "¬R, S:  0.7 · 0.4 · 0.80 = 0.2240",
+           "¬R, ¬S: 0.7 · 0.6 · 0.05 = 0.0210"
+          ],
+          "caption": "the joint with W = wet, row by row"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Inference by enumeration: sum the rows that match, divide by the evidence. $P(W)=0.5258$, and the rows with rain give $P(R\\mid W)=0.534$, up from the prior $0.3$.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.3,
+           0.534,
+           0.347
+          ],
+          "labels": [
+           "P(R)",
+           "P(R | W)",
+           "P(R | W, S)"
+          ],
+          "caption": "wet grass raises rain; the sprinkler explains it away"
+         }
+        },
+        {
+         "say": "Now learn the sprinkler was on. Rain and sprinkler were independent, but given their common effect they compete: $P(R\\mid W,S)$ falls from 0.534 to 0.347. The sprinkler explains the wet grass away.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(R | W, S) = 0.1188 / (0.1188 + 0.2240)",
+           "= 0.347",
+           "observing a common effect couples",
+           "its causes"
+          ],
+          "caption": "explaining away"
+         },
+         "ask": {
+          "q": "In X → Y ← Z with Y NOT observed, X and Z are",
+          "opts": [
+           "independent",
+           "dependent"
+          ],
+          "correct": 0,
+          "why": "An unobserved collider blocks the path; observing Y (or a descendant) opens it."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Enumeration in general: fix the evidence, sum the joint over every hidden variable for each query value, then normalise. Exact, and exponential in the hidden variables.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(Q, e) = Σ_hidden Π P(xᵢ | parents)",
+           "for each value of Q",
+           "normalise over Q",
+           "cost: exponential in #hidden"
+          ],
+          "caption": "inference by enumeration"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -23435,6 +24474,96 @@ const EMBEDDED={
          "src": "cs221/authored:forward",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "An HMM tracks a hidden state through noisy evidence. Rain makes an umbrella likely (0.75), sun less so (0.3); the weather persists with probability 0.8. Step through the days: each bar is $P(\\text{rain}\\mid\\text{evidence so far})$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "hmm",
+          "prior": 0.5,
+          "stay": 0.8,
+          "emit": [
+           0.75,
+           0.3
+          ],
+          "obs": [
+           1,
+           1,
+           0,
+           1,
+           1
+          ],
+          "t": 1,
+          "caption": "☂ umbrella seen, · not seen",
+          "control": {
+           "field": "t",
+           "min": 1,
+           "max": 5,
+           "step": 1,
+           "label": "days"
+          }
+         }
+        },
+        {
+         "say": "Each day is two moves. Predict: push yesterday's belief through the transition. Update: multiply by today's evidence likelihood. Then renormalise to sum to 1.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "predict: b′(h) = Σ_g P(h | g) b(g)",
+           "update:  b(h) ∝ P(e | h) b′(h)",
+           "renormalise",
+           "linear in the number of days"
+          ],
+          "caption": "one step of filtering"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Skip the predict step and yesterday's belief is carried over unchanged, as if the weather never changed: the evidence piles onto one fixed state and the belief only sharpens.",
+         "fig": {
+          "kind": "algo",
+          "mode": "hmm",
+          "prior": 0.5,
+          "stay": 0.8,
+          "emit": [
+           0.75,
+           0.3
+          ],
+          "obs": [
+           1,
+           1,
+           0,
+           1,
+           1
+          ],
+          "predict": false,
+          "caption": "the same evidence, no transition"
+         },
+         "ask": {
+          "q": "If the weather stayed the same with probability 1, the predict step would",
+          "opts": [
+           "change nothing",
+           "move the belief toward one half"
+          ],
+          "correct": 0,
+          "why": "Predicting through a transition that never changes the state returns the same belief, which is exactly what skipping the step does."
+         }
+        },
+        {
+         "say": "Summing the joint over every hidden sequence gives the same answer, but there are $2^t$ sequences for two weather states. The forward algorithm reuses each day's belief and does $O(t)$ work.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "brute force: 2ᵗ hidden sequences",
+           "t = 30: about 10⁹ terms",
+           "forward: one belief per day",
+           "t = 30: 30 small steps"
+          ],
+          "caption": "why filter"
+         },
+         "steps": 4
         }
        ]
       }
@@ -23547,6 +24676,303 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Backtracking search assigns one variable at a time and undoes the last choice when a variable has no legal colour left. In this listed order SA runs out of colours; step through to watch the search back up.",
+         "fig": {
+          "kind": "algo",
+          "mode": "csp",
+          "nodes": [
+           [
+            "WA",
+            0.05,
+            0.55
+           ],
+           [
+            "NSW",
+            0.75,
+            0.6
+           ],
+           [
+            "NT",
+            0.35,
+            0.1
+           ],
+           [
+            "Q",
+            0.7,
+            0.15
+           ],
+           [
+            "SA",
+            0.42,
+            0.6
+           ],
+           [
+            "V",
+            0.55,
+            0.98
+           ],
+           [
+            "T",
+            0.95,
+            0.98
+           ]
+          ],
+          "edges": [
+           [
+            "WA",
+            "NT"
+           ],
+           [
+            "WA",
+            "SA"
+           ],
+           [
+            "NT",
+            "SA"
+           ],
+           [
+            "NT",
+            "Q"
+           ],
+           [
+            "SA",
+            "Q"
+           ],
+           [
+            "SA",
+            "NSW"
+           ],
+           [
+            "SA",
+            "V"
+           ],
+           [
+            "Q",
+            "NSW"
+           ],
+           [
+            "NSW",
+            "V"
+           ]
+          ],
+          "colors": 3,
+          "step": 5,
+          "caption": "three colours, neighbours must differ",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 17,
+           "step": 1,
+           "label": "steps"
+          }
+         }
+        },
+        {
+         "say": "Most constrained variable first (MRV) and forward checking: after each assignment, strike that colour from the neighbours' domains, and back up as soon as one is empty, before reaching it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "csp",
+          "nodes": [
+           [
+            "WA",
+            0.05,
+            0.55
+           ],
+           [
+            "NSW",
+            0.75,
+            0.6
+           ],
+           [
+            "NT",
+            0.35,
+            0.1
+           ],
+           [
+            "Q",
+            0.7,
+            0.15
+           ],
+           [
+            "SA",
+            0.42,
+            0.6
+           ],
+           [
+            "V",
+            0.55,
+            0.98
+           ],
+           [
+            "T",
+            0.95,
+            0.98
+           ]
+          ],
+          "edges": [
+           [
+            "WA",
+            "NT"
+           ],
+           [
+            "WA",
+            "SA"
+           ],
+           [
+            "NT",
+            "SA"
+           ],
+           [
+            "NT",
+            "Q"
+           ],
+           [
+            "SA",
+            "Q"
+           ],
+           [
+            "SA",
+            "NSW"
+           ],
+           [
+            "SA",
+            "V"
+           ],
+           [
+            "Q",
+            "NSW"
+           ],
+           [
+            "NSW",
+            "V"
+           ]
+          ],
+          "colors": 3,
+          "mrv": true,
+          "fc": true,
+          "step": 3,
+          "caption": "MRV picks the region with the fewest colours left",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 7,
+           "step": 1,
+           "label": "steps"
+          }
+         }
+        },
+        {
+         "say": "Two orderings, two different jobs: choose the most constrained VARIABLE (fail early), then its least constraining VALUE (leave the neighbours room).",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "variable: fewest remaining values",
+           "value: rules out fewest neighbour values",
+           "forward checking: prune neighbours",
+           "empty domain ⇒ backtrack now"
+          ],
+          "caption": "the heuristics, and why"
+         },
+         "ask": {
+          "q": "Forward checking empties the domain of a variable you have not assigned yet. Backtracking should",
+          "opts": [
+           "undo the current assignment now",
+           "continue until that variable is reached"
+          ],
+          "correct": 0,
+          "why": "That variable can no longer be given any value, so the current partial assignment cannot be extended; going on only wastes work."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Tasmania (T) has no neighbours: whatever the rest does, it takes any colour. A disconnected piece is an independent subproblem.",
+         "fig": {
+          "kind": "algo",
+          "mode": "csp",
+          "nodes": [
+           [
+            "WA",
+            0.05,
+            0.55
+           ],
+           [
+            "NT",
+            0.35,
+            0.1
+           ],
+           [
+            "SA",
+            0.42,
+            0.6
+           ],
+           [
+            "Q",
+            0.7,
+            0.15
+           ],
+           [
+            "NSW",
+            0.75,
+            0.6
+           ],
+           [
+            "V",
+            0.55,
+            0.98
+           ],
+           [
+            "T",
+            0.95,
+            0.98
+           ]
+          ],
+          "edges": [
+           [
+            "WA",
+            "NT"
+           ],
+           [
+            "WA",
+            "SA"
+           ],
+           [
+            "NT",
+            "SA"
+           ],
+           [
+            "NT",
+            "Q"
+           ],
+           [
+            "SA",
+            "Q"
+           ],
+           [
+            "SA",
+            "NSW"
+           ],
+           [
+            "SA",
+            "V"
+           ],
+           [
+            "Q",
+            "NSW"
+           ],
+           [
+            "NSW",
+            "V"
+           ]
+          ],
+          "colors": 3,
+          "mrv": true,
+          "fc": true,
+          "caption": "a finished colouring"
+         }
+        }
        ]
       },
       {
@@ -23645,6 +25071,148 @@ const EMBEDDED={
          "src": "cs221/authored:ac3",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Arc consistency: every value of $X$ needs a supporting value of $Y$ across each constraint. AC-3 revises arcs from a queue and deletes unsupported values. Step through it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "ac3",
+          "vars": [
+           [
+            "A",
+            [
+             1,
+             2,
+             3,
+             4
+            ]
+           ],
+           [
+            "B",
+            [
+             2,
+             4,
+             6
+            ]
+           ],
+           [
+            "C",
+            [
+             1,
+             2,
+             3
+            ]
+           ]
+          ],
+          "cons": [
+           [
+            "A",
+            "<",
+            "B"
+           ],
+           [
+            "C",
+            "<",
+            "A"
+           ]
+          ],
+          "step": 2,
+          "caption": "constraints A < B and C < A",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 6,
+           "step": 1,
+           "label": "revisions"
+          }
+         }
+        },
+        {
+         "say": "When revising $X\\to Y$ deletes a value from $X$, the arcs INTO $X$ (from its other neighbours) go back on the queue: their support may have just disappeared.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "pop arc X → Y",
+           "delete x with no y satisfying it",
+           "if X shrank: push Z → X for Z ≠ Y",
+           "stop when the queue is empty"
+          ],
+          "caption": "AC-3"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Arc consistency is local. Three regions that must all differ, with two colours each, are arc consistent — every value has support on each single arc — and still have no solution.",
+         "fig": {
+          "kind": "algo",
+          "mode": "ac3",
+          "vars": [
+           [
+            "P",
+            [
+             0,
+             1
+            ]
+           ],
+           [
+            "Q",
+            [
+             0,
+             1
+            ]
+           ],
+           [
+            "R",
+            [
+             0,
+             1
+            ]
+           ]
+          ],
+          "cons": [
+           [
+            "P",
+            "!=",
+            "Q"
+           ],
+           [
+            "Q",
+            "!=",
+            "R"
+           ],
+           [
+            "P",
+            "!=",
+            "R"
+           ]
+          ],
+          "caption": "nothing is deleted, and nothing works"
+         },
+         "ask": {
+          "q": "AC-3 finishes and every domain still has at least one value. You know",
+          "opts": [
+           "only that no single arc rules anything out",
+           "a solution exists"
+          ],
+          "correct": 0,
+          "why": "Arc consistency checks pairs; a contradiction among three variables survives it."
+         }
+        },
+        {
+         "say": "So AC-3 is a filter, not a solver. Run it inside backtracking (after each assignment) to prune further than forward checking, which only looks one arc deep.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "forward checking: arcs into the",
+           "  just-assigned variable",
+           "AC-3 (MAC): every arc, propagated",
+           "stronger pruning, same correctness"
+          ],
+          "caption": "propagation inside search"
+         },
+         "steps": 4
         }
        ]
       }
@@ -23757,6 +25325,83 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A model assigns true or false to every symbol. The shaded rows are the models of the knowledge base; $KB\\models\\alpha$ means $\\alpha$ holds in every one of them.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "Q",
+           "R"
+          ],
+          "kb": [
+           "P > Q",
+           "Q > R"
+          ],
+          "alpha": "P > R",
+          "caption": "KB = {P ⇒ Q, Q ⇒ R}, α = P ⇒ R"
+         }
+        },
+        {
+         "say": "If $\\alpha$ holds in some models of the KB and fails in others, the KB settles nothing about it: neither $\\alpha$ nor $\\neg\\alpha$ is entailed.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "Q",
+           "R"
+          ],
+          "kb": [
+           "P | Q"
+          ],
+          "alpha": "R",
+          "caption": "KB = {P ∨ Q}, α = R"
+         },
+         "ask": {
+          "q": "$\\alpha$ is true in SOME models of $KB$ and false in others. Then",
+          "opts": [
+           "KB entails neither α nor ¬α",
+           "KB entails α"
+          ],
+          "correct": 0,
+          "why": "Entailment needs α in every model; a model where α fails blocks it, and a model where it holds blocks ¬α."
+         }
+        },
+        {
+         "say": "A KB with no models entails everything, since 'α holds in every model' is vacuously true. A contradiction proves anything.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "Q"
+          ],
+          "kb": [
+           "P",
+           "~P"
+          ],
+          "alpha": "Q",
+          "caption": "KB = {P, ¬P}: no shaded rows"
+         }
+        },
+        {
+         "say": "Model checking is exact but enumerates $2^n$ rows; with 30 symbols that is a billion. Inference rules like resolution try to avoid writing the table.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "for each of the 2ⁿ assignments:",
+           "  if every KB sentence is true,",
+           "    check α",
+           "KB ⊨ α iff no row has KB ∧ ¬α"
+          ],
+          "caption": "model checking"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -23855,6 +25500,79 @@ const EMBEDDED={
          "src": "cs221/authored:refutation",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Resolution cancels ONE complementary pair: from $P\\lor X$ and $\\neg P\\lor Y$ infer $X\\lor Y$. Every model of both premises satisfies the result, which the table checks with $X,Y$ as symbols.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "X",
+           "Y"
+          ],
+          "kb": [
+           "P | X",
+           "~P | Y"
+          ],
+          "alpha": "X | Y",
+          "caption": "the resolution rule is sound"
+         }
+        },
+        {
+         "say": "To prove $KB\\models\\alpha$, add $\\neg\\alpha$ and derive the empty clause. Worked: $KB=\\{\\neg P\\lor Q,\\ \\neg Q\\lor R,\\ P\\}$, goal $R$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "add ¬R",
+           "¬Q ∨ R  with  ¬R   →  ¬Q",
+           "¬P ∨ Q  with  ¬Q   →  ¬P",
+           "¬P      with  P    →  ⊥"
+          ],
+          "caption": "three resolutions, so KB ⊨ R"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Cancelling two pairs at once is not resolution. $P\\lor Q$ and $\\neg P\\lor\\neg Q$ are satisfiable together, yet cancelling both would 'derive' the empty clause.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "Q"
+          ],
+          "kb": [
+           "P | Q",
+           "~P | ~Q"
+          ],
+          "caption": "two models: P alone, or Q alone"
+         },
+         "ask": {
+          "q": "Which pair resolves, in one step, to $Q\\lor R$?",
+          "opts": [
+           "$P\\lor Q$ and $\\neg P\\lor R$",
+           "$P\\lor Q$ and $\\neg Q\\lor R$"
+          ],
+          "correct": 0,
+          "why": "Resolution needs a complementary pair: P against ¬P, leaving Q ∨ R. The second pair resolves on Q and gives P ∨ R."
+         }
+        },
+        {
+         "say": "The whole method: convert to CNF, add the negated goal, resolve until the empty clause appears (proved) or nothing new can be added (not entailed).",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "CNF(KB ∧ ¬α)",
+           "resolve pairs, add new clauses",
+           "⊥ appears ⇒ KB ⊨ α",
+           "no new clauses ⇒ KB ⊭ α"
+          ],
+          "caption": "a resolution refutation"
+         },
+         "steps": 4
         }
        ]
       }
