@@ -53,6 +53,7 @@
 .tf-say{font:16px/1.65 var(--fd);color:var(--ink);margin:0 0 14px;max-width:60ch}
 .tf-ask{border-left:3px solid var(--key);padding:2px 0 2px 12px;margin:0 0 14px}
 .tf-q{font:600 15px/1.5 var(--f);margin:0 0 8px}
+.tf-cap{font:12px/1.4 var(--f);color:var(--ink-3);text-align:center;margin:6px 0 2px}
 .tf-dots{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .tf-dot{width:7px;height:7px;border-radius:50%;background:var(--line);flex:0 0 auto}
 .tf-dot.done{background:var(--ink-3)}
@@ -72,10 +73,13 @@ body{margin:0;color:var(--ink);font-family:var(--f);font-size:16px;line-height:1
   background-image:linear-gradient(var(--grid) 1px,transparent 1px),
                    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
   background-size:24px 24px;background-position:-1px -1px}
-.wrap{max-width:760px;margin:0 auto;padding:22px 16px 28px calc(var(--margin) + 4px);
+.wrap{max-width:760px;margin:0 auto;
+  padding:calc(22px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px))
+          calc(28px + env(safe-area-inset-bottom,0px)) calc(var(--margin) + 4px + env(safe-area-inset-left,0px));
   position:relative;min-height:100vh}
 /* the margin rule: two hairlines, as on a real pad */
-.wrap::before{content:"";position:absolute;top:0;bottom:0;left:calc(var(--margin) - 10px);
+.wrap::before{content:"";position:absolute;top:env(safe-area-inset-top,0px);bottom:0;
+  left:calc(var(--margin) - 10px + env(safe-area-inset-left,0px));
   width:3px;border-left:1px solid var(--no);border-right:1px solid var(--no);opacity:.55;
   pointer-events:none}
 h1{font-family:var(--fd);font-size:27px;font-weight:600;line-height:1.15;margin:0 0 4px;
@@ -207,6 +211,8 @@ input[type=text]{font:inherit;font-size:16px;padding:9px 12px;border-radius:var(
 ul.how{font-size:14px;color:var(--ink-2);padding-left:18px;margin:6px 0 0}
 ul.how li{margin-bottom:4px}
 .rowbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media (max-width:560px){.rowbtns.nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .rowbtns.nav button{width:100%;text-align:center}}
 sup,sub{font-size:.72em}
 .ovl{text-decoration:overline}
 footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--ink-3);
@@ -627,7 +633,7 @@ function figure(courseId, f, n){
    t in [0,1] is the animation clock. EVERY figure must be complete and meaningful at t=1,
    because that is the frame a reader who never sees motion gets -- reduced-motion, a
    screenshot, the first paint. Motion reveals the argument; it never carries it alone. */
-const TF_W = 360, TF_H = 190, TF_PAD = 26;
+const TF_W = 360, TF_H = 176, TF_PAD = 26;
 
 /* ---- the rate functions, taken from Manim's own source rather than from taste.
    The user asked for 3Blue1Brown's animation style; Manim itself cannot run here (it is
@@ -753,10 +759,13 @@ function tfEsc(s) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 function tfSvg(body, attrs, caption) {
-  const cap = caption ? `<text x="${TF_W / 2}" y="${TF_H - 4}" text-anchor="middle"
-     font-size="11" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(caption)}</text>` : "";
+  /* The caption is NOT drawn here. A viewBox scaled to ~0.81 on a 375px phone renders an
+     11px <text> at 8.9 CSS px, and the caption is the longest string in the figure. The
+     view renders it as HTML beneath the drawing instead, where it gets the page's type at
+     its real size and follows the reader's font settings. It stays in the aria-label,
+     which is the copy a screen reader actually announces. */
   return `<svg viewBox="0 0 ${TF_W} ${TF_H}" role="img" ${attrs}
-   style="width:100%;height:auto;display:block" preserveAspectRatio="xMidYMid meet">${body}${cap}</svg>`;
+   style="width:100%;height:auto;display:block" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
 }
 const tfX = (v, lo, hi) => TF_PAD + (v - lo) / (hi - lo) * (TF_W - 2 * TF_PAD);
 const tfY = (v, max, top, bot) => bot - (v / (max || 1)) * (bot - top);
@@ -813,7 +822,7 @@ function tfCurve(s, t) {
     const x = tfX(m.x, lo, hi);
     return `<line x1="${x.toFixed(1)}" y1="${top - 2}" x2="${x.toFixed(1)}" y2="${bot}"
       stroke="var(--no)" stroke-width="1.4"/><text x="${x.toFixed(1)}" y="${top - 5}"
-      text-anchor="middle" font-size="10" fill="var(--no)" font-family="var(--f)">${tfEsc(m.label)}</text>`;
+      text-anchor="middle" font-size="12" fill="var(--no)" font-family="var(--f)">${tfEsc(m.label)}</text>`;
   }).join("");
   return tfSvg(`${tfBaseline(bot)}${shade}${refPath}
     <path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2"/>${mk}`,
@@ -875,7 +884,7 @@ function tfInterval(s, t) {
   const truth = tfX(0, lo, hi).toFixed(1);
   return tfSvg(`<line x1="${truth}" y1="${top - 4}" x2="${truth}" y2="${bot}"
      stroke="var(--go)" stroke-width="2"/>
-    <text x="${truth}" y="${top - 6}" text-anchor="middle" font-size="10"
+    <text x="${truth}" y="${top - 6}" text-anchor="middle" font-size="12"
       fill="var(--go)" font-family="var(--f)">the parameter</text>${bars}`,
     `data-kind="interval" data-reps="${reps}" data-missed="${rows.filter(r => r.miss).length}"
      data-shown="${shown}" aria-label="${tfEsc(s.caption || "repeated confidence intervals")}"`, s.caption);
@@ -937,11 +946,11 @@ function tfSplit(s, t) {
     ${arrow(ox + legx, oy, ox + legx, oy - legy, "var(--no)", 3)}
     ${arrow(ox, oy, ox + legx, oy - legy, "var(--ink)", 2.4)}
     ${legx > 14 && legy > 14 ? rt : ""}
-    <text x="${(ox + legx / 2).toFixed(1)}" y="${oy + 15}" text-anchor="middle" font-size="11"
+    <text x="${(ox + legx / 2).toFixed(1)}" y="${oy + 15}" text-anchor="middle" font-size="12"
       fill="var(--key)" font-family="var(--f)">${lab[0]}</text>
-    <text x="${(ox + legx + 8).toFixed(1)}" y="${(oy - legy / 2).toFixed(1)}" font-size="11"
+    <text x="${(ox + legx + 8).toFixed(1)}" y="${(oy - legy / 2).toFixed(1)}" font-size="12"
       fill="var(--no)" font-family="var(--f)">${lab[1]}</text>
-    <text x="${(ox + legx / 2 - 26).toFixed(1)}" y="${(oy - legy / 2 - 6).toFixed(1)}" font-size="11"
+    <text x="${(ox + legx / 2 - 26).toFixed(1)}" y="${(oy - legy / 2 - 6).toFixed(1)}" font-size="12"
       fill="var(--ink)" font-family="var(--f)">${lab[2]}</text>`,
     `data-kind="split" data-dot="${(legx * 0 + 0 * legy).toFixed(3)}" data-legx="${legx.toFixed(2)}"
      data-legy="${legy.toFixed(2)}" data-hyp="${Math.hypot(legx, legy).toFixed(2)}"
@@ -1039,13 +1048,13 @@ function tfGrid(s, t) {
       width="${(cw - 2).toFixed(1)}" height="${(ch - 2).toFixed(1)}" fill="${fill}"
       fill-opacity="${op.toFixed(2)}" stroke="var(--line)" stroke-width="1" rx="2"/>
       <text x="${(x0 + j * cw + cw / 2 - 1).toFixed(1)}" y="${(y0 + i * ch + ch / 2 + 4).toFixed(1)}"
-       text-anchor="middle" font-size="12" fill="var(--ink)" font-family="var(--fm)">${
+       text-anchor="middle" font-size="14" fill="var(--ink)" font-family="var(--fm)">${
         s.mode === "observed" ? v : v.toFixed(s.mode === "contrib" ? 2 : 1)}</text>`;
   }
   body += s.rowlab.map((l, i) => `<text x="${x0 - 6}" y="${(y0 + i * ch + ch / 2 + 4).toFixed(1)}"
-    text-anchor="end" font-size="11" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(l)}</text>`).join("");
+    text-anchor="end" font-size="12" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(l)}</text>`).join("");
   body += s.collab.map((l, j) => `<text x="${(x0 + j * cw + cw / 2 - 1).toFixed(1)}" y="${y0 - 8}"
-    text-anchor="middle" font-size="11" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(l)}</text>`).join("");
+    text-anchor="middle" font-size="12" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(l)}</text>`).join("");
   return tfSvg(body,
     `data-kind="grid" data-mode="${tfEsc(s.mode)}" data-chi2="${chi2.toFixed(3)}"
      data-rows="${R}" data-cols="${C}" data-n="${nn}"
@@ -1071,7 +1080,7 @@ function tfBars(s, t) {
     return `<rect x="${(TF_PAD + i * w + w * 0.18).toFixed(1)}" y="${(bot - h).toFixed(1)}"
       width="${(w * 0.64).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--key)"
       opacity="0.85" rx="2"/>${e}
-      <text x="${cx.toFixed(1)}" y="${bot + 13}" text-anchor="middle" font-size="10"
+      <text x="${cx.toFixed(1)}" y="${bot + 13}" text-anchor="middle" font-size="12"
        fill="var(--ink-3)" font-family="var(--f)">${tfEsc(s.labels[i])}</text>`;
   }).join("");
   return tfSvg(`${tfBaseline(bot)}${body}`,
@@ -1410,6 +1419,22 @@ function planView(){
   if(bk) bk.onclick=()=>{view={name:"home"};render();};
 }
 
+/* How many lessons in this course have a deck the reader has not been shown yet, and
+   which is the first. Walks units -> lessons, which is correct HERE because a taught deck
+   only exists on a lesson -- unlike the flag lists, where mixed items belong to no lesson
+   and that walk lost all 82 of them. */
+function unseenDecks(){
+  let n = 0;
+  for(const u of C.units) for(const l of u.lessons)
+    if(l.teach && l.teach.length && !(S.read||{})[deckKey(`${C.id}:${u.id}:${l.id}`)]) n++;
+  return n;
+}
+function firstUnseenDeck(){
+  for(const u of C.units) for(const l of u.lessons)
+    if(l.teach && l.teach.length && !(S.read||{})[deckKey(`${C.id}:${u.id}:${l.id}`)])
+      return {c:C, u, l};
+  return null;
+}
 function home(){
   const due = dueItems(allItems()).length;
   el.innerHTML = `
@@ -1439,19 +1464,19 @@ function home(){
      <div class="src" style="margin-top:6px">${esc(anchorLine())}</div>
      ${otherExamsLine()}
    </div>
-   <div class="rowbtns" style="margin-bottom:16px">
+   <div class="rowbtns nav" style="margin-bottom:16px">
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
+     ${unseenDecks()?`<button id="go-lesson">Lessons (${unseenDecks()} new)</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
      ${calTotal()?`<button id="go-calib">Calibration${cockyCount()?` (${cockyCount()} confident misses)`:""}</button>`:""}
    </div>
-   ${shelf()}
-   <h2>Units</h2>
+   <h2>Units and lessons</h2>
    ${C.units.map(u=>`
      <div class="card unit">
        <div>
@@ -1459,10 +1484,14 @@ function home(){
          <p>${esc(u.blurb)}</p>
          ${u.weight.startsWith("heavy")?`<p style="margin-top:5px"><span class="tagline">${esc(u.weight)}</span></p>`:""}
          <div class="rowbtns">${u.lessons.map(l=>
-            `<button data-u="${u.id}" data-l="${l.id}">${l.read?"\u25a4 ":""}${esc(l.name)} · ${Math.round(lessonMastery(l)*100)}%</button>`).join("")}</div>
+            `<button data-u="${u.id}" data-l="${l.id}">${
+               (l.teach&&l.teach.length) ? ((S.read||{})[deckKey(`${C.id}:${u.id}:${l.id}`)]
+                 ? "\u25a4 " : "\u25b8 ") : (l.read?"\u25a4 ":"")
+             }${esc(l.name)} · ${Math.round(lessonMastery(l)*100)}%</button>`).join("")}</div>
        </div>
        ${ring(unitMastery(u))}
      </div>`).join("")}
+   ${shelf()}
    <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span></footer>`;
   const ed=document.getElementById("examdate");
   if(ed) ed.onchange=()=>{
@@ -1479,6 +1508,8 @@ function home(){
   document.getElementById("go-mixed").onclick=()=>startMixed();
   const gx=document.getElementById("go-cross");
   if(gx) gx.onclick=()=>startCross();
+  const gl=document.getElementById("go-lesson");
+  if(gl) gl.onclick=()=>{ const t=firstUnseenDeck(); if(t) startPlanRow(t); };
   const gp=document.getElementById("go-plan");
   if(gp) gp.onclick=()=>{view={name:"plan"};render();};
   document.getElementById("go-exams").onclick=()=>{view={name:"exams"};render();};
@@ -1877,6 +1908,10 @@ function shelf(){
 }
 
 let sess=null;
+/* The deck marker is a SEPARATE key inside S.read, not a separate map: S.read is
+   merged as a union by sync.py and its allowlist keeps any string key, so this
+   syncs across devices for free, where a new top-level field would be stripped. */
+function deckKey(k){ return k ? k + "#deck" : ""; }
 function startSession(items, title, idea, examMode, readText, key, minutes, teach){
   stopClock();                     // a previous exam's interval must never outlive it
   sess={items, i:0, title, idea, exam:examMode, answers:[], right:0,
@@ -1891,8 +1926,10 @@ function startSession(items, title, idea, examMode, readText, key, minutes, teac
   /* First time through a lesson that HAS an exposition, read it. After that go straight
      to the questions -- the header keeps a way back in. Exams never divert: an exam is a
      measurement, and reading the argument first would measure something else. */
-  const unread = (sess.readText || sess.teach.length) && !examMode
-                 && !(S.read||{})[sess.key];
+  const _seen = S.read || {};
+  const unread = !examMode && (sess.teach.length
+    ? !_seen[deckKey(sess.key)]          // a deck is new content; an old prose read is not
+    : (sess.readText && !_seen[sess.key]));
   view={name: unread ? "read" : "session", s:0}; render();
 }
 
@@ -1920,7 +1957,8 @@ function sessionView(){
       ${sess.endsAt?`<span class="pill" id="clock">${clockText(msLeft())}</span>`:""}</div>
     <div class="prog"><i style="width:${pct}%"></i></div>
     ${sess.i===0&&sess.idea?`<div class="note">${tex(sess.idea)}</div>`:""}
-    ${sess.readText?`<div class="rowbtns"><button id="reread">Read the argument</button></div>`:""}
+    ${(sess.readText||(sess.teach&&sess.teach.length))?`<div class="rowbtns"><button id="reread">${
+        sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
       ${nameRow()}${predictRow()}${body}
       <div id="fb"></div></div>
@@ -2270,7 +2308,8 @@ function teachView(){
      <span class="tf-step">${i + 1} / ${n}</span>
      <h1 class="tf-title">${esc(sess.title)}</h1>
    </div>
-   ${sl.fig ? `<div class="tf-stage" id="tf-slot"></div>` : ""}
+   ${sl.fig ? `<div class="tf-stage"><div id="tf-slot"></div>${
+        sl.fig.caption ? `<p class="tf-cap">${esc(sl.fig.caption)}</p>` : ""}</div>` : ""}
    <p class="tf-say">${tex(sl.say)}</p>
    ${sl.ask ? `<div class="tf-ask" id="tf-ask">
       <p class="tf-q">${tex(sl.ask.q)}</p>
@@ -2299,7 +2338,7 @@ function teachView(){
   if(nx) nx.onclick = () => {
     if(last){
       tfStop();
-      S.read[sess.key] = true; save();
+      S.read[deckKey(sess.key)] = true; S.read[sess.key] = true; save();
       view = {name: "session"}; render();
     } else go(+1);
   };
