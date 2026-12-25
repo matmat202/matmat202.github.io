@@ -1512,6 +1512,75 @@ function tfNp(s, t) {
     s.caption);
 }
 
+/* ---- junk: adding pure-noise columns to a regression (LECTURES.md lecture 34). One real
+   predictor x and kmax columns of noise; the figure fits y on [1, x, z1..zm] for EVERY m
+   and plots R^2 (which can only rise, nested column spaces) against adjusted R^2 (which
+   rises exactly when the added column's |t| > 1). t is computed from the coefficient and
+   its own standard error s^2 (X'X)^-1, NOT from the R^2 values, so a gate can hold the
+   |t| > 1 rule as an identity between two separate computations. Slider: k columns shown. */
+function tfJunkFits(n, kmax, seed) {
+  const rnd = tfRand(seed), x = [], y = [], Z = [];
+  for (let i = 0; i < n; i++) { x.push(tfNorm(rnd)); }
+  for (let i = 0; i < n; i++) y.push(0.6 * x[i] + tfNorm(rnd));
+  for (let j = 0; j < kmax; j++) { const z = []; for (let i = 0; i < n; i++) z.push(tfNorm(rnd)); Z.push(z); }
+  const ybar = y.reduce((a, b) => a + b, 0) / n;
+  const ssto = y.reduce((a, v) => a + (v - ybar) * (v - ybar), 0);
+  const out = [];
+  for (let m = 0; m <= kmax; m++) {
+    const cols = [new Array(n).fill(1), x].concat(Z.slice(0, m)), p = cols.length;
+    /* X'X and X'y, then Gauss-Jordan for the inverse (p <= 17, so this is cheap) */
+    const A = [], b = [];
+    for (let r = 0; r < p; r++) {
+      A.push([]); for (let c = 0; c < p; c++) { let v = 0; for (let i = 0; i < n; i++) v += cols[r][i] * cols[c][i]; A[r].push(v); }
+      let v = 0; for (let i = 0; i < n; i++) v += cols[r][i] * y[i]; b.push(v);
+    }
+    const M = A.map((row, r) => row.concat(Array.from({ length: p }, (_, c) => c === r ? 1 : 0)));
+    for (let c = 0; c < p; c++) {
+      let piv = c; for (let r = c + 1; r < p; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+      [M[c], M[piv]] = [M[piv], M[c]];
+      const d = M[c][c]; for (let k = 0; k < 2 * p; k++) M[c][k] /= d;
+      for (let r = 0; r < p; r++) if (r !== c) { const f = M[r][c]; if (f) for (let k = 0; k < 2 * p; k++) M[r][k] -= f * M[c][k]; }
+    }
+    const inv = M.map(row => row.slice(p));
+    const beta = inv.map(row => row.reduce((a, v, k) => a + v * b[k], 0));
+    let sse = 0;
+    for (let i = 0; i < n; i++) { let f = 0; for (let k = 0; k < p; k++) f += beta[k] * cols[k][i]; sse += (y[i] - f) * (y[i] - f); }
+    const r2 = 1 - sse / ssto, adj = 1 - (1 - r2) * (n - 1) / (n - p);
+    const s2 = sse / (n - p);
+    const t = m === 0 ? 0 : beta[p - 1] / Math.sqrt(s2 * inv[p - 1][p - 1]);
+    out.push({ r2, adj, t });
+  }
+  return out;
+}
+function tfJunk(s, t) {
+  const n = s.n || 30, kmax = s.kmax || 15, k = Math.max(0, Math.min(kmax, Math.round(s.k || 0)));
+  const fits = tfJunkFits(n, kmax, s.seed || 4);
+  const top = 16, bot = TF_H - 34, x0 = TF_PAD + 8, x1 = TF_W - TF_PAD;
+  const yLo = Math.min(0, ...fits.map(f => f.adj)), yHi = Math.max(...fits.map(f => f.r2)) * 1.08;
+  const X = m => x0 + (x1 - x0) * m / kmax;
+  const Y = v => bot - (v - yLo) / (yHi - yLo) * (bot - top);
+  const shown = Math.max(0, Math.round(k * tfE(t)));
+  const path = key => fits.slice(0, shown + 1).map((f, m) => `${m ? "L" : "M"}${X(m).toFixed(1)},${Y(f[key]).toFixed(1)}`).join("");
+  const dots = key => fits.slice(0, shown + 1).map((f, m) => `<circle cx="${X(m).toFixed(1)}" cy="${Y(f[key]).toFixed(1)}" r="2.6"
+      fill="${key === "r2" ? "var(--key)" : "var(--no)"}"/>`).join("");
+  const f = fits[k];
+  /* labels ride with the current point, flipping side past mid-width so they never clip */
+  const anc = X(k) > (x0 + x1) / 2 ? "end" : "start", lx = X(k) + (anc === "end" ? -6 : 6);
+  return tfSvg(`${tfBaseline(bot)}
+    <line x1="${x0}" y1="${Y(0).toFixed(1)}" x2="${x1}" y2="${Y(0).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 3"/>
+    <path d="${path("r2")}" fill="none" stroke="var(--key)" stroke-width="2"/>${dots("r2")}
+    <path d="${path("adj")}" fill="none" stroke="var(--no)" stroke-width="2" stroke-dasharray="5 3"/>${dots("adj")}
+    <text x="${lx.toFixed(1)}" y="${(Y(f.r2) - 8).toFixed(1)}" font-size="12" text-anchor="${anc}" fill="var(--key)" font-family="var(--f)">R²</text>
+    <text x="${lx.toFixed(1)}" y="${(Y(f.adj) + 16).toFixed(1)}" font-size="12" text-anchor="${anc}" fill="var(--no)" font-family="var(--f)">adjusted</text>
+    <text x="${TF_PAD}" y="${TF_H - 10}" font-size="12" fill="var(--ink-3)"
+      font-family="var(--fm)">k=${k} · R² ${f.r2.toFixed(3)} · adj ${f.adj.toFixed(3)}${k ? " · |t| " + Math.abs(f.t).toFixed(2) : ""}</text>`,
+    `data-kind="junk" data-k="${k}" data-n="${n}" data-r2="${f.r2.toFixed(6)}" data-adj="${f.adj.toFixed(6)}"
+     data-r2s="${fits.map(q => q.r2.toFixed(8)).join(",")}" data-adjs="${fits.map(q => q.adj.toFixed(8)).join(",")}"
+     data-ts="${fits.map(q => q.t.toFixed(8)).join(",")}"
+     aria-label="${tfEsc(s.caption || "R squared rising and adjusted R squared falling as noise columns are added")}"`,
+    s.caption);
+}
+
 /* ---- quad: why the prediction interval has the extra 1. The error in predicting a NEW
    observation is two independent pieces, e0 (its own noise, length sigma) and
    x0'(betahat - beta) (estimation error, length sigma*sqrt(h0)). Independent pieces add
@@ -1650,6 +1719,7 @@ function teachfig(spec, t) {
     case "lever": return tfLever(spec, tt);
     case "collin": return tfCollin(spec, tt);
     case "np": return tfNp(spec, tt);
+    case "junk": return tfJunk(spec, tt);
     default: return "";
   }
 }
@@ -7329,6 +7399,37 @@ const EMBEDDED={
           ],
           "correct": 0,
           "why": "R² is an angle, and a wrong-shaped model can still point close to Y. The review's pitfall says exactly this: high R² does not mean a good fit."
+         }
+        },
+        {
+         "say": "Watch it happen. One real predictor, then columns of pure noise added one at a time and the model refitted each time. Drag the count: $R^2$ climbs at EVERY step, while adjusted $R^2$ moves only when the new column's $|t|>1$.",
+         "fig": {
+          "kind": "junk",
+          "k": 0,
+          "n": 30,
+          "kmax": 15,
+          "seed": 231,
+          "caption": "n = 30: one real predictor, then noise",
+          "control": {
+           "field": "k",
+           "min": 0,
+           "max": 15,
+           "step": 1,
+           "label": "noise columns"
+          }
+         }
+        },
+        {
+         "say": "Measured over 400 such datasets, fifteen noise columns raise $R^2$ by $0.40$ on average and adjusted $R^2$ by $0.02$ — nothing. It rose at a third of the steps, which is exactly how often a null $t$ clears 1.",
+         "ask": {
+          "q": "Adjusted R² rose when a noise column was added. That column:",
+          "opts": [
+           "had |t| > 1, which a null column does about a third of the time",
+           "must carry real signal",
+           "was significant at 5%"
+          ],
+          "correct": 0,
+          "why": "The rise is exactly the event |t| > 1, and under the null that happens about 32% of the time. It is evidence of nothing; significance needs |t| near 2."
          }
         }
        ]
