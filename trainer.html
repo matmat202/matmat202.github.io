@@ -2469,6 +2469,332 @@ function tfOde(s, t) {
      aria-label="${tfEsc(s.caption || "a differential equation, drawn")}"`, s.caption);
 }
 
+/* ---- learn: CS 229's figure. One drawing per move the course makes.
+     gd       J(θ) = a(θ − m)² and the gradient-descent iterates from θ0 with rate alpha:
+              each step multiplies the error by 1 − 2a·alpha, which is the whole story
+     logit    labelled points on a line, σ(th0 + th1·x), the boundary, and the NLL
+     margin   labelled points in the plane; `angle` turns the direction of w and the widest
+              band that direction allows is drawn (the SVM is the angle that maximises it),
+              or a given w, b with its margin lines w·x + b = ±1 and each point's hinge loss
+     kmeans   points on a line and `iters` rounds of assign-and-average (or, with sigma,
+              EM's soft responsibilities and weighted means)
+     roc      positive and negative scores: the ROC curve, its area, and the point a
+              threshold picks
+     poly     a polynomial of degree `deg` fitted to noisy sin(πx): train and test error
+     lift     1-D points no single cut separates, lifted to (x, x²) where one line does
+     penalty  least-squares contours around θ̂ and an L1 or L2 budget: the constrained
+              optimum, and the corner the L1 ball lands it on
+     net      x → z = w1·x + b1 → h = relu(z) → ŷ = w2·h + b2 → L = ½(ŷ − y)²: forward
+              values, then the gradients running back
+   Every printed value is computed from what is drawn and exposed as data-*. */
+function tfLearnLsq(X, y) {
+  /* least squares by modified Gram-Schmidt: the normal equations square the condition
+     number, and a degree-9 Vandermonde on [-1, 1] is ~1e4 before squaring */
+  const n = X.length, p = X[0].length, Q = X.map(r => r.slice()), Rm = [];
+  for (let j = 0; j < p; j++) {
+    Rm.push(new Array(p).fill(0));
+  }
+  for (let j = 0; j < p; j++) {
+    for (let i = 0; i < j; i++) {
+      let d = 0; for (let r = 0; r < n; r++) d += Q[r][i] * Q[r][j];
+      Rm[i][j] = d; for (let r = 0; r < n; r++) Q[r][j] -= d * Q[r][i];
+    }
+    let nr = 0; for (let r = 0; r < n; r++) nr += Q[r][j] * Q[r][j];
+    nr = Math.sqrt(nr); Rm[j][j] = nr;
+    for (let r = 0; r < n; r++) Q[r][j] /= nr || 1;
+  }
+  const qy = []; for (let j = 0; j < p; j++) { let d = 0; for (let r = 0; r < n; r++) d += Q[r][j] * y[r]; qy.push(d); }
+  const c = new Array(p).fill(0);
+  for (let j = p - 1; j >= 0; j--) { let v = qy[j]; for (let i = j + 1; i < p; i++) v -= Rm[j][i] * c[i]; c[j] = v / Rm[j][j]; }
+  return c;
+}
+function tfLearnPenalty(hat, H, norm, t) {
+  const [p, q, r] = H, Qf = th => { const a = th[0] - hat[0], b = th[1] - hat[1]; return p * a * a + 2 * q * a * b + r * b * b; };
+  if (norm === "l2") {
+    if (Math.hypot(hat[0], hat[1]) <= t) return hat.slice();
+    const at = lam => { const A = p + lam, B = q, D = r + lam, det = A * D - B * B,
+      h0 = p * hat[0] + q * hat[1], h1 = q * hat[0] + r * hat[1];
+      return [(D * h0 - B * h1) / det, (A * h1 - B * h0) / det]; };
+    let lo = 0, hi = 1;
+    while (Math.hypot(...at(hi)) > t) hi *= 2;
+    for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (Math.hypot(...at(mid)) > t) lo = mid; else hi = mid; }
+    return at(hi);
+  }
+  if (Math.abs(hat[0]) + Math.abs(hat[1]) <= t) return hat.slice();
+  const V = [[t, 0], [0, t], [-t, 0], [0, -t]];
+  let best = null, bq = Infinity;
+  for (let e = 0; e < 4; e++) {
+    const A = V[e], Bv = V[(e + 1) % 4], d = [Bv[0] - A[0], Bv[1] - A[1]], w = [hat[0] - A[0], hat[1] - A[1]];
+    const Hd = [p * d[0] + q * d[1], q * d[0] + r * d[1]];
+    let u = (Hd[0] * w[0] + Hd[1] * w[1]) / (Hd[0] * d[0] + Hd[1] * d[1]);
+    /* the vertex is assigned exactly, not reached by arithmetic: "lasso sets it to zero"
+       is the claim, and A + 1·d can leave 1e-17 where the zero belongs */
+    const th = u <= 0 ? A.slice() : u >= 1 ? Bv.slice() : [A[0] + u * d[0], A[1] + u * d[1]];
+    const v = Qf(th); if (v < bq - 1e-15) { bq = v; best = th; }
+  }
+  return best;
+}
+function tfLearn(s, t) {
+  const k = tfE(t), mode = s.mode || "gd", f = v => v.toFixed(1), num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+  const r3 = v => String(+(+v).toFixed(3)), data = [], read = [];
+  let g = "", side = false;
+  /* 1-D modes: the full width, readouts beneath (as ode). 2-D modes: a square on the left,
+     readouts beside it (as plane). */
+  const L = TF_PAD, Rr = TF_W - TF_PAD, top = 12, bot = TF_H - 36;
+  const box = (x0, x1, y0, y1) => ({ X: x => L + (x - x0) / (x1 - x0) * (Rr - L), Y: y => bot - (y - y0) / (y1 - y0) * (bot - top) });
+  const X0 = 14, Y0 = 8, SZ = TF_H - 16;
+  const sq = (R, o) => { const sc = SZ / 2 / R; return p => [X0 + SZ / 2 + (p[0] - o[0]) * sc, Y0 + SZ / 2 - (p[1] - o[1]) * sc]; };
+  const pl = (pts, B) => pts.map(p => `${f(B.X(p[0]))},${f(B.Y(p[1]))}`).join(" ");
+  const runs = (pts, ok) => { const out = []; let cur = [];
+    for (const p of pts) { if (ok(p)) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } }
+    if (cur.length > 1) out.push(cur); return out; };
+  const axis = (B, x0, x1, y0, y1) => {
+    const yz = B.Y(Math.min(y1, Math.max(y0, 0)));
+    return `<line x1="${L}" y1="${f(yz)}" x2="${Rr}" y2="${f(yz)}" stroke="var(--line)"/>`; };
+  if (mode === "gd") {
+    const a = num(s.a, 1), m = num(s.m, 3), th0 = num(s.th0, 0), al = num(s.alpha, 0.1), n = Math.max(1, Math.round(num(s.n, 8)));
+    const W = 1.6 * Math.max(Math.abs(th0 - m), 1), x0 = m - W, x1 = m + W, ymax = a * W * W * 1.05, B = box(x0, x1, 0, ymax);
+    const J = th => a * (th - m) * (th - m);
+    g += axis(B, x0, x1, 0, ymax);
+    const cv = []; for (let i = 0; i <= 160; i++) { const x = x0 + (x1 - x0) * i / 160; cv.push([x, J(x)]); }
+    g += `<polyline points="${pl(cv, B)}" fill="none" stroke="var(--ink-3)" stroke-width="1.6"/>`;
+    g += `<line x1="${f(B.X(m))}" y1="${f(B.Y(0))}" x2="${f(B.X(m))}" y2="${f(B.Y(0)) + 5}" stroke="var(--ink)"/>`;
+    const its = [th0]; let th = th0;
+    for (let i = 0; i < n; i++) { th = th - al * 2 * a * (th - m); its.push(th); }
+    const shown = its.slice(0, 1 + Math.ceil(n * k)), inside = v => v >= x0 - 1e-9 && v <= x1 + 1e-9 && J(v) <= ymax;
+    for (let i = 1; i < shown.length; i++) {
+      if (!inside(shown[i - 1]) || !inside(shown[i])) break;
+      g += `<line x1="${f(B.X(shown[i - 1]))}" y1="${f(B.Y(J(shown[i - 1])))}" x2="${f(B.X(shown[i]))}" y2="${f(B.Y(J(shown[i])))}" stroke="var(--no)" stroke-width="1.4" stroke-opacity="0.7"/>`;
+    }
+    shown.forEach((v, i) => { if (inside(v)) g += `<circle cx="${f(B.X(v))}" cy="${f(B.Y(J(v)))}" r="${i ? 2.8 : 3.6}" fill="${i ? "var(--no)" : "var(--ink)"}"/>`; });
+    const rr = 1 - 2 * a * al, ar = Math.abs(rr);
+    const verdict = ar < 1 - 1e-12 ? (rr < 0 ? "zig-zags in" : rr === 0 ? "lands in one step" : "converges") : ar > 1 + 1e-12 ? "diverges" : "never settles";
+    data.push(`data-last="${th.toExponential(9)}" data-ratio="${rr.toFixed(9)}" data-verdict="${verdict}"`);
+    read.push([`α = ${r3(al)}: θ${String(n).replace(/\d/g, c => "₀₁₂₃₄₅₆₇₈₉"[c])} = ${Math.abs(th) < 1e5 ? r3(th) : th.toExponential(2)}`, "var(--no)"],
+              [`error × ${r3(rr)} per step → ${verdict}`, ar < 1 - 1e-12 ? "var(--go)" : "var(--no)"]);
+  } else if (mode === "logit") {
+    const xs = s.xs || [], ys = s.ys || [], b0 = num(s.th0, 0), b1 = num(s.th1, 1);
+    const lo = Math.min(...xs, num(s.at, Infinity)), hi = Math.max(...xs, num(s.at, -Infinity));
+    const [x0, x1] = s.x || [lo - 1, hi + 1], B = box(x0, x1, -0.08, 1.08);
+    const P = x => tfSigmoid(b0 + b1 * x);
+    g += `<line x1="${L}" y1="${f(B.Y(0))}" x2="${Rr}" y2="${f(B.Y(0))}" stroke="var(--line)"/>
+      <line x1="${L}" y1="${f(B.Y(1))}" x2="${Rr}" y2="${f(B.Y(1))}" stroke="var(--line)" stroke-dasharray="3 3"/>
+      <line x1="${L}" y1="${f(B.Y(0.5))}" x2="${Rr}" y2="${f(B.Y(0.5))}" stroke="var(--line)" stroke-dasharray="1 4"/>`;
+    const cv = []; for (let i = 0; i <= 160; i++) { const x = x0 + (x1 - x0) * i / 160; cv.push([x, 0.5 + (P(x) - 0.5) * k]); }
+    g += `<polyline points="${pl(cv, B)}" fill="none" stroke="var(--key)" stroke-width="2.2"/>`;
+    let nll = 0;
+    xs.forEach((x, i) => { const p = P(x), y = ys[i] ? 1 : 0; nll -= Math.log(y ? p : 1 - p);
+      g += `<line x1="${f(B.X(x))}" y1="${f(B.Y(y))}" x2="${f(B.X(x))}" y2="${f(B.Y(0.5 + (p - 0.5) * k))}" stroke="${y ? "var(--key)" : "var(--no)"}" stroke-opacity="0.45"/>
+        <circle cx="${f(B.X(x))}" cy="${f(B.Y(y))}" r="3.6" fill="${y ? "var(--key)" : "var(--no)"}"/>`; });
+    const bd = b1 !== 0 ? -b0 / b1 : null;
+    if (bd !== null && bd >= x0 && bd <= x1)
+      g += `<line x1="${f(B.X(bd))}" y1="${top}" x2="${f(B.X(bd))}" y2="${bot}" stroke="var(--gold)" stroke-width="1.6" stroke-dasharray="5 3" stroke-opacity="${k.toFixed(2)}"/>`;
+    data.push(`data-nll="${nll.toFixed(9)}" data-bd="${bd === null ? "none" : bd.toFixed(9)}"`);
+    read.push([`boundary x = ${bd === null ? "none" : r3(bd)}    NLL = ${r3(nll)}`, "var(--ink)"]);
+    if (typeof s.at === "number") {
+      const p = P(s.at);
+      g += `<circle cx="${f(B.X(s.at))}" cy="${f(B.Y(0.5 + (p - 0.5) * k))}" r="4" fill="none" stroke="var(--gold)" stroke-width="2"/>`;
+      data.push(`data-p="${p.toFixed(9)}"`);
+      read.push([`P(y = 1 | x = ${r3(s.at)}) = σ(${r3(b0 + b1 * s.at)}) = ${r3(p)}`, "var(--key)"]);
+    }
+  } else if (mode === "margin") {
+    side = true;
+    const pts = s.pts || [], R = num(s.R, 3), o = Array.isArray(s.center) ? s.center : [0, 0], P = sq(R, o), far = R + Math.hypot(...o) + 1;
+    let u, mid, half, wn = null;
+    if (Array.isArray(s.w)) {
+      wn = Math.hypot(s.w[0], s.w[1]); u = [s.w[0] / wn, s.w[1] / wn]; mid = -num(s.b, 0) / wn; half = 1 / wn;
+    } else {
+      const an = num(s.angle, 0) * Math.PI / 180; u = [Math.cos(an), Math.sin(an)];
+      const pr = pts.map(p => p[0] * u[0] + p[1] * u[1]);
+      const mp = Math.min(...pr.filter((v, i) => pts[i][2] > 0)), mn = Math.max(...pr.filter((v, i) => pts[i][2] < 0));
+      mid = (mp + mn) / 2; half = (mp - mn) / 2;
+    }
+    const lineAt = c => { const p0 = [c * u[0], c * u[1]], v = [-u[1], u[0]];
+      const A = P([p0[0] - far * v[0], p0[1] - far * v[1]]), Bq = P([p0[0] + far * v[0], p0[1] + far * v[1]]); return [A, Bq]; };
+    let body = `<rect x="${X0}" y="${Y0}" width="${SZ}" height="${SZ}" fill="none" stroke="var(--line)"/>`;
+    if (half > 0) {
+      const hk = half * k, a1 = lineAt(mid - hk), a2 = lineAt(mid + hk);
+      body += `<polygon points="${[a1[0], a1[1], a2[1], a2[0]].map(p => p.map(f).join(",")).join(" ")}" fill="var(--key-soft)" fill-opacity="0.6"/>`;
+      for (const ln of [a1, a2]) body += `<line x1="${f(ln[0][0])}" y1="${f(ln[0][1])}" x2="${f(ln[1][0])}" y2="${f(ln[1][1])}" stroke="var(--key)" stroke-dasharray="5 3"/>`;
+    }
+    const c0 = lineAt(mid);
+    body += `<line x1="${f(c0[0][0])}" y1="${f(c0[0][1])}" x2="${f(c0[1][0])}" y2="${f(c0[1][1])}" stroke="${half > 0 ? "var(--ink)" : "var(--no)"}" stroke-width="1.8"/>`;
+    let nsv = 0, hinge = 0, viol = 0;
+    pts.forEach(p => { const q = P(p), y = p[2] > 0 ? 1 : -1, d = (p[0] * u[0] + p[1] * u[1] - mid) * y;
+      const fm = wn === null ? null : d * wn, sv = wn === null ? Math.abs(d - half) < 1e-9 : fm <= 1 + 1e-9;
+      if (fm !== null) { const hl = Math.max(0, 1 - fm); hinge += hl; if (hl > 1e-12) viol++; }
+      if (sv) nsv++;
+      body += y > 0 ? `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="3.8" fill="var(--key)"/>`
+        : `<rect x="${f(q[0] - 3.4)}" y="${f(q[1] - 3.4)}" width="6.8" height="6.8" fill="var(--no)"/>`;
+      if (sv) body += `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="7" fill="none" stroke="${fm !== null && fm < 1 - 1e-9 ? "var(--gold)" : "var(--ink)"}" stroke-width="1.4"/>`; });
+    g = `<svg x="${X0}" y="${Y0}" width="${SZ}" height="${SZ}" viewBox="${X0} ${Y0} ${SZ} ${SZ}" overflow="hidden">${body}</svg>`;
+    if (wn === null) {
+      data.push(`data-margin="${half.toFixed(9)}" data-sv="${nsv}"`);
+      read.push([`w points at ${r3(num(s.angle, 0))}°`, "var(--ink)"],
+                half > 0 ? [`margin = ${r3(half)}`, "var(--key)"] : ["no band: not separated", "var(--no)"],
+                [`support vectors: ${nsv}`, "var(--ink-3)"]);
+    } else {
+      data.push(`data-width="${(2 * half).toFixed(9)}" data-hinge="${hinge.toFixed(9)}" data-viol="${viol}"`);
+      read.push([`w = (${s.w.map(r3).join(", ")}), b = ${r3(num(s.b, 0))}`, "var(--ink)"],
+                [`width 2/‖w‖ = ${r3(2 * half)}`, "var(--key)"],
+                [`inside the band: ${viol}`, viol ? "var(--gold)" : "var(--ink-3)"],
+                [`total hinge loss = ${r3(hinge)}`, "var(--ink-3)"]);
+    }
+  } else if (mode === "kmeans") {
+    const xs = s.xs || [], sig = typeof s.sigma === "number" && s.sigma > 0 ? s.sigma : null;
+    let mu = (s.mu || [0, 1]).slice();
+    const nIt = Math.max(0, Math.round(num(s.iters, 1))), K = mu.length;
+    const near = x => { let b = 0; for (let j = 1; j < K; j++) if (Math.abs(x - mu[j]) < Math.abs(x - mu[b])) b = j; return b; };
+    const resp = x => { const w = mu.map(m => Math.exp(-(x - m) * (x - m) / (2 * sig * sig))), S = w.reduce((a, b) => a + b, 0); return w.map(v => v / S); };
+    let prev = mu.slice();
+    for (let it = 0; it < nIt; it++) {
+      prev = mu.slice();
+      if (sig) { const R = xs.map(resp); mu = mu.map((m, j) => { const W = R.reduce((a, r) => a + r[j], 0); return W ? R.reduce((a, r, i) => a + r[j] * xs[i], 0) / W : m; }); }
+      else { const c = xs.map(near); mu = mu.map((m, j) => { const mem = xs.filter((x, i) => c[i] === j); return mem.length ? mem.reduce((a, b) => a + b, 0) / mem.length : m; }); }
+    }
+    const lo = Math.min(...xs, ...mu, ...prev), hi = Math.max(...xs, ...mu, ...prev), pad = (hi - lo) * 0.08 + 0.5;
+    const B = box(lo - pad, hi + pad, 0, 1), yA = B.Y(0.3);
+    const cols = ["var(--key)", "var(--no)", "var(--gold)", "var(--go)"];
+    const shownMu = mu.map((m, j) => prev[j] + (m - prev[j]) * k);
+    g += `<line x1="${L}" y1="${f(yA)}" x2="${Rr}" y2="${f(yA)}" stroke="var(--line)"/>`;
+    if (sig) mu.forEach((m, j) => { const cv = []; for (let i = 0; i <= 120; i++) { const x = lo - pad + (hi - lo + 2 * pad) * i / 120; cv.push([x, 0.3 + 0.62 * Math.exp(-((x - shownMu[j]) ** 2) / (2 * sig * sig))]); }
+      g += `<polyline points="${pl(cv, B)}" fill="none" stroke="${cols[j % 4]}" stroke-opacity="0.5" stroke-width="1.4"/>`; });
+    let J = 0;
+    xs.forEach(x => { const c = near(x); J += (x - mu[c]) ** 2;
+      if (sig) { const r = resp(x); g += `<circle cx="${f(B.X(x))}" cy="${f(yA)}" r="4.2" fill="var(--no)"/><circle cx="${f(B.X(x))}" cy="${f(yA)}" r="4.2" fill="var(--key)" fill-opacity="${r[0].toFixed(3)}"/>`; }
+      else g += `<circle cx="${f(B.X(x))}" cy="${f(yA)}" r="4.2" fill="${cols[c % 4]}"/>`; });
+    shownMu.forEach((m, j) => { const X = B.X(m), y = yA - 12;
+      if (Math.abs(prev[j] - mu[j]) > 1e-12) g += `<line x1="${f(B.X(prev[j]))}" y1="${f(y - 8)}" x2="${f(X)}" y2="${f(y - 8)}" stroke="${cols[j % 4]}" stroke-opacity="0.5" stroke-dasharray="2 2"/>`;
+      g += `<polygon points="${f(X)},${f(y)} ${f(X - 5)},${f(y - 9)} ${f(X + 5)},${f(y - 9)}" fill="${cols[j % 4]}"/>
+        <text x="${f(X)}" y="${f(y - 13)}" font-size="11" text-anchor="middle" fill="${cols[j % 4]}" font-family="var(--fm)">${tfAccents("μ" + "₁₂₃₄"[j])}</text>`; });
+    data.push(`data-mu="${mu.map(v => v.toFixed(9)).join(",")}" data-J="${J.toFixed(9)}"`);
+    read.push([`after ${nIt} round${nIt === 1 ? "" : "s"}: μ = (${mu.map(r3).join(", ")})`, "var(--ink)"]);
+    if (sig) { const r0 = resp(xs[0])[0]; data.push(`data-resp="${r0.toFixed(9)}"`); read.push([`responsibility of μ₁ for x = ${r3(xs[0])}: ${r3(r0)}`, "var(--key)"]); }
+    else read.push([`distortion J = ${r3(J)}`, "var(--key)"]);
+  } else if (mode === "roc") {
+    side = true;
+    const pos = s.pos || [], neg = s.neg || [], thr = num(s.thr, 0.5), Pn = pos.length, Nn = neg.length;
+    const ths = [...new Set([...pos, ...neg])].sort((a, b) => b - a);
+    const cur = [[0, 0]];
+    for (const th of ths) cur.push([neg.filter(v => v >= th).length / Nn, pos.filter(v => v >= th).length / Pn]);
+    let auc = 0; for (let i = 1; i < cur.length; i++) auc += (cur[i][0] - cur[i - 1][0]) * (cur[i][1] + cur[i - 1][1]) / 2;
+    const TP = pos.filter(v => v >= thr).length, FP = neg.filter(v => v >= thr).length;
+    const tpr = TP / Pn, fpr = FP / Nn, prec = TP + FP ? TP / (TP + FP) : NaN;
+    const S = SZ - 8, Px = p => [X0 + 4 + p[0] * S, Y0 + 4 + (1 - p[1]) * S];
+    const shown = cur.slice(0, 1 + Math.ceil((cur.length - 1) * k));
+    g += `<rect x="${X0 + 4}" y="${Y0 + 4}" width="${S}" height="${S}" fill="none" stroke="var(--line)"/>
+      <line x1="${X0 + 4}" y1="${Y0 + 4 + S}" x2="${X0 + 4 + S}" y2="${Y0 + 4}" stroke="var(--line)" stroke-dasharray="3 3"/>
+      <polygon points="${[...shown, [shown[shown.length - 1][0], 0]].map(p => Px(p).map(f).join(",")).join(" ")}" fill="var(--key-soft)" fill-opacity="0.7"/>
+      <polyline points="${shown.map(p => Px(p).map(f).join(",")).join(" ")}" fill="none" stroke="var(--key)" stroke-width="2"/>`;
+    const cp = Px([fpr, tpr]);
+    g += `<circle cx="${f(cp[0])}" cy="${f(cp[1])}" r="4.6" fill="var(--gold)" stroke="var(--ink)"/>
+      <text x="${X0 + 4 + S / 2}" y="${Y0 + S + 2}" font-size="9" text-anchor="middle" fill="var(--ink-3)" font-family="var(--fm)">FPR →</text>`;
+    data.push(`data-auc="${auc.toFixed(9)}" data-tpr="${tpr.toFixed(9)}" data-fpr="${fpr.toFixed(9)}" data-prec="${isFinite(prec) ? prec.toFixed(9) : "none"}"`);
+    read.push([`threshold ${r3(thr)}`, "var(--gold)"], [`TPR (recall) = ${TP}/${Pn} = ${r3(tpr)}`, "var(--ink)"],
+              [`FPR = ${FP}/${Nn} = ${r3(fpr)}`, "var(--ink)"],
+              [`precision = ${isFinite(prec) ? `${TP}/${TP + FP} = ${r3(prec)}` : "none flagged"}`, "var(--ink-3)"],
+              [`AUC = ${r3(auc)}`, "var(--key)"]);
+  } else if (mode === "poly") {
+    const n = Math.max(2, Math.round(num(s.n, 10))), nt = Math.max(1, Math.round(num(s.ntest, 40))), sd = num(s.noise, 0.3);
+    const d = Math.min(n - 1, Math.max(0, Math.round(num(s.deg, 1)))), rnd = tfRand(num(s.seed, 3)), F = x => Math.sin(Math.PI * x);
+    const xs = [], ys = [], xt = [], yt = [];
+    for (let i = 0; i < n; i++) { const x = -1 + 2 * (i + 0.5) / n; xs.push(x); ys.push(F(x) + sd * tfNorm(rnd)); }
+    for (let i = 0; i < nt; i++) { const x = -1 + 2 * rnd(); xt.push(x); yt.push(F(x) + sd * tfNorm(rnd)); }
+    const c = tfLearnLsq(xs.map(x => { const r = []; for (let j = 0; j <= d; j++) r.push(x ** j); return r; }), ys);
+    const fit = x => c.reduce((a, cj, j) => a + cj * x ** j, 0);
+    const mse = (X, Y) => X.reduce((a, x, i) => a + (fit(x) - Y[i]) ** 2, 0) / X.length, tr = mse(xs, ys), te = mse(xt, yt);
+    const B = box(-1.05, 1.05, -2.2, 2.2), inY = p => p[1] >= -2.2 && p[1] <= 2.2;
+    g += axis(B, -1.05, 1.05, -2.2, 2.2);
+    const tv = [], fv = []; for (let i = 0; i <= 240; i++) { const x = -1.05 + 2.1 * i / 240; tv.push([x, F(x)]); fv.push([x, fit(x) * k]); }
+    g += `<polyline points="${pl(tv, B)}" fill="none" stroke="var(--ink-3)" stroke-dasharray="5 3"/>`;
+    xt.forEach((x, i) => { if (inY([x, yt[i]])) g += `<circle cx="${f(B.X(x))}" cy="${f(B.Y(yt[i]))}" r="1.8" fill="var(--ink-3)" fill-opacity="0.6"/>`; });
+    for (const run of runs(fv, inY)) g += `<polyline points="${pl(run, B)}" fill="none" stroke="var(--no)" stroke-width="2.2"/>`;
+    xs.forEach((x, i) => { g += `<circle cx="${f(B.X(x))}" cy="${f(B.Y(ys[i]))}" r="3.6" fill="var(--key)"/>`; });
+    data.push(`data-deg="${d}" data-train="${tr.toExponential(9)}" data-test="${te.toExponential(9)}" data-coef="${c.map(v => v.toExponential(9)).join(",")}" data-xs="${xs.map(v => v.toFixed(9)).join(",")}" data-ys="${ys.map(v => v.toFixed(12)).join(",")}"`);
+    read.push([`degree ${d} through ${n} points`, "var(--no)"],
+              [`train MSE ${tr < 5e-4 ? "≈ 0" : r3(tr)},  test MSE ${te < 1e4 ? r3(te) : te.toExponential(1)}`, "var(--ink)"]);
+  } else if (mode === "lift") {
+    const xs = s.xs || [], ys = s.ys || [];
+    const q1 = xs.filter((x, i) => ys[i]).map(x => x * x), q0 = xs.filter((x, i) => !ys[i]).map(x => x * x);
+    const sepUp = Math.max(...q0) < Math.min(...q1), sepDn = Math.max(...q1) < Math.min(...q0), sep = sepUp || sepDn;
+    const cc = typeof s.c === "number" ? s.c : sep ? (sepUp ? (Math.max(...q0) + Math.min(...q1)) / 2 : (Math.max(...q1) + Math.min(...q0)) / 2) : null;
+    const order = xs.map((x, i) => [x, ys[i] ? 1 : 0]).sort((a, b) => a[0] - b[0]);
+    let flips = 0; for (let i = 1; i < order.length; i++) if (order[i][1] !== order[i - 1][1]) flips++;
+    const ax = Math.max(...xs.map(Math.abs)) + 0.5, ymx = ax * ax, B = box(-ax, ax, -0.06 * ymx, ymx);
+    g += axis(B, -ax, ax, 0, ymx);
+    const pv = []; for (let i = 0; i <= 120; i++) { const x = -ax + 2 * ax * i / 120; pv.push([x, x * x]); }
+    g += `<polyline points="${pl(pv, B)}" fill="none" stroke="var(--ink-3)" stroke-dasharray="4 3" stroke-opacity="${k.toFixed(2)}"/>`;
+    if (cc !== null) g += `<line x1="${L}" y1="${f(B.Y(cc))}" x2="${Rr}" y2="${f(B.Y(cc))}" stroke="var(--gold)" stroke-width="1.8" stroke-opacity="${k.toFixed(2)}"/>`;
+    xs.forEach((x, i) => { const y = x * x * k;
+      g += ys[i] ? `<circle cx="${f(B.X(x))}" cy="${f(B.Y(y))}" r="3.8" fill="var(--key)"/>`
+        : `<rect x="${f(B.X(x) - 3.4)}" y="${f(B.Y(y) - 3.4)}" width="6.8" height="6.8" fill="var(--no)"/>`; });
+    data.push(`data-flips="${flips}" data-sep="${sep}" data-c="${cc === null ? "none" : cc.toFixed(9)}"`);
+    read.push([`on the line: ${flips <= 1 ? "one cut separates" : `labels change ${flips} times, no cut works`}`, "var(--ink)"],
+              [`as (x, x²): ${sep ? `the line x² = ${r3(cc)} separates` : "still mixed"}`, sep ? "var(--go)" : "var(--no)"]);
+  } else if (mode === "penalty") {
+    side = true;
+    const hat = s.hat || [2, 1], H = s.H || [1, 0, 1], norm = s.norm === "l2" ? "l2" : "l1", tb = Math.max(1e-6, num(s.budget, 1));
+    const R = num(s.R, 3), o = Array.isArray(s.center) ? s.center : [0, 0], P = sq(R, o);
+    const sol = tfLearnPenalty(hat, H, norm, tb), [p, q, r] = H;
+    const Qf = th => { const a = th[0] - hat[0], b = th[1] - hat[1]; return p * a * a + 2 * q * a * b + r * b * b; };
+    const tr2 = p + r, dt = p * r - q * q, l1 = tr2 / 2 + Math.sqrt(tr2 * tr2 / 4 - dt), l2 = tr2 / 2 - Math.sqrt(Math.max(0, tr2 * tr2 / 4 - dt));
+    const e1 = Math.abs(q) > 1e-12 ? (v => [v[0] / Math.hypot(...v), v[1] / Math.hypot(...v)])([q, l1 - p]) : (p >= r ? [1, 0] : [0, 1]), e2 = [-e1[1], e1[0]];
+    const ell = c => { const out = []; for (let i = 0; i <= 96; i++) { const ph = 2 * Math.PI * i / 96, a = Math.sqrt(c / l1) * Math.cos(ph), b = Math.sqrt(c / l2) * Math.sin(ph);
+      out.push(P([hat[0] + a * e1[0] + b * e2[0], hat[1] + a * e1[1] + b * e2[1]])); } return out.map(pp => pp.map(f).join(",")).join(" "); };
+    let body = `<rect x="${X0}" y="${Y0}" width="${SZ}" height="${SZ}" fill="none" stroke="var(--line)"/>`;
+    const O = P([0, 0]), ext = R + Math.hypot(...o);
+    body += `<line x1="${f(P([-ext, 0])[0])}" y1="${f(O[1])}" x2="${f(P([ext, 0])[0])}" y2="${f(O[1])}" stroke="var(--line)"/>
+      <line x1="${f(O[0])}" y1="${f(P([0, -ext])[1])}" x2="${f(O[0])}" y2="${f(P([0, ext])[1])}" stroke="var(--line)"/>`;
+    const reg = norm === "l1" ? `<polygon points="${[[tb, 0], [0, tb], [-tb, 0], [0, -tb]].map(pp => P(pp).map(f).join(",")).join(" ")}"`
+      : `<circle cx="${f(O[0])}" cy="${f(O[1])}" r="${f(tb * SZ / 2 / R)}"`;
+    body += `${reg} fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.6"/>`;
+    const qs = Qf(sol);
+    for (const m of [0.3, 2.2, 4.5]) if (qs > 1e-12) body += `<polyline points="${ell(qs * m)}" fill="none" stroke="var(--ink-3)" stroke-opacity="${(0.5 * k).toFixed(2)}"/>`;
+    if (qs > 1e-12) body += `<polyline points="${ell(qs)}" fill="none" stroke="var(--key)" stroke-width="1.8" stroke-opacity="${k.toFixed(2)}"/>`;
+    const H0 = P(hat), S0 = P(sol);
+    body += `<circle cx="${f(H0[0])}" cy="${f(H0[1])}" r="3.4" fill="var(--ink)"/>
+      <text x="${f(H0[0] + 6)}" y="${f(H0[1] - 5)}" font-size="11" fill="var(--ink)" font-family="var(--fm)">${tfAccents("θ̂")}</text>
+      <circle cx="${f(S0[0])}" cy="${f(S0[1])}" r="4.4" fill="var(--no)"/>`;
+    g = `<svg x="${X0}" y="${Y0}" width="${SZ}" height="${SZ}" viewBox="${X0} ${Y0} ${SZ} ${SZ}" overflow="hidden">${body}</svg>`;
+    const zeros = sol.filter(v => Math.abs(v) < 1e-12).length;
+    data.push(`data-sol="${sol.map(v => v.toFixed(9)).join(",")}" data-zeros="${zeros}" data-norm="${norm}"`);
+    read.push([`${norm === "l1" ? "lasso: |θ₁| + |θ₂|" : "ridge: ‖θ‖"} ≤ ${r3(tb)}`, "var(--gold)"],
+              [`θ̂ = (${hat.map(r3).join(", ")})`, "var(--ink)"],
+              [`θ = (${sol.map(v => r3(Math.abs(v) < 1e-12 ? 0 : v)).join(", ")})`, "var(--no)"],
+              [zeros ? `${zeros === 2 ? "both" : "one"} coefficient${zeros === 2 ? "s" : ""} exactly 0` : "no coefficient is 0", zeros ? "var(--go)" : "var(--ink-3)"]);
+  } else if (mode === "net") {
+    const x = num(s.x, 1), w1 = num(s.w1, 1), b1 = num(s.b1, 0), w2 = num(s.w2, 1), b2 = num(s.b2, 0), y = num(s.y, 0);
+    const z = w1 * x + b1, h = Math.max(0, z), yh = w2 * h + b2, Ls = 0.5 * (yh - y) ** 2;
+    const dy = yh - y, dh = dy * w2, dz = z > 0 ? dh : 0, gw1 = dz * x, gb1 = dz, gw2 = dy * h;
+    const nodes = [["x", x, null], ["z", z, dz], ["h", h, dh], ["ŷ", yh, dy], ["L", Ls, 1]];
+    const edges = ["·w₁ + b₁", "relu", "·w₂ + b₂", "loss"];
+    g += `<text x="${L}" y="16" font-size="11" fill="var(--ink-3)" font-family="var(--fm)">${tfAccents(`w₁ = ${r3(w1)}, b₁ = ${r3(b1)}, w₂ = ${r3(w2)}, b₂ = ${r3(b2)}, y = ${r3(y)}`)}</text>`;
+    const yN = 76, gap = (TF_W - 2 * L) / 4, fwd = Math.min(1, k * 2), back = Math.max(0, k * 2 - 1);
+    nodes.forEach((nd, i) => { const X = L + i * gap;
+      g += `<circle cx="${f(X)}" cy="${yN}" r="15" fill="var(--bg)" stroke="${i === 1 && z <= 0 ? "var(--no)" : "var(--ink)"}" stroke-width="1.6"/>
+        <text x="${f(X)}" y="${yN + 4}" font-size="12" text-anchor="middle" fill="var(--ink)" font-family="var(--fm)">${tfAccents(nd[0])}</text>
+        <text x="${f(X)}" y="${yN - 24}" font-size="11" text-anchor="middle" fill="var(--key)" fill-opacity="${(i / 4 <= fwd + 1e-9 ? 1 : 0)}" font-family="var(--fm)">${r3(nd[1])}</text>`;
+      if (nd[2] !== null) g += `<text x="${f(X)}" y="${yN + 34}" font-size="11" text-anchor="middle" fill="var(--no)" fill-opacity="${((4 - i) / 4 <= back + 1e-9 ? 1 : 0)}" font-family="var(--fm)">${r3(nd[2])}</text>`;
+      if (i < 4) g += `<line x1="${f(X + 16)}" y1="${yN}" x2="${f(X + gap - 18)}" y2="${yN}" stroke="var(--ink-3)"/>
+        <polygon points="${f(X + gap - 17)},${yN} ${f(X + gap - 23)},${yN - 3.5} ${f(X + gap - 23)},${yN + 3.5}" fill="var(--ink-3)"/>
+        <text x="${f(X + gap / 2)}" y="${yN - 6}" font-size="9" text-anchor="middle" fill="var(--ink-3)" font-family="var(--fm)">${tfAccents(edges[i])}</text>`; });
+    data.push(`data-L="${Ls.toFixed(9)}" data-gw1="${gw1.toFixed(9)}" data-gb1="${gb1.toFixed(9)}" data-gw2="${gw2.toFixed(9)}" data-yhat="${yh.toFixed(9)}"`);
+    read.push([`forward (blue): ŷ = ${r3(yh)}, L = ${r3(Ls)}`, "var(--key)"],
+              [`back (red): ∂L/∂w₁ = ${r3(gw1)}, ∂L/∂w₂ = ${r3(gw2)}${z <= 0 ? "  (relu off)" : ""}`, "var(--no)"]);
+  }
+  let out = g;
+  if (side) {
+    const tx = X0 + SZ + 14;
+    out += read.slice(0, 7).map((r, i) => { const n = [...r[0]].length, fz = Math.min(12, (TF_W - tx - 4) / (0.66 * n));
+      return `<text x="${tx}" y="${24 + i * 20}" font-size="${fz.toFixed(2)}" fill="${r[1]}" font-family="var(--fm)">${tfAccents(r[0])}</text>`; }).join("");
+  } else {
+    out += read.slice(0, 2).map((r, i) => { const n = [...r[0]].length, fz = Math.min(12, (TF_W - L - 4) / (0.66 * n));
+      return `<text x="${L}" y="${TF_H - 20 + i * 15 - (read.length > 1 ? 4 : 0)}" font-size="${fz.toFixed(2)}" fill="${r[1]}" font-family="var(--fm)">${tfAccents(r[0])}</text>`; }).join("");
+  }
+  return tfSvg(out, `data-kind="learn" data-mode="${mode}" ${data.join(" ")}
+     aria-label="${tfEsc(s.caption || "a machine-learning picture")}"`, s.caption);
+}
+
 function teachfig(spec, t) {
   if (!spec || !spec.kind) return "";
   const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
@@ -2498,6 +2824,7 @@ function teachfig(spec, t) {
     case "simplex": return tfSimplex(spec, tt);
     case "plane": return tfPlane(spec, tt);
     case "ode": return tfOde(spec, tt);
+    case "learn": return tfLearn(spec, tt);
     default: return "";
   }
 }
@@ -16590,6 +16917,77 @@ const EMBEDDED={
          ],
          "correct": 0
         }
+       ],
+       "teach": [
+        {
+         "say": "Linear regression predicts $h_\\theta(x)=\\theta^{\\top}x$ and scores a fit by the squared errors $J(\\theta)=\\frac12\\sum_i(\\theta^{\\top}x_i-y_i)^2$. Each vertical segment below is one $\\theta^{\\top}x_i-y_i$; least squares makes their squares as small as possible.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.7,
+          "intercept": 0.5,
+          "spread": 0.9,
+          "n": 12,
+          "seed": 8,
+          "show": [
+           "fit",
+           "resid"
+          ],
+          "caption": "the residuals are what the line cannot explain"
+         }
+        },
+        {
+         "say": "Stack the examples as rows of a design matrix $X$. Then $J$ is a quadratic in $\\theta$, and the bottom of a bowl is where its gradient is zero.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "J(θ) = ½ (Xθ − y)ᵀ(Xθ − y)",
+           "∇J = XᵀXθ − Xᵀy",
+           "∇J = 0:   XᵀX θ = Xᵀy",
+           "θ = (XᵀX)⁻¹ Xᵀy   when XᵀX is invertible"
+          ],
+          "caption": "the normal equations, one line at a time"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Worked: fit $y=\\theta_0+\\theta_1x$ to $(0,1),(1,1),(2,3)$. With a column of ones, $X^{\\top}X$ holds the count, $\\sum x$ and $\\sum x^2$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "XᵀX = [3 3; 3 5],   Xᵀy = (5, 7)",
+           "det = 15 − 9 = 6",
+           "θ₁ = (3·7 − 3·5)/6 = 1",
+           "θ₀ = (5·5 − 3·7)/6 = 2/3"
+          ],
+          "caption": "Cramer's rule on a 2 × 2"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Why squares? If $y=\\theta^{\\top}x+\\varepsilon$ with Gaussian noise, the log-likelihood is a constant minus $J(\\theta)/\\sigma^2$. Maximising one is minimising the other.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 0,
+            "label": "θᵀx"
+           }
+          ],
+          "caption": "the noise around each prediction"
+         },
+         "ask": {
+          "q": "Least squares is maximum likelihood when the errors are",
+          "opts": [
+           "independent Gaussians with one variance",
+           "uniform on a fixed interval"
+          ],
+          "correct": 0,
+          "why": "The Gaussian log-density is −(error)²/2σ² plus a constant, so summing it over independent errors gives −J/σ²; a uniform likelihood would not care about the size of an error inside its interval."
+         }
+        }
        ]
       },
       {
@@ -16684,6 +17082,77 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Gradient descent walks downhill: θ := θ − α∇J(θ). On the bowl $J=2(\\theta-1)^2$ the gradient is $4(\\theta-1)$, so each step multiplies the error $\\theta-1$ by $1-4\\alpha$.",
+         "fig": {
+          "kind": "learn",
+          "mode": "gd",
+          "a": 2,
+          "m": 1,
+          "th0": -1,
+          "alpha": 0.05,
+          "n": 10,
+          "caption": "small α: every step is a safe fraction of the way"
+         }
+        },
+        {
+         "say": "Drag $\\alpha$. Below $0.25$ the iterates creep in from one side; between $0.25$ and $0.5$ they overshoot and zig-zag in; at $0.5$ they bounce forever; above it they fly off. The factor $|1-4\\alpha|<1$ is the whole rule.",
+         "fig": {
+          "kind": "learn",
+          "mode": "gd",
+          "a": 2,
+          "m": 1,
+          "th0": -1,
+          "alpha": 0.2,
+          "n": 10,
+          "caption": "the factor 1 − 4α is printed under the bowl",
+          "control": {
+           "field": "alpha",
+           "min": 0.02,
+           "max": 0.6,
+           "step": 0.02,
+           "label": "learning rate α"
+          }
+         }
+        },
+        {
+         "say": "In general a bowl of curvature $J''=2a$ converges exactly when $0<\\alpha<1/a$, and fastest at $\\alpha=1/(2a)$, where one step lands on the minimum.",
+         "fig": {
+          "kind": "learn",
+          "mode": "gd",
+          "a": 2,
+          "m": 1,
+          "th0": -1,
+          "alpha": 0.25,
+          "n": 4,
+          "caption": "α = 1/(2a): the first step lands"
+         },
+         "ask": {
+          "q": "For $J(\\theta)=5(\\theta+2)^2$, gradient descent converges for $\\alpha$ below",
+          "opts": [
+           "0.2",
+           "0.4"
+          ],
+          "correct": 0,
+          "why": "Here a = 5, so each step multiplies the error by 1 − 10α, and |1 − 10α| < 1 needs α < 0.2."
+         }
+        },
+        {
+         "say": "With $n$ examples the gradient is a sum of $n$ terms. Stochastic gradient descent steps on ONE example's gradient: $n$ times cheaper, noisy, and right on average.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "batch:  θ ← θ − α Σᵢ ∇Jᵢ(θ)",
+           "SGD:    pick i,  θ ← θ − α ∇Jᵢ(θ)",
+           "E[∇Jᵢ] = (1/n) Σᵢ ∇Jᵢ   (unbiased)",
+           "shrink α over time to settle the noise"
+          ],
+          "caption": "the same direction on average, at 1/n the cost"
+         },
+         "steps": 4
         }
        ]
       }
@@ -16780,6 +17249,109 @@ const EMBEDDED={
          "src": "cs229/authored:logistic",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "For a label $y\\in\\{0,1\\}$, logistic regression squashes the linear score through $\\sigma(z)=1/(1+e^{-z})$, so $P(y=1\\mid x)=\\sigma(\\theta^{\\top}x)$. Dots on the top line are $y=1$, on the bottom $y=0$.",
+         "fig": {
+          "kind": "learn",
+          "mode": "logit",
+          "xs": [
+           -2,
+           -1.2,
+           -0.4,
+           0.3,
+           0.8,
+           1.6,
+           2.4
+          ],
+          "ys": [
+           0,
+           0,
+           1,
+           0,
+           1,
+           1,
+           1
+          ],
+          "th0": 0.3,
+          "th1": 1.4,
+          "at": 1.6,
+          "caption": "the curve is the model's P(y = 1)"
+         }
+        },
+        {
+         "say": "The loss is the negative log-likelihood: $-\\operatorname{log}p$ for a 1 and $-\\operatorname{log}(1-p)$ for a 0. Drag the slope and watch it: too flat is unsure everywhere, too steep is punished hard for the one point on the wrong side.",
+         "fig": {
+          "kind": "learn",
+          "mode": "logit",
+          "xs": [
+           -2,
+           -1.2,
+           -0.4,
+           0.3,
+           0.8,
+           1.6,
+           2.4
+          ],
+          "ys": [
+           0,
+           0,
+           1,
+           0,
+           1,
+           1,
+           1
+          ],
+          "th0": 0.3,
+          "th1": 0.4,
+          "caption": "the NLL is printed under the curve",
+          "control": {
+           "field": "th1",
+           "min": 0.0,
+           "max": 6.0,
+           "step": 0.2,
+           "label": "slope θ₁"
+          }
+         }
+        },
+        {
+         "say": "The boundary $P=\\frac12$ is where $\\theta^{\\top}x=0$: a point on a line, a line in the plane, a hyperplane in general. The coefficient reads as odds: one more unit of $x_j$ multiplies the odds by $e^{\\theta_j}$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "log(p/(1−p)) = θ₀ + θ₁x",
+           "x → x + 1:  log-odds rise by θ₁",
+           "odds × e^θ₁;   θ₁ = 0.4 gives × 1.492",
+           "boundary θᵀx = 0 is linear in x"
+          ],
+          "caption": "log-odds are linear, so odds multiply"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The gradient of one example's log-likelihood is $(y-h)x$: the error times the input, the same form as least squares. Gradient ascent on it is the training loop.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "ℓ = y log h + (1 − y) log(1 − h)",
+           "σ′(z) = σ(z)(1 − σ(z))",
+           "∂ℓ/∂θ = (y − h) x",
+           "θ ← θ + α (y − h) x"
+          ],
+          "caption": "the σ′ cancels the denominators"
+         },
+         "ask": {
+          "q": "An example has $y=0$ and the model gives it $h=0.9$. The update moves $\\theta^{\\top}x$",
+          "opts": [
+           "down",
+           "up"
+          ],
+          "correct": 0,
+          "why": "y − h = −0.9, so θ moves by −0.9·αx, and θᵀx falls by 0.9·α|x|²: the model is pushed toward a lower probability for this point."
+         },
+         "steps": 4
         }
        ]
       },
@@ -16892,6 +17464,94 @@ const EMBEDDED={
          ],
          "correct": 0
         }
+       ],
+       "teach": [
+        {
+         "say": "A generative classifier models how each class makes its data, $P(x\\mid y)$ and $P(y)$, then turns it around with Bayes' rule. Worked: 30% spam; a word appears in 60% of spam and 20% of ham.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(spam, word) = 0.3 · 0.6 = 0.18",
+           "P(ham, word)  = 0.7 · 0.2 = 0.14",
+           "P(spam | word) = 0.18 / 0.32",
+           "= 0.5625"
+          ],
+          "caption": "prior times likelihood, renormalised"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Naive Bayes multiplies one such factor per word, assuming words independent given the class. One unseen word makes a factor 0 and wipes out the whole product. Laplace smoothing adds a pseudo-count: $(k+1)/(n+2)$ for a yes/no feature.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.0,
+           0.08333333333333333,
+           0.5,
+           0.5
+          ],
+          "labels": [
+           "raw 0/10",
+           "smoothed",
+           "raw 5/10",
+           "smoothed"
+          ],
+          "caption": "a word seen 0 of 10 times stops being impossible"
+         }
+        },
+        {
+         "say": "GDA models each class as a Gaussian with a shared covariance. Its posterior $P(y=1\\mid x)$ turns out to be exactly a sigmoid of a linear score — the logistic form, reached from the other side, with stronger assumptions.",
+         "fig": {
+          "kind": "learn",
+          "mode": "logit",
+          "xs": [
+           -2.2,
+           -1.5,
+           -1,
+           -0.3,
+           0.4,
+           1,
+           1.7,
+           2.3
+          ],
+          "ys": [
+           0,
+           0,
+           0,
+           1,
+           0,
+           1,
+           1,
+           1
+          ],
+          "th0": 0.1,
+          "th1": 1.8,
+          "caption": "GDA's posterior has this shape"
+         },
+         "ask": {
+          "q": "GDA and logistic regression both give a sigmoid posterior. When the Gaussian assumption is false, which is safer?",
+          "opts": [
+           "logistic regression",
+           "GDA"
+          ],
+          "correct": 0,
+          "why": "Logistic regression assumes only the sigmoid form; GDA also assumes Gaussian classes, and pays for it when they are not. GDA wins on little data when its assumption holds."
+         }
+        },
+        {
+         "say": "A generalised linear model picks a response distribution and a link that makes its mean linear in $x$. Counts take Poisson with a log link; yes/no takes Bernoulli with a logit; real values take a Gaussian with the identity.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Gaussian:   μ = θᵀx",
+           "Bernoulli:  log(μ/(1−μ)) = θᵀx",
+           "Poisson:    log μ = θᵀx",
+           "each is the canonical link of its family"
+          ],
+          "caption": "three GLMs, one recipe"
+         },
+         "steps": 4
+        }
        ]
       }
      ]
@@ -16999,6 +17659,180 @@ const EMBEDDED={
          "f": "$1-0.4=0.6$. The point is on the CORRECT side of the boundary but inside the margin, so it still pays. Answering 0 assumes correct classification costs nothing. The hinge loss charges anything short of margin 1, and that is what makes the margin matter.",
          "unit": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Among all lines that separate the classes, the SVM picks the one with the widest empty band around it. Turn the normal $w$: each direction allows a widest band, and its half-width is the margin printed beside.",
+         "fig": {
+          "kind": "learn",
+          "mode": "margin",
+          "pts": [
+           [
+            1,
+            2.5,
+            1
+           ],
+           [
+            2.5,
+            3.5,
+            1
+           ],
+           [
+            0,
+            3,
+            1
+           ],
+           [
+            3,
+            1.5,
+            -1
+           ],
+           [
+            1.5,
+            0,
+            -1
+           ],
+           [
+            0.5,
+            1,
+            -1
+           ]
+          ],
+          "angle": 150,
+          "R": 3,
+          "center": [
+           1.5,
+           1.8
+          ],
+          "caption": "drag the angle until the band is widest",
+          "control": {
+           "field": "angle",
+           "min": 0,
+           "max": 359,
+           "step": 1,
+           "label": "direction of w (°)"
+          }
+         }
+        },
+        {
+         "say": "The widest band here is at 101.3°. The circled points sit on its edges: the support vectors. Move any other point (without crossing the band) and the answer does not change.",
+         "fig": {
+          "kind": "learn",
+          "mode": "margin",
+          "pts": [
+           [
+            1,
+            2.5,
+            1
+           ],
+           [
+            2.5,
+            3.5,
+            1
+           ],
+           [
+            0,
+            3,
+            1
+           ],
+           [
+            3,
+            1.5,
+            -1
+           ],
+           [
+            1.5,
+            0,
+            -1
+           ],
+           [
+            0.5,
+            1,
+            -1
+           ]
+          ],
+          "angle": 101.30993247402021,
+          "R": 3,
+          "center": [
+           1.5,
+           1.8
+          ],
+          "caption": "the support vectors alone fix the line"
+         },
+         "ask": {
+          "q": "A training point well outside the band, on its correct side, is removed. The SVM's line",
+          "opts": [
+           "stays where it is",
+           "moves toward where the point was"
+          ],
+          "correct": 0,
+          "why": "The solution depends only on the support vectors; a point outside the band has αᵢ = 0 and does not appear in it."
+         }
+        },
+        {
+         "say": "Scale $w,b$ so the band's edges are $w^{\\top}x+b=\\pm1$. The width is then $2/\\|w\\|$, so the widest band is the smallest $\\|w\\|$ — a quadratic program.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "distance of x to wᵀx + b = 0:  |wᵀx + b| / ‖w‖",
+           "edges at wᵀx + b = ±1",
+           "width = 2/‖w‖",
+           "min ½‖w‖²  s.t.  yᵢ(wᵀxᵢ + b) ≥ 1"
+          ],
+          "caption": "maximise the margin = minimise ‖w‖"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Real data overlap, so the soft-margin SVM lets a point inside the band at a price: the hinge $\\operatorname{max}(0,1-y(w^{\\top}x+b))$. Large $C$ makes the price high and the band narrow; small $C$ buys width with violations.",
+         "fig": {
+          "kind": "learn",
+          "mode": "margin",
+          "w": [
+           1,
+           1
+          ],
+          "b": -2,
+          "pts": [
+           [
+            2,
+            2,
+            1
+           ],
+           [
+            1.5,
+            1,
+            1
+           ],
+           [
+            2.5,
+            0.5,
+            1
+           ],
+           [
+            0,
+            0,
+            -1
+           ],
+           [
+            1,
+            1.5,
+            -1
+           ],
+           [
+            0.2,
+            1,
+            -1
+           ]
+          ],
+          "R": 2.6,
+          "center": [
+           1,
+           1
+          ],
+          "caption": "gold rings: inside the band, paying hinge loss"
+         }
+        }
        ]
       },
       {
@@ -17093,6 +17927,94 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$|x-z|^2=4$ and $2\\sigma^2=8$, so $K=e^{-0.5}\\approx0.607$. With $\\sigma=1$ the same pair gives $e^{-2}\\approx0.135$. A wider kernel treats farther points as similar, which means a smoother, less flexible classifier. Answering $e^{-1}\\approx0.368$ uses $\\sigma$ where $\\sigma^2$ belongs.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "These points sit on a line, and no single cut separates the squares from the circles. Lift each to $\\phi(x)=(x,x^2)$ and a flat line does it. A kernel is a way to compute in the lifted space without building it.",
+         "fig": {
+          "kind": "learn",
+          "mode": "lift",
+          "xs": [
+           -2.4,
+           -1.8,
+           -1,
+           -0.4,
+           0.3,
+           0.9,
+           1.7,
+           2.2
+          ],
+          "ys": [
+           1,
+           1,
+           0,
+           0,
+           0,
+           0,
+           1,
+           1
+          ],
+          "caption": "the points rise onto the parabola"
+         }
+        },
+        {
+         "say": "The SVM and many other methods use the data only through dot products $x^{\\top}z$. Replace each with $K(x,z)=\\phi(x)^{\\top}\\phi(z)$ and the method runs in feature space. Worked in one dimension:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "K(x, z) = (xz + 1)² = 1 + 2xz + x²z²",
+           "= φ(x)ᵀφ(z),   φ(x) = (1, √2·x, x²)",
+           "x = 2, z = 1:  (2 + 1)² = 9",
+           "φ(2)ᵀφ(1) = 1 + 4 + 4 = 9"
+          ],
+          "caption": "the kernel is the lifted dot product"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The Gaussian kernel $K=e^{-\\|x-z\\|^2/2\\sigma^2}$ has an infinite feature map, yet costs one exponential. It reads as similarity: 1 for the same point, falling with distance; $\\sigma$ sets how fast.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 1,
+            "label": "‖x − z‖ = σ"
+           }
+          ],
+          "ref": {
+           "loc": 0.0,
+           "scale": 2.0,
+           "dist": "normal"
+          },
+          "caption": "the faint curve is twice the σ"
+         },
+         "ask": {
+          "q": "With a Gaussian kernel of width $\\sigma$, two points at distance $\\sigma$ have $K$ equal to",
+          "opts": [
+           "$e^{-1/2}$",
+           "$e^{-1}$"
+          ],
+          "correct": 0,
+          "why": "‖x − z‖²/(2σ²) = σ²/(2σ²) = 1/2, so K = e^(−1/2) ≈ 0.607."
+         }
+        },
+        {
+         "say": "Not every function is a kernel. $K$ is valid exactly when every kernel matrix $K_{ij}=K(x_i,x_j)$ is symmetric positive semidefinite (Mercer) — the condition for some $\\phi$ to exist.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "valid ⇔ every K matrix is symmetric PSD",
+           "sums and products of kernels are kernels",
+           "(xᵀz + c)ᵈ with c ≥ 0 is a kernel",
+           "‖x − z‖ alone is not"
+          ],
+          "caption": "Mercer's condition and its closure rules"
+         },
+         "steps": 4
         }
        ]
       }
@@ -17222,6 +18144,77 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Fit polynomials to ten noisy samples of a sine wave and drag the degree. The blue dots train the model; the grey dots it never sees. Training error falls every step; test error falls, then climbs.",
+         "fig": {
+          "kind": "learn",
+          "mode": "poly",
+          "n": 10,
+          "deg": 1,
+          "seed": 3,
+          "noise": 0.3,
+          "caption": "dashed: the true curve",
+          "control": {
+           "field": "deg",
+           "min": 0,
+           "max": 9,
+           "step": 1,
+           "label": "polynomial degree"
+          }
+         }
+        },
+        {
+         "say": "Degree 9 through 10 points passes through every one: zero training error, wild in between. That gap — tiny training error, large test error — is variance: a different sample would give a very different curve.",
+         "fig": {
+          "kind": "learn",
+          "mode": "poly",
+          "n": 10,
+          "deg": 9,
+          "seed": 3,
+          "noise": 0.3,
+          "caption": "it fits the noise, not the curve"
+         }
+        },
+        {
+         "say": "At a point, the expected squared error splits three ways. Worked: three training sets give predictions $1.0,1.6,1.9$ where the truth is $1.2$.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.09,
+           0.14
+          ],
+          "labels": [
+           "bias² (1.5 − 1.2)²",
+           "variance"
+          ],
+          "caption": "mean prediction 1.5; spread around it 0.14"
+         }
+        },
+        {
+         "say": "The diagnosis comes from the two errors together. High training error: bias, so add capacity — more data will not help. Low training error but much higher validation error: variance, so add data or regularise.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E[(y − ĥ)²] = bias² + variance + σ²",
+           "train high, val ≈ train  → bias",
+           "train low, val ≫ train   → variance",
+           "pick by validation, report test once"
+          ],
+          "caption": "read the learning curves"
+         },
+         "ask": {
+          "q": "Training error 9%, validation error 10%, target 3%. The first thing to try",
+          "opts": [
+           "a bigger model or better features",
+           "ten times more data"
+          ],
+          "correct": 0,
+          "why": "Train and validation errors are close, and both far from the target: that is bias, and more data does not lower a model's floor."
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -17316,6 +18309,107 @@ const EMBEDDED={
          "tag": "compute",
          "f": "Soft thresholding: $\\sum xy=11$ is smaller than $\\lambda=12$, so the penalty's subgradient at 0 can absorb the whole data gradient and $\\theta=0$ exactly. That is the feature being SELECTED OUT. Answering $\\frac{11-12}{14}\\approx-0.071$ applies the formula past its threshold. A penalty can shrink a coefficient to zero, but it never pushes it through zero to the other sign.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Regularisation adds a price on $\\theta$. Equivalently, it fits within a budget: the least-squares bowl's lowest point inside the ball. The ellipses are levels of the squared error around $\\hat\\theta$.",
+         "fig": {
+          "kind": "learn",
+          "mode": "penalty",
+          "hat": [
+           2.2,
+           0.6
+          ],
+          "H": [
+           1,
+           0.3,
+           1.4
+          ],
+          "norm": "l2",
+          "budget": 0.9,
+          "R": 2.6,
+          "center": [
+           0.9,
+           0.5
+          ],
+          "caption": "ridge: the budget is a disc",
+          "control": {
+           "field": "budget",
+           "min": 0.2,
+           "max": 2.6,
+           "step": 0.1,
+           "label": "budget t"
+          }
+         }
+        },
+        {
+         "say": "The lasso's budget $|\\theta_1|+|\\theta_2|\\le t$ is a diamond. The bowl usually touches it at a corner, and a corner has a coordinate exactly 0. Drag $t$: the second coefficient stays at 0 over a whole range.",
+         "fig": {
+          "kind": "learn",
+          "mode": "penalty",
+          "hat": [
+           2.2,
+           0.6
+          ],
+          "H": [
+           1,
+           0.3,
+           1.4
+          ],
+          "norm": "l1",
+          "budget": 0.9,
+          "R": 2.6,
+          "center": [
+           0.9,
+           0.5
+          ],
+          "caption": "lasso: the budget has corners",
+          "control": {
+           "field": "budget",
+           "min": 0.2,
+           "max": 3.2,
+           "step": 0.1,
+           "label": "budget t"
+          }
+         }
+        },
+        {
+         "say": "In one dimension both have closed forms. Ridge divides by a bigger number; the lasso subtracts and stops at zero. Worked with $\\sum x_i^2=5$ and $\\sum x_iy_i=6$:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "least squares:  θ = 6/5 = 1.2",
+           "ridge, λ = 1:   θ = 6/(5 + 1) = 1",
+           "lasso, λ = 2:   θ = (6 − 2)/5 = 0.8",
+           "lasso, λ = 7:   6 − 7 < 0, so θ = 0"
+          ],
+          "caption": "shrink versus soft-threshold"
+         },
+         "ask": {
+          "q": "With $\\sum x_i^2=5$ and $\\sum x_iy_i=6$, which penalty can make $\\theta$ exactly zero at a finite $\\lambda$?",
+          "opts": [
+           "the lasso",
+           "ridge"
+          ],
+          "correct": 0,
+          "why": "Ridge gives 6/(5 + λ), positive for every finite λ; the lasso gives max(0, 6 − λ)/5, which is 0 once λ ≥ 6."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Both penalties charge every coefficient the same rate, so a feature's units decide how much it is shrunk. Standardise first: centre each feature and scale it to unit variance.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x in km:  θ = 3 per km",
+           "x in m:   θ = 0.003 per m",
+           "same fit, λθ² differs by a factor 10⁶",
+           "standardise ⇒ the penalty is fair"
+          ],
+          "caption": "units change the penalty, not the fit"
+         },
+         "steps": 4
         }
        ]
       }
@@ -17425,6 +18519,112 @@ const EMBEDDED={
          ],
          "correct": 0
         }
+       ],
+       "teach": [
+        {
+         "say": "k-means alternates two steps: assign each point to its nearest centroid, then move each centroid to the mean of its points. Drag the rounds and watch the triangles walk.",
+         "fig": {
+          "kind": "learn",
+          "mode": "kmeans",
+          "xs": [
+           0,
+           1,
+           2,
+           6,
+           7,
+           8,
+           9
+          ],
+          "mu": [
+           6,
+           7
+          ],
+          "iters": 0,
+          "caption": "each round: assign, then average",
+          "control": {
+           "field": "iters",
+           "min": 0,
+           "max": 4,
+           "step": 1,
+           "label": "rounds"
+          }
+         }
+        },
+        {
+         "say": "Each step can only lower the distortion $J=\\sum_i(x_i-\\mu_{c(i)})^2$, so k-means stops — but at a local optimum. Started at $0,1,2$, three clusters on these points end badly.",
+         "fig": {
+          "kind": "learn",
+          "mode": "kmeans",
+          "xs": [
+           0,
+           1,
+           10,
+           11,
+           20,
+           21
+          ],
+          "mu": [
+           0,
+           1,
+           2
+          ],
+          "iters": 4,
+          "caption": "two centroids fight over one pair"
+         },
+         "ask": {
+          "q": "Two k-means runs on the same data from different starts end at different clusterings. The usual fix",
+          "opts": [
+           "run several starts and keep the lowest J",
+           "average the two answers"
+          ],
+          "correct": 0,
+          "why": "Both runs stopped at local optima of the same J; keeping the best of several restarts picks the lower one, while averaging centroids gives neither."
+         }
+        },
+        {
+         "say": "EM is the soft version for a Gaussian mixture. The E-step gives each point a responsibility for each component; the M-step re-fits each mean as a weighted average. Middle points are shared.",
+         "fig": {
+          "kind": "learn",
+          "mode": "kmeans",
+          "xs": [
+           1.2,
+           0,
+           0.5,
+           2,
+           3.5,
+           4.5,
+           5
+          ],
+          "mu": [
+           1.5,
+           3
+          ],
+          "sigma": 1,
+          "iters": 0,
+          "caption": "a point's colour mixes its two responsibilities",
+          "control": {
+           "field": "iters",
+           "min": 0,
+           "max": 5,
+           "step": 1,
+           "label": "EM rounds"
+          }
+         }
+        },
+        {
+         "say": "The responsibility is Bayes' rule with the current parameters. With equal weights and variance 1, it depends only on the two squared distances:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "rⱼ(x) ∝ πⱼ · N(x; μⱼ, 1)",
+           "r₁ = 1/(1 + exp(−(d₂² − d₁²)/2)),  dⱼ = x − μⱼ",
+           "x = 0, μ = (0, 3):  r₁ = 1/(1 + exp(−4.5))",
+           "r₁ = 0.989"
+          ],
+          "caption": "k-means is the limit σ → 0"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -17520,6 +18720,82 @@ const EMBEDDED={
          "f": "The error is the variance in the discarded directions, the sum of the dropped eigenvalues: here $\\lambda_2=2$. Keeping 4 of 6 units of variance leaves 2. Answering 4 reports the variance KEPT. Answering $\\frac13$ gives the fraction lost, not the amount.",
          "unit": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "PCA finds the direction along which centred data vary most. That variance is $u^{\\top}\\Sigma u$, so it is the top eigenvector of the covariance. The circle below is stretched by $\\Sigma$ into the data's ellipse.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle",
+           "eig"
+          ],
+          "R": 5,
+          "a": 4,
+          "b": 1.5,
+          "c": 1.5,
+          "d": 1,
+          "name": "Σ",
+          "caption": "the long arrow is the first principal component"
+         }
+        },
+        {
+         "say": "Worked: $\\Sigma$ has rows $(4,1.5)$ and $(1.5,1)$. Its eigenvalues are $4.621$ and $0.379$, so the first component explains $4.621/5=0.924$ of the total variance.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "tr Σ = 5,   det Σ = 4 − 2.25 = 1.75",
+           "λ = 2.5 ± √(6.25 − 1.75)",
+           "λ₁ = 4.621,   λ₂ = 0.379",
+           "share = λ₁ / tr Σ = 0.924"
+          ],
+          "caption": "eigenvalue over trace"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Because PCA chases variance, units matter. A feature in dollars with variance $10^8$ swamps one in years with variance 100, and the first component is just the dollar axis. Standardise first unless the units are shared.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle",
+           "eig"
+          ],
+          "R": 9.5,
+          "a": 9,
+          "b": 0.5,
+          "c": 0.5,
+          "d": 0.3,
+          "name": "Σ",
+          "caption": "one huge variance: the component is that axis"
+         }
+        },
+        {
+         "say": "PCA is unsupervised: it keeps the variance, not the signal. If the label depends on a low-variance direction, projecting onto the top component throws it away.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle",
+           "eig"
+          ],
+          "R": 5,
+          "a": 4,
+          "b": 1.5,
+          "c": 1.5,
+          "d": 1,
+          "name": "Σ",
+          "caption": "the short arrow carries less variance, not less information"
+         },
+         "ask": {
+          "q": "You keep only the first principal component and the classifier gets much worse. The likely cause",
+          "opts": [
+           "the label lives in a low-variance direction",
+           "too few components kept to compute a mean"
+          ],
+          "correct": 0,
+          "why": "PCA ranks directions by variance alone; nothing makes the label's direction a high-variance one."
+         }
+        }
        ]
       }
      ]
@@ -17611,6 +18887,80 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "A network is a chain of simple steps. Forward: compute each value from the one before (blue, above). Backward: the chain rule carries $\\partial L/\\partial(\\cdot)$ from the loss to each node (red, below).",
+         "fig": {
+          "kind": "learn",
+          "mode": "net",
+          "x": 2,
+          "w1": 1,
+          "b1": -1,
+          "w2": 1.5,
+          "b2": 0,
+          "y": 1,
+          "caption": "forward values above, gradients below"
+         }
+        },
+        {
+         "say": "Each gradient is the one to its right times a local slope. For a weight, the local slope is its input: that is why $\\partial L/\\partial w_1$ ends in $x$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "∂L/∂ŷ = ŷ − y = 0.5",
+           "∂L/∂h = 0.5 · w₂ = 0.75",
+           "∂L/∂z = 0.75 · relu′(1) = 0.75",
+           "∂L/∂w₁ = 0.75 · x = 1.5"
+          ],
+          "caption": "x = 2, w₁ = 1, b₁ = −1, w₂ = 1.5, y = 1"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Drag $b_1$ below $-2$: now $z<0$, the relu outputs 0 and its slope is 0, so nothing flows back to $w_1$ or $b_1$. A unit stuck there for every input stops learning — a dead relu.",
+         "fig": {
+          "kind": "learn",
+          "mode": "net",
+          "x": 2,
+          "w1": 1,
+          "b1": -1,
+          "w2": 1.5,
+          "b2": 0,
+          "y": 1,
+          "caption": "watch the red numbers left of the relu",
+          "control": {
+           "field": "b1",
+           "min": -4,
+           "max": 2,
+           "step": 0.5,
+           "label": "bias b₁"
+          }
+         },
+         "ask": {
+          "q": "A relu unit's input is negative for every training example. Its incoming weights",
+          "opts": [
+           "get zero gradient and stop changing",
+           "get pushed upward until it fires"
+          ],
+          "correct": 0,
+          "why": "relu′ = 0 for negative inputs, and every gradient to its weights passes through that factor."
+         }
+        },
+        {
+         "say": "Without the nonlinearities the chain collapses: $W_2(W_1x)=(W_2W_1)x$, one linear map however deep. The relu between layers is what lets depth add anything.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "linear layers: W₃W₂W₁x = Wx",
+           "10 linear layers = 1 linear layer",
+           "relu between: piecewise linear",
+           "enough pieces approximate any curve"
+          ],
+          "caption": "depth needs the nonlinearity"
+         },
+         "steps": 4
         }
        ]
       },
@@ -17706,6 +19056,107 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "A classifier outputs scores; a threshold turns them into flags. Drag it: lowering it flags more, so recall (TPR) rises and so does the false-positive rate. The gold point moves along the ROC curve.",
+         "fig": {
+          "kind": "learn",
+          "mode": "roc",
+          "pos": [
+           0.95,
+           0.85,
+           0.7,
+           0.6,
+           0.45,
+           0.3
+          ],
+          "neg": [
+           0.8,
+           0.55,
+           0.4,
+           0.35,
+           0.2,
+           0.15,
+           0.1,
+           0.05
+          ],
+          "thr": 0.5,
+          "caption": "the curve is every threshold at once",
+          "control": {
+           "field": "thr",
+           "min": 0.0,
+           "max": 1.0,
+           "step": 0.05,
+           "label": "threshold"
+          }
+         }
+        },
+        {
+         "say": "The area under the ROC curve is the chance a random positive outscores a random negative. Here that is 40 of the 48 positive–negative pairs, 0.833; random guessing gives 0.5.",
+         "fig": {
+          "kind": "learn",
+          "mode": "roc",
+          "pos": [
+           0.95,
+           0.85,
+           0.7,
+           0.6,
+           0.45,
+           0.3
+          ],
+          "neg": [
+           0.8,
+           0.55,
+           0.4,
+           0.35,
+           0.2,
+           0.15,
+           0.1,
+           0.05
+          ],
+          "thr": 0.5,
+          "caption": "AUC: ranking quality, threshold-free"
+         }
+        },
+        {
+         "say": "Precision is the share of flags that were right; recall is the share of positives that were flagged. $F_1$ is their harmonic mean. Worked with 30 true positives, 20 false positives and 10 misses:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "precision = 30/(30 + 20) = 0.6",
+           "recall    = 30/(30 + 10) = 0.75",
+           "F₁ = 2·0.6·0.75/(0.6 + 0.75)",
+           "F₁ = 0.667"
+          ],
+          "caption": "the harmonic mean punishes the weaker one"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With rare positives, accuracy flatters. If 2% are positive, flagging nothing scores 98% accuracy and finds none of them; precision, recall and AUC expose it.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.98,
+           0.0
+          ],
+          "labels": [
+           "accuracy",
+           "recall"
+          ],
+          "caption": "the 'never positive' classifier"
+         },
+         "ask": {
+          "q": "Lowering the decision threshold from 0.5 to 0.3 usually",
+          "opts": [
+           "raises recall and lowers precision",
+           "raises both"
+          ],
+          "correct": 0,
+          "why": "More examples are flagged: positives that were missed are now caught, and more negatives are flagged by mistake."
+         }
         }
        ]
       }
