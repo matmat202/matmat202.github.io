@@ -6461,6 +6461,161 @@ const EMBEDDED={
          }
         }
        ]
+      },
+      {
+       "id": "simpson",
+       "name": "Collapsing a table can reverse it",
+       "beyond": true,
+       "idea": "A pooled rate is a weighted average of stratum rates, and when the weights differ by treatment the pooled comparison can point the other way.",
+       "items": [
+        {
+         "id": "ca-simpson-pooled",
+         "kind": "num",
+         "stem": "A treatment cures $90\\%$ of $100$ mild cases and $60\\%$ of $300$ severe ones. What is its pooled cure rate (3 dp)?",
+         "answer": 0.675,
+         "tol": 0.002,
+         "src": "stats200/authored:simpson",
+         "tag": "compute",
+         "f": "$(90+180)/400=0.675$, which is $0.25\\cdot0.90+0.75\\cdot0.60$: the stratum rates weighted by this treatment's OWN case mix. A rival with the same two rates but mostly mild cases would pool higher without being better anywhere.",
+         "unit": ""
+        },
+        {
+         "id": "ca-simpson-when",
+         "kind": "mcq",
+         "stem": "Treatment A beats B within every stratum of $Z$, yet B wins in the pooled table. What must be true of $Z$?",
+         "src": "stats200/authored:simpson",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$Z$ is associated with both the treatment and the outcome",
+           "f": "Correct. The reversal needs the treatments to have different mixes of $Z$ AND the outcome rate to depend on $Z$; remove either and the pooled rates are a fair average."
+          },
+          {
+           "t": "$Z$ has many levels",
+           "f": "Two levels suffice, as the kidney-stone table shows. What matters is how the treatment groups are spread over them."
+          },
+          {
+           "t": "The strata are too small to trust",
+           "f": "Large strata reverse just as well; this is arithmetic about weights, not sampling noise."
+          },
+          {
+           "t": "$Z$ is associated with the outcome only",
+           "f": "If both treatments had the same mix of $Z$, the pooled rates would be the same weighted average of each, and no reversal could occur."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "This lecture goes past your review document. A 1986 study compared two kidney-stone treatments. Pool all 700 patients and B looks better: 83% success against 78%.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            273,
+            77
+           ],
+           [
+            289,
+            61
+           ]
+          ],
+          "rowlab": [
+           "A",
+           "B"
+          ],
+          "collab": [
+           "success",
+           "failure"
+          ],
+          "mode": "observed",
+          "caption": "all patients: B 289/350, A 273/350"
+         }
+        },
+        {
+         "say": "Now split by stone size. With small stones A succeeds 93% of the time and B 87%. A wins.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            81,
+            6
+           ],
+           [
+            234,
+            36
+           ]
+          ],
+          "rowlab": [
+           "A",
+           "B"
+          ],
+          "collab": [
+           "success",
+           "failure"
+          ],
+          "mode": "observed",
+          "caption": "small stones: A 81/87, B 234/270"
+         }
+        },
+        {
+         "say": "With large stones A succeeds 73% of the time and B 69%. A wins again. Better in every stratum, worse in the pool — and no count was changed.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            192,
+            71
+           ],
+           [
+            55,
+            25
+           ]
+          ],
+          "rowlab": [
+           "A",
+           "B"
+          ],
+          "collab": [
+           "success",
+           "failure"
+          ],
+          "mode": "observed",
+          "caption": "large stones: A 192/263, B 55/80"
+         }
+        },
+        {
+         "say": "The pooled rate is a weighted AVERAGE of the stratum rates, and each treatment uses its own weights. A was given mostly large stones, the hard cases; B mostly small ones.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A:  0.78 = 0.25 × 0.93  +  0.75 × 0.73",
+           "B:  0.83 = 0.77 × 0.87  +  0.23 × 0.69",
+           "same two kinds of case, opposite mixes"
+          ],
+          "caption": "case mix is doing the comparing"
+         },
+         "ask": {
+          "q": "Which pooled comparison would be fair?",
+          "opts": [
+           "both rates averaged with the SAME weights",
+           "the raw pooled rates",
+           "the larger stratum alone"
+          ],
+          "correct": 0,
+          "why": "Weight both treatments' stratum rates by one common case mix and A wins, since it is ahead in each stratum. The raw pooled rates compare case mixes as much as treatments."
+         },
+         "steps": 3
+        },
+        {
+         "say": "So a reversal needs two things at once: the stratum variable must be associated with the treatment (A got the hard cases) AND with the outcome (hard cases fail more). Remove either link and pooling is harmless."
+        },
+        {
+         "say": "This is the deep form of a rule from earlier in the unit: a margin is not a stratum. Collapsing over a variable tied to both the rows and the outcome changes the question the table answers, and here it changed the answer too."
+        }
+       ]
       }
      ]
     },
@@ -7843,8 +7998,8 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
-   "item_count": 69,
-   "authored_items": 4
+   "item_count": 71,
+   "authored_items": 6
   },
   {
    "course": "Math 51",
