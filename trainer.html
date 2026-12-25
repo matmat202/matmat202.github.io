@@ -2198,6 +2198,26 @@ function tfPlane(s, t) {
     data.push(`data-class="${cls}" data-tr="${tr.toFixed(6)}" data-det="${dt.toFixed(6)}"${tc}`);
     read.push([`tr ${+tr.toFixed(2)}, det ${+dt.toFixed(2)}`, "var(--ink-3)"], [cls, cls.startsWith("stable") || cls === "center" ? "var(--go)" : "var(--no)"]);
   }
+  if (show.has("iter")) {
+    /* x_{k+1} = A x_k: the iterates from each start, as dots joined faintly, revealed in
+       order. What decides their fate is the spectral radius, max |lambda|, printed from A:
+       for a 2x2 with complex eigenvalues |lambda| = sqrt(det). */
+    const n = Math.max(1, Math.round(num(s.steps, 10)));
+    let last = null;
+    (s.starts || []).forEach((x0, si) => {
+      const it = [[x0[0], x0[1]]];
+      for (let i = 0; i < n; i++) it.push(ap(A, it[i]));
+      if (si === 0) last = it[n];
+      const shown = it.slice(0, 1 + Math.ceil(n * k));
+      g += `<polyline points="${pts(shown)}" fill="none" stroke="var(--key)" stroke-opacity="0.35" stroke-dasharray="3 3"/>`;
+      shown.forEach((p, i) => { const q = P(p);
+        g += `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="${i === 0 ? 3.6 : 2.6}" fill="var(--key)" fill-opacity="${(1 - 0.6 * i / n).toFixed(2)}"/>`; });
+    });
+    const tr = A[0] + A[3], dt = A[0] * A[3] - A[1] * A[2], disc = tr * tr / 4 - dt;
+    const rho = disc >= 0 ? Math.max(Math.abs(tr / 2 + Math.sqrt(disc)), Math.abs(tr / 2 - Math.sqrt(disc))) : Math.sqrt(dt);
+    data.push(`data-rho="${rho.toFixed(6)}"${last ? ` data-last="${last.map(v => v.toFixed(6)).join(",")}"` : ""}`);
+    read.push([`ρ(A) = ${rho.toFixed(3)}`, "var(--ink)"], [rho < 1 - 1e-12 ? "below 1: shrinks" : rho > 1 + 1e-12 ? "above 1: grows" : "exactly 1", rho < 1 ? "var(--go)" : "var(--no)"]);
+  }
   if (show.has("basis")) {
     g += tfArrow(P([0, 0]), P(ap(M, [1, 0])), "var(--key)", 2.4)
        + tfArrow(P([0, 0]), P(ap(M, [0, 1])), "var(--gold)", 2.4);
@@ -2292,8 +2312,11 @@ function tfPlane(s, t) {
   }
   const tx = X0 + SZ + 14;
   const body = `<svg x="${X0}" y="${Y0}" width="${SZ}" height="${SZ}" viewBox="${X0} ${Y0} ${SZ} ${SZ}" overflow="hidden">${g}</svg>`
-    + read.slice(0, 7).map((r, i) => `<text x="${tx}" y="${24 + i * 20}" font-size="12" fill="${r[1]}"
-      font-family="var(--fm)">${tfAccents(r[0])}</text>`).join("");
+    /* a readout gets what is left of the width, ~172px: a long line shrinks to fit rather
+       than run off the edge ('A = [0.5 0.6; -0.6 0.5]' was cut, render 2026-12-25) */
+    + read.slice(0, 7).map((r, i) => { const n = [...r[0]].length, fz = Math.min(12, (TF_W - tx - 4) / (0.66 * n));   /* DejaVu measured 0.635em */
+      return `<text x="${tx}" y="${24 + i * 20}" font-size="${fz.toFixed(2)}" fill="${r[1]}"
+      font-family="var(--fm)">${tfAccents(r[0])}</text>`; }).join("");
   return tfSvg(body, `data-kind="plane" ${data.join(" ")}
      aria-label="${tfEsc(s.caption || "a picture of the plane")}"`, s.caption);
 }
@@ -27092,6 +27115,77 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Least squares picks the $x$ making $Ax$ closest to $y$. Geometrically that is the projection of $y$ onto the column space, and the residual left over is orthogonal to every column.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.9,
+          "intercept": -0.1,
+          "spread": 0.8,
+          "n": 12,
+          "seed": 5,
+          "show": [
+           "fit",
+           "resid"
+          ],
+          "caption": "the residuals are what no combination of the columns can explain"
+         }
+        },
+        {
+         "say": "The same equations from calculus: expand the squared error, set its gradient to zero. The orthogonality picture and the derivative agree, as they must.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "‖Ax − y‖² = xᵀAᵀAx − 2yᵀAx + yᵀy",
+           "gradient:  2AᵀAx − 2Aᵀy = 0",
+           "AᵀA x̂ = Aᵀy",
+           "unique exactly when A's columns are independent"
+          ],
+          "caption": "the normal equations"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Worked: fit $y=a+bt$ to $(0,0),(1,1),(2,1),(3,3)$. The columns are ones and $t$, so $A^{\\top}A$ holds counts, sums and sums of squares.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "AᵀA = [4 6; 6 14],   Aᵀy = (5, 12)",
+           "det AᵀA = 56 − 36 = 20",
+           "b = (4·12 − 6·5)/20 = 0.9",
+           "a = (14·5 − 6·12)/20 = −0.1"
+          ],
+          "caption": "Cramer's rule on a 2 × 2"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With an intercept column, orthogonality to the ones column means the residuals sum to zero — so the fitted line always passes through $(\\bar t,\\bar y)$.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.9,
+          "intercept": -0.1,
+          "spread": 0.8,
+          "n": 12,
+          "seed": 5,
+          "show": [
+           "fit",
+           "mean"
+          ],
+          "caption": "the circled point is the mean of the data"
+         },
+         "ask": {
+          "q": "A least-squares fit includes an intercept. Its residuals sum to",
+          "opts": [
+           "zero",
+           "the number of points"
+          ],
+          "correct": 0,
+          "why": "The residual is orthogonal to every column of A, and the ones column dotted with r is the sum of the residuals."
+         }
+        }
        ]
       },
       {
@@ -27190,6 +27284,84 @@ const EMBEDDED={
          "src": "ee263/authored:qr",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Gram–Schmidt keeps the part of each new column that the earlier ones cannot explain: subtract its projection, normalise what is left. The dashed leftover is the new direction.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "proj"
+          ],
+          "R": 3,
+          "vecs": [
+           [
+            2.5,
+            1,
+            "a₁"
+           ],
+           [
+            1,
+            2.5,
+            "a₂"
+           ]
+          ],
+          "caption": "q₂ is the dashed leftover, normalised"
+         }
+        },
+        {
+         "say": "Recording the coefficients as you go builds $R$, so $A=QR$ with $Q$ orthonormal and $R$ upper triangular — each column only uses the ones before it.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "q₁ = a₁ / ‖a₁‖",
+           "ã₂ = a₂ − (q₁·a₂) q₁",
+           "q₂ = ã₂ / ‖ã₂‖",
+           "r₁₁ = ‖a₁‖,  r₁₂ = q₁·a₂,  r₂₂ = ‖ã₂‖"
+          ],
+          "caption": "R is the bookkeeping of the subtractions"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Why bother, when the normal equations work? Because $A^{\\top}A$ SQUARES the condition number, and with it the loss of digits.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A = UΣVᵀ  ⇒  AᵀA = VΣ²Vᵀ",
+           "κ(AᵀA) = (σ₁/σₙ)² = κ(A)²",
+           "κ(A) = 10⁴  ⇒  κ(AᵀA) = 10⁸",
+           "QR solves R x̂ = Qᵀy, and κ(R) = κ(A)"
+          ],
+          "caption": "half the significant digits, saved"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Conditioning is visible: an ill-conditioned matrix flattens the unit circle into a needle, and inverting it must blow the thin direction back up, noise and all.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle"
+          ],
+          "R": 2.4,
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 0.25,
+          "caption": "σ = 2 and 0.25: κ = 8, and κ(AᵀA) = 64"
+         },
+         "ask": {
+          "q": "κ(A) = 100. The normal equations work with a matrix of condition number",
+          "opts": [
+           "10,000",
+           "100",
+           "10"
+          ],
+          "correct": 0,
+          "why": "κ(AᵀA) = κ(A)²: the singular values of AᵀA are the squares of A's."
+         }
         }
        ]
       }
@@ -27302,6 +27474,80 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Every matrix is rotate, stretch, rotate: $A=U\\Sigma V^{\\top}$. The unit circle goes to an ellipse whose semi-axes are the singular values; the longest is $\\sigma_1$, the most $A$ can stretch anything.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle"
+          ],
+          "R": 3,
+          "a": 2,
+          "b": 1,
+          "c": 0,
+          "d": 1.5,
+          "caption": "A = [2 1; 0 1.5]: longest semi-axis ≈ 2.38"
+         }
+        },
+        {
+         "say": "Where the singular values come from: the stretch of a unit vector is $\\|Ax\\|$, and its square is a quadratic form in $A^{\\top}A$ — maximised, as in Math 51, by the top eigenvector.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "‖Ax‖² = xᵀ(AᵀA)x",
+           "max over ‖x‖ = 1:  top eigenvalue of AᵀA",
+           "σᵢ = √λᵢ(AᵀA),   vᵢ its eigenvectors",
+           "uᵢ = A vᵢ / σᵢ"
+          ],
+          "caption": "the SVD is the eigen-decomposition of AᵀA, square-rooted"
+         },
+         "steps": 4
+        },
+        {
+         "say": "For the matrix above, by hand.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "AᵀA = [4 2; 2 3.25]",
+           "λ² − 7.25λ + 9 = 0",
+           "λ ≈ 5.660, 1.590",
+           "σ ≈ 2.379, 1.261;  σ₁σ₂ = 3 = |det A|"
+          ],
+          "caption": "the product of the singular values is |det A|"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Rank counts the nonzero singular values — but in floating point nothing is exactly zero, so rank is a judgement against a tolerance. A value $10^{-16}$ next to 9 is rounding error, not a direction.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           9,
+           4,
+           1.5,
+           3e-16
+          ],
+          "labels": [
+           "σ₁",
+           "σ₂",
+           "σ₃",
+           "σ₄"
+          ],
+          "caption": "numerical rank 3: the fourth bar is not even visible"
+         },
+         "ask": {
+          "q": "A is 2 × 2 with singular values 4 and 1. |det A| is",
+          "opts": [
+           "4",
+           "5",
+           "√17"
+          ],
+          "correct": 0,
+          "why": "|det A| = |det U| σ₁σ₂ |det V| and the rotations have |det| = 1, so it is the product 4 × 1."
+         }
+        }
        ]
       },
       {
@@ -27400,6 +27646,96 @@ const EMBEDDED={
          "src": "ee263/authored:low-rank",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Write $A$ as a sum of rank-one pieces $\\sigma_iu_iv_i^{\\top}$, largest first. Keeping the first $k$ is the best rank-$k$ approximation there is (Eckart–Young), and the error is exactly what you threw away.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           8,
+           5,
+           2,
+           1,
+           0.5
+          ],
+          "labels": [
+           "σ₁",
+           "σ₂",
+           "σ₃",
+           "σ₄",
+           "σ₅"
+          ],
+          "caption": "keep two: the error is built from 2, 1 and 0.5"
+         }
+        },
+        {
+         "say": "The two error norms read straight off the discarded singular values.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A = σ₁u₁v₁ᵀ + σ₂u₂v₂ᵀ + … + σᵣuᵣvᵣᵀ",
+           "A_k = the first k terms",
+           "‖A − A_k‖₂ = σₖ₊₁",
+           "‖A − A_k‖_F = √(σ²ₖ₊₁ + … + σ²ᵣ)"
+          ],
+          "caption": "spectral: the first one dropped; Frobenius: all of them"
+         },
+         "steps": 4
+        },
+        {
+         "say": "An underdetermined $Ax=b$ has a whole line or plane of solutions. The shortest is the point of that set closest to 0 — where the smallest circle touches it.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2.6,
+          "q": [
+           1,
+           0,
+           1
+          ],
+          "levels": [
+           1,
+           3
+          ],
+          "line": [
+           2,
+           1,
+           5
+          ],
+          "slide": 2,
+          "gscale": 0.3,
+          "center": [
+           1.6,
+           0.8
+          ],
+          "caption": "2x + y = 5: the least-norm point is (2, 1)"
+         }
+        },
+        {
+         "say": "Why it lies in the row space: any null-space part changes nothing about $Ax$ and only adds length, so the shortest solution has none.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x = xᵣ + xₙ,  xᵣ ∈ row(A),  xₙ ∈ Nul A",
+           "Ax = Axᵣ: the null part does nothing",
+           "‖x‖² = ‖xᵣ‖² + ‖xₙ‖²: drop xₙ",
+           "x = Aᵀ(AAᵀ)⁻¹ b"
+          ],
+          "caption": "Pythagoras, then the row-space formula"
+         },
+         "ask": {
+          "q": "The least-norm solution of 2x + y = 5 is",
+          "opts": [
+           "(2, 1)",
+           "(2.5, 0)",
+           "(0, 5)"
+          ],
+          "correct": 0,
+          "why": "It is a multiple of the row (2, 1): t(2, 1) with 5t = 5. The others solve the equation but carry a null-space component, so they are longer."
+         },
+         "steps": 4
         }
        ]
       }
@@ -27512,6 +27848,113 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "For $\\dot x=Ax$ the state is a sum of modes, $x(t)=\\sum c_ie^{\\lambda_it}v_i$: each eigenvector carries its own exponential, and the start sets the weights. Here the modes are $-1$ and $-2$.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow",
+           "eig"
+          ],
+          "R": 3,
+          "a": -1,
+          "b": 1,
+          "c": 0,
+          "d": -2,
+          "starts": [
+           [
+            2.5,
+            2.5
+           ],
+           [
+            -2.5,
+            1.5
+           ],
+           [
+            2.6,
+            -1
+           ],
+           [
+            -1.5,
+            -2.6
+           ]
+          ],
+          "caption": "the faster mode (−2) is gone first; what is left runs along (1, 0)"
+         }
+        },
+        {
+         "say": "The matrix exponential packages all of it, and diagonalising turns its series into scalar exponentials.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "exp(At) = I + At + (At)²/2! + …",
+           "A = VΛV⁻¹  ⇒  exp(At) = V exp(Λt) V⁻¹",
+           "x(t) = exp(At) x(0) = Σ cᵢ exp(λᵢt) vᵢ"
+          ],
+          "caption": "powers of A become powers of the eigenvalues"
+         },
+         "steps": 3
+        },
+        {
+         "say": "In discrete time the modes are powers $\\lambda^k$, so what matters is $|\\lambda|$ against 1. These iterates shrink along both eigen-lines, the faster factor 0.6 disappearing first.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "iter",
+           "eig"
+          ],
+          "R": 3,
+          "a": 0.9,
+          "b": 0.3,
+          "c": 0,
+          "d": 0.6,
+          "starts": [
+           [
+            0.5,
+            2.6
+           ]
+          ],
+          "steps": 14,
+          "caption": "x_{k+1} = A x_k, eigenvalues 0.9 and 0.6"
+         }
+        },
+        {
+         "say": "A Jordan block adds a factor $k$: $[\\lambda\\ 1;\\ 0\\ \\lambda]^k$ has $k\\lambda^{k-1}$ in the corner. With $\\lambda=0.9$ the state first GROWS, peaking near $k=10$, before the decay wins.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "iter"
+          ],
+          "R": 2.6,
+          "a": 0.9,
+          "b": 1,
+          "c": 0,
+          "d": 0.9,
+          "starts": [
+           [
+            0,
+            1
+           ]
+          ],
+          "steps": 30,
+          "center": [
+           2,
+           0.4
+          ],
+          "caption": "from (0, 1): out to x ≈ 3.9, then back"
+         },
+         "ask": {
+          "q": "x′ = Ax with eigenvalues −1 and −5. Which mode is gone first?",
+          "opts": [
+           "the −5 mode",
+           "the −1 mode"
+          ],
+          "correct": 0,
+          "why": "exp(−5t) falls five times faster in the exponent, so after a short time the state is essentially the −1 mode alone."
+         }
+        }
        ]
       },
       {
@@ -27610,6 +28053,104 @@ const EMBEDDED={
          "src": "ee263/authored:stability",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Continuous time: stable exactly when every eigenvalue has negative real part, since each mode is $e^{\\lambda t}$. A real part of $+0.2$ is enough to spiral out.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "flow"
+          ],
+          "R": 3,
+          "a": 0.2,
+          "b": -2,
+          "c": 2,
+          "d": 0.2,
+          "starts": [
+           [
+            0.3,
+            0
+           ]
+          ],
+          "tmax": 10,
+          "caption": "λ = 0.2 ± 2i: an unstable spiral"
+         }
+        },
+        {
+         "say": "Discrete time: stable exactly when every eigenvalue has $|\\lambda|<1$, since each mode is $\\lambda^k$. A complex pair inside the unit circle spirals in.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "iter"
+          ],
+          "R": 3,
+          "a": 0.5,
+          "b": 0.6,
+          "c": -0.6,
+          "d": 0.5,
+          "starts": [
+           [
+            2.6,
+            0
+           ]
+          ],
+          "steps": 16,
+          "caption": "λ = 0.5 ± 0.6i, |λ| ≈ 0.78"
+         }
+        },
+        {
+         "say": "The two tests are different, and one matrix can pass one and fail the other.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "continuous:  Re λᵢ < 0  for every i",
+           "discrete:    |λᵢ| < 1   for every i",
+           "A = −3I:  exp(−3t) decays",
+           "          (−3)ᵏ explodes"
+          ],
+          "caption": "the left half-plane against the unit disc"
+         },
+         "ask": {
+          "q": "tr A = −1 and det A = 2 for a 2 × 2 A. Is x′ = Ax stable?",
+          "opts": [
+           "yes",
+           "no"
+          ],
+          "correct": 0,
+          "why": "det > 0 means the eigenvalues share a sign or are a complex pair, and tr < 0 puts their real parts below zero: both conditions of the 2 × 2 test."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Drag $a$ and watch the spectral radius: the iterates shrink while $\\rho(A)<1$ and fly out once it passes 1.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "iter"
+          ],
+          "R": 3,
+          "a": 0.5,
+          "b": 0.4,
+          "c": -0.4,
+          "d": 0.6,
+          "starts": [
+           [
+            1.5,
+            1
+           ]
+          ],
+          "steps": 20,
+          "caption": "A = [a 0.4; −0.4 0.6]",
+          "control": {
+           "field": "a",
+           "min": 0,
+           "max": 1.6,
+           "step": 0.05,
+           "label": "a"
+          }
+         }
         }
        ]
       }
@@ -27738,6 +28279,87 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "From $x_0=0$ with $x_{k+1}=Ax_k+Bu_k$, the inputs build the state out of $B$, $AB$, $A^2B$, … — each earlier input pushed through $A$ one more time.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x₁ = B u₀",
+           "x₂ = AB u₀ + B u₁",
+           "xₙ = [B  AB  …  Aⁿ⁻¹B] (uₙ₋₁, …, u₀)",
+           "reachable set = Col of the controllability matrix"
+          ],
+          "caption": "the inputs are coefficients; the columns are directions"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Here $A=[1\\ 1;\\ 0\\ 1]$ (position and velocity) and the input pushes velocity, $B=(0,1)$. Then $AB=(1,1)$, independent of $B$: two steps reach every state.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 2,
+          "vecs": [
+           [
+            0,
+            1,
+            "B"
+           ],
+           [
+            1,
+            1,
+            "AB"
+           ]
+          ],
+          "caption": "B and AB span the plane"
+         }
+        },
+        {
+         "say": "Change $A$ to $\\operatorname{diag}(2,1)$ with $B=(1,0)$ and $AB=(2,0)$ points the same way. No input sequence ever leaves the $x$-axis: the second mode is uncontrollable.",
+         "fig": {
+          "kind": "plane",
+          "show": [],
+          "R": 3,
+          "vecs": [
+           [
+            1,
+            0,
+            "B"
+           ],
+           [
+            2,
+            0,
+            "AB"
+           ]
+          ],
+          "caption": "B and AB on one line: rank 1"
+         }
+        },
+        {
+         "say": "Why the matrix stops at $A^{n-1}B$: by Cayley–Hamilton $A$ satisfies its own characteristic polynomial, so $A^n$ is a combination of lower powers.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Aⁿ = c₀I + c₁A + … + cₙ₋₁Aⁿ⁻¹",
+           "⇒  AⁿB ∈ span{B, AB, …, Aⁿ⁻¹B}",
+           "more steps add no new directions"
+          ],
+          "caption": "n steps reach everything that will ever be reachable"
+         },
+         "ask": {
+          "q": "n = 3 and B is a single column. The controllability matrix is",
+          "opts": [
+           "3 × 3",
+           "3 × 4",
+           "3 × 1"
+          ],
+          "correct": 0,
+          "why": "Its columns are B, AB and A²B — n of them, each of length n."
+         },
+         "steps": 3
+        }
        ]
       },
       {
@@ -27852,6 +28474,72 @@ const EMBEDDED={
          "src": "ee263/authored:min-energy",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Many input sequences reach the same target. The cheapest, smallest $\\sum u_k^2$, is a least-norm problem — the SVD unit's, with the controllability matrix as $A$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x_N = C_N u,   C_N = [Aᴺ⁻¹B  …  AB  B]",
+           "min ‖u‖²  subject to  C_N u = x_target",
+           "u* = C_Nᵀ(C_N C_Nᵀ)⁻¹ x_target",
+           "energy = x_targetᵀ W⁻¹ x_target,  W = C_N C_Nᵀ"
+          ],
+          "caption": "W is the reachability Gramian"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The states reachable with unit energy form an ellipse: $W$'s eigenvectors are its axes and the square roots of its eigenvalues the semi-axes. A thin direction is an expensive one.",
+         "fig": {
+          "kind": "plane",
+          "show": [
+           "circle"
+          ],
+          "R": 2.4,
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 0.5,
+          "name": "W½",
+          "caption": "W = diag(4, 0.25): reaching (0, 1) costs 16× reaching (1, 0)"
+         }
+        },
+        {
+         "say": "Allowing more steps can only lower the minimum energy: every old input sequence is still available, padded with zeros at the start.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           8.0,
+           2.0,
+           0.8,
+           0.4,
+           0.229
+          ],
+          "labels": [
+           "N=2",
+           "N=3",
+           "N=4",
+           "N=5",
+           "N=6"
+          ],
+          "caption": "A = [1 0.5; 0 1], B = (0, 1), target (1, 0)"
+         },
+         "ask": {
+          "q": "W = diag(4, 1). The minimum energy to reach (2, 0) is",
+          "opts": [
+           "1",
+           "4",
+           "0.5"
+          ],
+          "correct": 0,
+          "why": "xᵀW⁻¹x = 2²/4 = 1. Reaching (0, 2) would cost 4: the second axis of the ellipse is half as long."
+         }
+        },
+        {
+         "say": "So controllability is not a yes-or-no in practice: a Gramian with eigenvalues 100 and 0.01 is technically full rank and practically one-dimensional."
         }
        ]
       }
@@ -27980,6 +28668,64 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "The output $y_k=Cx_k$ shows only part of the state, but the dynamics move hidden parts into view: stack the outputs and they are a matrix times $x_0$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "y₀ = C x₀",
+           "y₁ = CA x₀",
+           "(y₀, …, yₙ₋₁) = [C; CA; …; CAⁿ⁻¹] x₀",
+           "x₀ recoverable ⇔ that matrix has full rank"
+          ],
+          "caption": "the observability matrix"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A position sensor on something moving: you never see velocity, yet two readings give it, because velocity is what changes position.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A = [1 0.5; 0 1]   (step 0.5)",
+           "C = (1, 0): position only",
+           "O = [1 0; 1 0.5]:  rank 2",
+           "v₀ = (y₁ − y₀)/0.5"
+          ],
+          "caption": "the motion reveals the hidden state"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With noisy outputs, take many and solve least squares for $x_0$ — the observability matrix is the $A$ of that problem, and more readings average the noise down.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.6,
+          "intercept": 1.0,
+          "spread": 0.7,
+          "n": 14,
+          "seed": 3,
+          "show": [
+           "fit",
+           "resid"
+          ],
+          "caption": "position readings against time: the fit's intercept and slope are x₀"
+         },
+         "ask": {
+          "q": "A = I (nothing moves) and C = (1, 0). Is x₀ observable?",
+          "opts": [
+           "no: CA = C adds nothing",
+           "yes, given enough readings"
+          ],
+          "correct": 0,
+          "why": "Every reading is the same first coordinate; the second never enters any output, so no number of samples recovers it."
+         }
+        },
+        {
+         "say": "Observability is controllability in the mirror: $(A,C)$ is observable exactly when $(A^{\\top},C^{\\top})$ is controllable, because the observability matrix is the transpose of a controllability matrix."
+        }
        ]
       },
       {
@@ -28094,6 +28840,85 @@ const EMBEDDED={
          "src": "ee263/authored:regularisation",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Adding $\\mu\\|x\\|^2$ to least squares trades fit for stability. In the SVD basis it multiplies each component by $\\sigma^2/(\\sigma^2+\\mu)$: well-determined directions keep nearly everything, poorly determined ones are cut.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.989,
+           0.909,
+           0.474,
+           0.091
+          ],
+          "labels": [
+           "σ=3",
+           "σ=1",
+           "σ=0.3",
+           "σ=0.1"
+          ],
+          "caption": "shrink factor σ²/(σ² + 0.1) per direction"
+         }
+        },
+        {
+         "say": "The derivation is the normal equations with one extra term, and that term makes the system invertible for every $\\mu>0$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "‖Ax − y‖² + μ‖x‖²",
+           "gradient:  2Aᵀ(Ax − y) + 2μx = 0",
+           "(AᵀA + μI) x̂ = Aᵀy",
+           "eigenvalues σᵢ² + μ > 0: always invertible"
+          ],
+          "caption": "ridge regression, from scratch"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With one unknown it is a shrunken mean. Measurements 2, 4, 6 with $\\mu=3$:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "min Σ(yᵢ − x)² + μx²",
+           "(n + μ) x̂ = Σyᵢ",
+           "x̂ = 12/(3 + 3) = 2,  against the mean 4",
+           "shrunk toward 0 by n/(n + μ) = ½"
+          ],
+          "caption": "the penalty pulls toward zero, not toward the truth"
+         },
+         "steps": 4
+        },
+        {
+         "say": "So the estimate slides from the least-squares answer toward zero as $\\mu$ grows.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           4.0,
+           3.0,
+           2.0,
+           1.2,
+           0.48
+          ],
+          "labels": [
+           "μ=0",
+           "μ=1",
+           "μ=3",
+           "μ=7",
+           "μ=22"
+          ],
+          "caption": "x̂ = 12/(3 + μ) for the data 2, 4, 6"
+         },
+         "ask": {
+          "q": "μ → 0 from above. x̂ tends to",
+          "opts": [
+           "the least-squares solution (least-norm, if not unique)",
+           "zero"
+          ],
+          "correct": 0,
+          "why": "The penalty vanishes, leaving ordinary least squares; where that is not unique, the ridge path picks out the least-norm solution in the limit."
+         }
         }
        ]
       }
