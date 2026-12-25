@@ -132,6 +132,15 @@ button:disabled{opacity:.55;cursor:default}
 /* the companion sits in the margin's working space beside the level it reads */
 .lvlrow{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center;margin:-4px 0 16px}
 .fig{display:block;overflow:visible}
+/* The shelf: every started course's figure side by side, so the one left to decay is seen
+   beside the ones kept up. Buttons, so a figure is also the way into its course. */
+.shelf{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.shelf button{display:flex;flex-direction:column;align-items:center;width:104px;padding:6px 4px 8px;
+  font-size:12.5px;line-height:1.3;text-align:center}
+.shelf .fig{width:64px;height:59px}
+.shelf .shn{font-weight:600}
+.shelf .neg{color:var(--no)}
+.shelf .src{margin-top:2px}
 .cfig{float:right;margin:-4px -4px 0 8px} .cfig .fig{width:64px;height:59px}
 .rank{font-family:var(--fd);font-style:italic}
 /* THE PREDICTION ROW, written in the working space above the exercise like a note to
@@ -895,6 +904,7 @@ function home(){
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
      ${calTotal()?`<button id="go-calib">Calibration${cockyCount()?` (${cockyCount()} confident misses)`:""}</button>`:""}
    </div>
+   ${shelf()}
    <h2>Units</h2>
    ${C.units.map(u=>`
      <div class="card unit">
@@ -935,6 +945,8 @@ function home(){
   if(gs) gs.onclick=()=>{view={name:"shaky"};render();};
   const gk=document.getElementById("go-calib");
   if(gk) gk.onclick=()=>{view={name:"calib"};render();};
+  el.querySelectorAll(".shelf button[data-shelf]").forEach(b=>b.onclick=()=>
+    setCourse(DATA.courses.find(x=>x.id===b.dataset.shelf)));
   el.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{
     const u=C.units.find(x=>x.id===b.dataset.u), l=u.lessons.find(x=>x.id===b.dataset.l);
     startSession(l.items.slice(), `${u.name} — ${l.name}`, l.idea, false,
@@ -1219,6 +1231,38 @@ function crossTally(){
     const v=t.get(c)||{n:0,right:0}; v.n++; if(x.ok) v.right++; t.set(c,v);
   }
   return [...t].map(([c,v])=>`${c} ${v.right}/${v.n}`).join(" · ");
+}
+
+/* NEGLECT, READ FROM THE SCHEDULE. Nothing stores when a course was last opened, and
+   nothing needs to: an item answered before and now past its due date is a review the
+   schedule asked for and did not get, and the OLDEST such item says how long the course has
+   sat. Never-seen items do not count -- not starting a lesson is not neglecting it.
+   NEGLECT_DAYS is the line past which the shelf says so in red: two days of slack covers a
+   weekend, and the ladder's own short rungs are a day or two, so anything older is a
+   review that was skipped rather than one that has just come round. */
+const NEGLECT_DAYS=2;
+function neglectOf(c){
+  const now=Date.now(); let n=0, oldest=0;
+  for(const r of locatedItems()){ if(r.c!==c) continue;
+    const it=S.items[r.q.id]; if(!it||!it.seen||it.due>now) continue;
+    n++; oldest=Math.max(oldest, (now-it.due)/DAY); }
+  return {n, days:Math.floor(oldest), neglected: n>0 && oldest>=NEGLECT_DAYS};
+}
+function neglectText(g){
+  if(!g.n) return "up to date";
+  return `${g.n} overdue${g.days>=1?`, oldest ${g.days} day${g.days===1?"":"s"}`:""}`;
+}
+/* Only started courses, and only once there are two: a shelf of one is the figure the
+   home screen already shows. Authored order, not sorted by neglect, so a course keeps its
+   place and the eye learns where each one sits. */
+function shelf(){
+  const cs=crossCourses(); if(cs.length<2) return "";
+  return `<h2>Your shelf</h2><div class="shelf" id="shelf">${cs.map(c=>{
+    const g=neglectOf(c), L=levelOf(c);
+    return `<button data-shelf="${esc(c.id)}"${c===C?' aria-current="true"':""}>${figure(c.id, L.f, L.n)}
+      <span class="shn">${esc(c.course)}</span>
+      <span class="${g.neglected?"neg":"src"}">${esc(neglectText(g))}</span></button>`;
+  }).join("")}</div>`;
 }
 
 let sess=null;
