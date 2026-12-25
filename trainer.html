@@ -3268,6 +3268,139 @@ function tfAlgo(s, t) {
     read.push([`KB has ${nm} model${nm === 1 ? "" : "s"} of ${R}`, "var(--key)"]);
     if (al) read.push([ent ? (nm ? "α holds in every one: KB ⊨ α" : "no models: KB ⊨ anything") : sat ? "α fails in some: KB ⊭ α" : "α fails in all: KB ⊨ ¬α", ent ? "var(--go)" : "var(--no)"]);
     g += `<!--side:${f(ox + heads.length * cw + 22)}-->`;
+  } else if (mode === "pagerank") {
+    /* directed graph; r ← β M r + (1 − β)/n. A dead end leaks its rank (sum < 1) unless
+       dead = "teleport", which spreads a dead end's rank uniformly. iters = sweeps. */
+    const ids = (s.nodes || []).map(n => n[0]), n = ids.length, E = s.edges || [], be = num(s.beta, 0.8), it = Math.max(0, Math.round(num(s.iters, 10)));
+    const out = {}; ids.forEach(i => { out[i] = []; }); E.forEach(([u, v]) => out[u].push(v));
+    let r = Object.fromEntries(ids.map(i => [i, 1 / n])); const hist = [r];
+    for (let q = 0; q < it; q++) {
+      const nr = Object.fromEntries(ids.map(i => [i, (1 - be) / n]));
+      for (const u of ids) { if (out[u].length) out[u].forEach(v => { nr[v] += be * r[u] / out[u].length; });
+        else if (s.dead === "teleport") ids.forEach(v => { nr[v] += be * r[u] / n; }); }
+      r = nr; hist.push(r);
+    }
+    const sum = ids.reduce((a, i) => a + r[i], 0), pos = {};
+    (s.nodes || []).forEach(([id, x, y]) => { pos[id] = [20 + x * (TF_W - 40), 26 + y * (bot - 36)]; });
+    const rad = i => 13 + 12 * Math.sqrt(Math.max(0, r[i]) * k + (1 - k) / n);
+    E.forEach(([u, v]) => { const [x1, y1] = pos[u], [x2, y2] = pos[v];
+      if (u === v) { g += `<path d="M${f(x1 - 6)},${f(y1 - rad(u) + 2)} C${f(x1 - 22)},${f(y1 - rad(u) - 26)} ${f(x1 + 22)},${f(y1 - rad(u) - 26)} ${f(x1 + 6)},${f(y1 - rad(u) + 2)}" fill="none" stroke="var(--ink-3)" stroke-width="1.4"/>`; return; }
+      const dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, ax = x2 - ux * (rad(v) + 1), ay = y2 - uy * (rad(v) + 1);
+      g += `<line x1="${f(x1 + ux * rad(u))}" y1="${f(y1 + uy * rad(u))}" x2="${f(ax)}" y2="${f(ay)}" stroke="var(--ink-3)" stroke-width="1.4"/>
+        <polygon points="${f(ax)},${f(ay)} ${f(ax - ux * 7 - uy * 3.5)},${f(ay - uy * 7 + ux * 3.5)} ${f(ax - ux * 7 + uy * 3.5)},${f(ay - uy * 7 - ux * 3.5)}" fill="var(--ink-3)"/>`; });
+    ids.forEach(i => { const [x, y] = pos[i], dead = !out[i].length;
+      g += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rad(i))}" fill="var(--key-soft)" stroke="${dead ? "var(--no)" : "var(--key)"}" stroke-width="1.8"/>` + T9(x, y - 1, i, "var(--ink)", "middle", 11) + T9(x, y + 10, r3(r[i]), "var(--key)", "middle", 9); });
+    data.push(`data-r="${ids.map(i => r[i].toFixed(9)).join(",")}" data-sum="${sum.toFixed(9)}"`);
+    read.push([`β = ${r3(be)}, after ${it} iteration${it === 1 ? "" : "s"}`, "var(--ink)"],
+              [`total rank ${r3(sum)}${sum < 1 - 1e-9 ? " — leaking through a dead end" : ""}`, sum < 1 - 1e-9 ? "var(--no)" : "var(--key)"]);
+  } else if (mode === "lsh") {
+    const b = Math.max(1, Math.round(num(s.b, 4))), rr = Math.max(1, Math.round(num(s.r, 3))), P = x => 1 - Math.pow(1 - Math.pow(x, rr), b), pb = bot - 14;
+    const t = Math.pow(1 / b, 1 / rr), X = x => L + x * (Rr - L), Y = p => pb - p * (pb - top);
+    g += `<line x1="${L}" y1="${pb}" x2="${Rr}" y2="${pb}" stroke="var(--line)"/><line x1="${L}" y1="${top}" x2="${L}" y2="${pb}" stroke="var(--line)"/>
+      <line x1="${L}" y1="${pb}" x2="${Rr}" y2="${top}" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+    const pts = []; for (let q = 0; q <= 200; q++) { const x = q / 200; pts.push(`${f(X(x))},${f(Y(P(x) * k + x * (1 - k)))}`); }
+    g += `<polyline points="${pts.join(" ")}" fill="none" stroke="var(--key)" stroke-width="2.2"/>
+      <line x1="${f(X(t))}" y1="${top}" x2="${f(X(t))}" y2="${pb}" stroke="var(--gold)" stroke-dasharray="4 3"/>` + T9(X(t) - 4, top + 9, `t ≈ ${r3(t)}`, "var(--gold)", "end", 10)
+      + T9(Rr, pb + 11, "similarity s → 1", "var(--ink-3)", "end", 9);
+    data.push(`data-t="${t.toFixed(9)}"`);
+    let line2 = `threshold (1/b)^(1/r) ≈ ${r3(t)}`;
+    if (typeof s.s === "number") { const p = P(s.s); g += `<circle cx="${f(X(s.s))}" cy="${f(Y(p * k + s.s * (1 - k)))}" r="4.5" fill="var(--no)"/>`; data.push(`data-p="${p.toFixed(9)}"`); line2 = `s = ${r3(s.s)}: candidate with probability ${r3(p)}`; }
+    read.push([`b = ${b} bands × r = ${rr} rows: P = 1 − (1 − sʳ)ᵇ`, "var(--ink)"], [line2, typeof s.s === "number" ? "var(--no)" : "var(--gold)"]);
+  } else if (mode === "minhash") {
+    const S = new Set(s.S || []), T2 = new Set(s.T || []), U = [...new Set([...(s.S || []), ...(s.T || [])])].sort(), nh = Math.max(1, Math.round(num(s.nh, 20)));
+    const inter = U.filter(x => S.has(x) && T2.has(x)).length, J = inter / U.length, rnd = tfRand(num(s.seed, 5));
+    const agree = [];
+    for (let h = 0; h < nh; h++) { const perm = U.slice(); for (let i = perm.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+      const mS = perm.find(x => S.has(x)), mT = perm.find(x => T2.has(x)); agree.push(mS === mT); }
+    const est = agree.filter(Boolean).length / nh, rh = Math.min(16, (bot - top) / (U.length + 1));
+    g += T9(L + 30, top + rh - 3, "S", "var(--ink-3)", "middle", 10) + T9(L + 52, top + rh - 3, "T", "var(--ink-3)", "middle", 10);
+    U.forEach((x, i) => { const y = top + (i + 1) * rh; const both = S.has(x) && T2.has(x);
+      g += T9(L + 6, y + rh * 0.72, x, "var(--ink)", "middle", Math.min(11, rh * 0.8))
+        + T9(L + 30, y + rh * 0.72, S.has(x) ? "1" : "0", S.has(x) ? (both ? "var(--go)" : "var(--key)") : "var(--line)", "middle", Math.min(11, rh * 0.8))
+        + T9(L + 52, y + rh * 0.72, T2.has(x) ? "1" : "0", T2.has(x) ? (both ? "var(--go)" : "var(--key)") : "var(--line)", "middle", Math.min(11, rh * 0.8)); });
+    const gx = L + 80, cols = Math.ceil(Math.sqrt(nh * 2.2)), cs = Math.min(14, (Rr - gx) / cols), shown = Math.ceil(nh * k);
+    agree.slice(0, shown).forEach((a, i) => { g += `<rect x="${f(gx + (i % cols) * cs)}" y="${f(top + 4 + Math.floor(i / cols) * cs)}" width="${f(cs - 2)}" height="${f(cs - 2)}" fill="${a ? "var(--go)" : "var(--no)"}" fill-opacity="0.75"/>`; });
+    data.push(`data-J="${J.toFixed(9)}" data-est="${est.toFixed(9)}" data-agree="${agree.filter(Boolean).length}"`);
+    read.push([`Jaccard = ${inter}/${U.length} = ${r3(J)}`, "var(--go)"], [`${nh} minhashes agree in ${agree.filter(Boolean).length}: estimate ${r3(est)}`, "var(--ink)"]);
+  } else if (mode === "apriori") {
+    const B = (s.baskets || []).map(b => [...new Set(b)].sort()), sup = Math.max(1, Math.round(num(s.support, 2)));
+    const cnt = set => B.filter(b => set.every(x => b.includes(x))).length, key = set => set.join("+");
+    const items = [...new Set(B.flat())].sort(), passes = [];
+    let freq = items.map(x => [x]).filter(c => cnt(c) >= sup), cand = items.map(x => [x]);
+    passes.push({ cand: cand.map(c => [c, cnt(c)]) });
+    const allFreq = [...freq];
+    for (let size = 2; freq.length; size++) {
+      const fk = new Set(freq.map(key)), nx = [];
+      for (let i = 0; i < freq.length; i++) for (let j = i + 1; j < freq.length; j++) {
+        const u = [...new Set([...freq[i], ...freq[j]])].sort(); if (u.length !== size || nx.some(c => key(c) === key(u))) continue;
+        /* monotonicity: every (size − 1)-subset must already be frequent */
+        if (u.every((_, d) => fk.has(key(u.filter((__, e) => e !== d))))) nx.push(u); }
+      if (!nx.length) break;
+      passes.push({ cand: nx.map(c => [c, cnt(c)]) }); freq = nx.filter(c => cnt(c) >= sup); allFreq.push(...freq);
+    }
+    /* chips wrap within the width; a pass that would run below the plot says how many it
+       could not show rather than dropping them silently */
+    let y = top, hidden = 0;
+    passes.forEach((p, i) => { let x = L + 30, shown = 0;
+      if (y + 22 > bot) { hidden += p.cand.length; return; }
+      g += T9(L + 8, y + 16, `C${i + 1}`, "var(--ink-3)", "middle", 10);
+      p.cand.forEach(([c, n2]) => { const lab = `${c.join(",")}:${n2}`, w = 8 + 6.2 * lab.length, on = n2 >= sup;
+        if (x + w > Rr + 20 && shown) { x = L + 30; y += 22; }
+        if (y + 22 > bot) { hidden++; return; }
+        g += `<rect x="${f(x)}" y="${f(y + 4)}" width="${f(w)}" height="18" rx="4" fill="${on ? "var(--key-soft)" : "none"}" stroke="${on ? "var(--key)" : "var(--line)"}"/>` + T9(x + w / 2, y + 17, lab, on ? "var(--ink)" : "var(--ink-3)", "middle", 10);
+        x += w + 4; shown++; });
+      y += 30; });
+    if (hidden) g += T9(Rr + 20, bot - 2, `+${hidden} more not drawn`, "var(--ink-3)", "end", 9);
+    data.push(`data-freq="${allFreq.map(key).sort().join(",")}" data-cand="${passes.map(p => p.cand.length).join(",")}"`);
+    read.push([`support ≥ ${sup} of ${B.length} baskets; frequent sets: ${allFreq.length}`, "var(--key)"],
+              [`candidates counted per pass: ${passes.map(p => p.cand.length).join(", ")}`, "var(--ink)"]);
+  } else if (mode === "bloom") {
+    const pb = bot - 14;
+    const n = num(s.n, 1e9), m = num(s.m, 8e9), kk = Math.max(1, Math.round(num(s.k, 2))), K = Math.max(kk + 2, 12), F = q => Math.pow(1 - Math.exp(-q * n / m), q);
+    const kopt = m / n * Math.LN2, fmax = Math.max(...Array.from({ length: K }, (_, q) => F(q + 1))), X = q => L + (q - 1) / (K - 1) * (Rr - L), Y = v => pb - v / fmax * (pb - top);
+    g += `<line x1="${L}" y1="${pb}" x2="${Rr}" y2="${pb}" stroke="var(--line)"/>`;
+    for (let q = 1; q <= K; q++) g += `<circle cx="${f(X(q))}" cy="${f(Y(F(q) * k))}" r="${q === kk ? 5 : 3}" fill="${q === kk ? "var(--no)" : "var(--key)"}"/>` + T9(X(q), pb + 11, q, "var(--ink-3)", "middle", 9);
+    data.push(`data-fp="${F(kk).toExponential(9)}" data-kopt="${kopt.toFixed(9)}"`);
+    read.push([`m/n = ${r3(m / n)} bits per key, k = ${kk}: false positives ${(F(kk) * 100).toPrecision(3)}%`, "var(--no)"],
+              [`best k ≈ (m/n) ln 2 = ${r3(kopt)}`, "var(--key)"]);
+  } else if (mode === "reservoir") {
+    const pb = bot - 14;
+    /* exact inclusion probability of each element after n, by the algorithm's own steps:
+       element i enters with probability min(1, k/i), and each later j evicts it with
+       probability (keep_j)(1/k). keep = "kn" (the real k/j) or "half" (a fixed 1/2). */
+    const kk = Math.max(1, Math.round(num(s.k, 3))), n = Math.max(kk, Math.round(num(s.n, 10))), half = s.keep === "half";
+    const keep = j => j <= kk ? 1 : half ? 0.5 : kk / j, P = [];
+    for (let i = 1; i <= n; i++) { let p = keep(i); for (let j = Math.max(i + 1, kk + 1); j <= n; j++) p *= 1 - keep(j) / kk; P.push(p); }
+    const bw = (Rr - L) / n, pm = Math.max(...P, kk / n) * 1.15, Y = v => pb - v / pm * (pb - top);
+    P.forEach((p, i) => { g += `<rect x="${f(L + i * bw + 2)}" y="${f(Y(p * k))}" width="${f(bw - 4)}" height="${f(pb - Y(p * k))}" fill="var(--key)" fill-opacity="0.8"/>` + T9(L + (i + 0.5) * bw, pb + 11, i + 1, "var(--ink-3)", "middle", 9); });
+    g += `<line x1="${L}" y1="${f(Y(kk / n))}" x2="${Rr}" y2="${f(Y(kk / n))}" stroke="var(--gold)" stroke-dasharray="4 3"/>`;
+    const sum = P.reduce((a, b) => a + b, 0);
+    data.push(`data-P="${P.map(p => p.toFixed(9)).join(",")}" data-sum="${sum.toFixed(9)}"`);
+    read.push([`k = ${kk} slots, n = ${n}: ${half ? "keep each new element with 1/2" : "keep element j with k/j"}`, "var(--ink)"],
+              [half ? `not uniform: from ${r3(Math.min(...P))} to ${r3(Math.max(...P))}` : `every element: ${kk}/${n} = ${r3(kk / n)} (gold line)`, half ? "var(--no)" : "var(--key)"]);
+  } else if (mode === "cf") {
+    /* ratings: rows = users, null = blank. Centered cosine of the target user with each
+       other user, then predict the target cell by the similarity-weighted average of the
+       ratings of users with positive similarity who rated the item. */
+    const R = s.ratings || [], users = s.users || R.map((_, i) => String.fromCharCode(65 + i)), [tu, ti] = s.target || [0, 0], center = s.center !== false;
+    const mean = R.map(row => { const v = row.filter(x => x !== null); return v.reduce((a, b) => a + b, 0) / (v.length || 1); });
+    const C = R.map((row, u) => row.map(x => x === null ? 0 : x - (center ? mean[u] : 0)));
+    const cos = (a, b) => { const d = a.reduce((acc, x, i) => acc + x * b[i], 0), na = Math.hypot(...a), nb = Math.hypot(...b); return na && nb ? d / (na * nb) : 0; };
+    const sims = R.map((_, u) => u === tu ? null : cos(C[tu], C[u]));
+    const use = R.map((row, u) => u !== tu && row[ti] !== null && sims[u] > 0);
+    const wsum = use.reduce((a, on, u) => a + (on ? sims[u] : 0), 0), pred = wsum ? use.reduce((a, on, u) => a + (on ? sims[u] * R[u][ti] : 0), 0) / wsum : NaN;
+    const ni = R[0] ? R[0].length : 0, cw = Math.min(30, 170 / (ni + 1)), rh = Math.min(22, (bot - top) / (R.length + 1)), ox = L + 10;
+    for (let j = 0; j < ni; j++) g += T9(ox + (j + 1.5) * cw, top + rh * 0.7, `i${j + 1}`, "var(--ink-3)", "middle", 10);
+    g += T9(ox + (ni + 1) * cw + 36, top + rh * 0.7, center ? "sim (centred)" : "sim (raw)", "var(--ink-3)", "middle", 9);
+    R.forEach((row, u) => { const y = top + (u + 1) * rh;
+      g += T9(ox + cw * 0.5, y + rh * 0.7, users[u], u === tu ? "var(--key)" : "var(--ink)", "middle", 11);
+      row.forEach((x, j) => { const tgt = u === tu && j === ti;
+        g += `<rect x="${f(ox + (j + 1) * cw)}" y="${f(y)}" width="${f(cw)}" height="${f(rh)}" fill="${tgt ? "var(--gold-soft)" : use[u] && j === ti ? "var(--key-soft)" : "none"}" stroke="var(--line)"/>`
+          + T9(ox + (j + 1.5) * cw, y + rh * 0.7, tgt ? (isFinite(pred) ? r3(pred * k) : "?") : x === null ? "" : x, tgt ? "var(--gold)" : "var(--ink)", "middle", 11); });
+      if (sims[u] !== null) g += T9(ox + (ni + 1) * cw + 36, y + rh * 0.7, r3(sims[u]), sims[u] > 0 ? "var(--go)" : "var(--no)", "middle", 11); });
+    data.push(`data-sims="${sims.map(v => v === null ? "-" : v.toFixed(9)).join(",")}" data-pred="${isFinite(pred) ? pred.toFixed(9) : "none"}"`);
+    read.push([`predict ${users[tu]}'s rating of item ${ti + 1}: ${isFinite(pred) ? r3(pred) : "no similar user rated it"}`, "var(--gold)"],
+              [`weighted by ${center ? "centred" : "raw"} cosine, positive similarities only`, "var(--ink)"]);
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -25884,6 +26017,160 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "PageRank imagines a surfer who follows a random out-link, and with probability $1-\\beta$ jumps to a random page instead. A page's rank is how often the surfer is there. Drag the iterations: rank flows along the links and settles.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pagerank",
+          "nodes": [
+           [
+            "A",
+            0.1,
+            0.1
+           ],
+           [
+            "B",
+            0.9,
+            0.1
+           ],
+           [
+            "C",
+            0.5,
+            0.9
+           ],
+           [
+            "D",
+            0.05,
+            0.9
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "A",
+            "C"
+           ],
+           [
+            "B",
+            "C"
+           ],
+           [
+            "C",
+            "A"
+           ],
+           [
+            "D",
+            "C"
+           ]
+          ],
+          "beta": 0.85,
+          "iters": 0,
+          "caption": "circle area grows with rank; D has no in-links",
+          "control": {
+           "field": "iters",
+           "min": 0,
+           "max": 30,
+           "step": 1,
+           "label": "iterations"
+          }
+         }
+        },
+        {
+         "say": "One power-iteration step by hand, from the uniform $\\frac14$: C receives half of A's rank and all of B's and D's, damped by $\\beta=0.85$, plus its teleport share.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "r′ = β M r + (1 − β)/n",
+           "r′(C) = 0.0375 + 0.85 (0.125 + 0.25 + 0.25)",
+           "= 0.5687",
+           "r′(D) = 0.0375  (no one links to D)"
+          ],
+          "caption": "β = 0.85, n = 4"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Repeating the step converges to the solution of the linear system $(I-\\beta M)r=\\frac{1-\\beta}{n}$. For billions of pages nobody inverts that matrix: each iteration is one pass over the links, and a few dozen suffice.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pagerank",
+          "nodes": [
+           [
+            "A",
+            0.1,
+            0.1
+           ],
+           [
+            "B",
+            0.9,
+            0.1
+           ],
+           [
+            "C",
+            0.5,
+            0.9
+           ],
+           [
+            "D",
+            0.05,
+            0.9
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "A",
+            "C"
+           ],
+           [
+            "B",
+            "C"
+           ],
+           [
+            "C",
+            "A"
+           ],
+           [
+            "D",
+            "C"
+           ]
+          ],
+          "beta": 0.85,
+          "iters": 30,
+          "caption": "30 iterations: settled"
+         },
+         "ask": {
+          "q": "Raising $\\beta$ from 0.4 to 0.8 makes the random surfer teleport",
+          "opts": [
+           "less often",
+           "more often"
+          ],
+          "correct": 0,
+          "why": "The surfer follows a link with probability β and teleports with 1 − β: from 0.6 down to 0.2."
+         }
+        },
+        {
+         "say": "Each page splits its rank EQUALLY among its out-links. A page with many links passes little to each; a link from a page with few out-links and high rank is worth most.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "page with rank 0.4 and 4 out-links,",
+           "β = 1: each target gets 0.1",
+           "same page with 1 out-link:",
+           "its one target gets all 0.4"
+          ],
+          "caption": "rank is divided, not copied"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -25982,6 +26269,173 @@ const EMBEDDED={
          "src": "cs246/authored:dead-ends",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A dead end has no out-links, so with $\\beta=1$ its rank goes nowhere. Drag the iterations: the total LEAKS away, every page heading to zero.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pagerank",
+          "nodes": [
+           [
+            "A",
+            0.1,
+            0.5
+           ],
+           [
+            "B",
+            0.55,
+            0.05
+           ],
+           [
+            "C",
+            0.9,
+            0.85
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "A",
+            "C"
+           ],
+           [
+            "B",
+            "A"
+           ]
+          ],
+          "beta": 1,
+          "iters": 1,
+          "caption": "C (red rim) is a dead end",
+          "control": {
+           "field": "iters",
+           "min": 0,
+           "max": 20,
+           "step": 1,
+           "label": "iterations"
+          }
+         }
+        },
+        {
+         "say": "A spider trap links only to itself, so it ABSORBS rank: with $\\beta=1$ it ends up with all of it. Teleporting fixes this — with $\\beta=0.8$ the surfer escapes a fifth of the time.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pagerank",
+          "nodes": [
+           [
+            "A",
+            0.1,
+            0.5
+           ],
+           [
+            "B",
+            0.55,
+            0.05
+           ],
+           [
+            "C",
+            0.9,
+            0.85
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "A",
+            "C"
+           ],
+           [
+            "B",
+            "A"
+           ],
+           [
+            "C",
+            "C"
+           ]
+          ],
+          "beta": 1,
+          "iters": 20,
+          "caption": "C links only to itself",
+          "control": {
+           "field": "beta",
+           "min": 0.5,
+           "max": 1,
+           "step": 0.05,
+           "label": "β"
+          }
+         }
+        },
+        {
+         "say": "Teleporting alone does not stop a dead end leaking. The fix: a dead end teleports with probability 1, spreading its rank over every page. The total stays at 1.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pagerank",
+          "nodes": [
+           [
+            "A",
+            0.1,
+            0.5
+           ],
+           [
+            "B",
+            0.55,
+            0.05
+           ],
+           [
+            "C",
+            0.9,
+            0.85
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "A",
+            "C"
+           ],
+           [
+            "B",
+            "A"
+           ]
+          ],
+          "beta": 0.8,
+          "iters": 40,
+          "dead": "teleport",
+          "caption": "the dead end now redistributes"
+         },
+         "ask": {
+          "q": "Your PageRank vector's total keeps falling with each iteration. The likely cause",
+          "opts": [
+           "a dead end with no forced teleport",
+           "a spider trap"
+          ],
+          "correct": 0,
+          "why": "A trap keeps rank (the total stays 1); only a page with no out-links lets rank disappear."
+         }
+        },
+        {
+         "say": "Link spam builds farms of pages pointing at one target. TrustRank teleports only to a hand-checked trusted set, so rank has to arrive through real links from trusted pages.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "PageRank: teleport to any page",
+           "TrustRank: teleport to trusted pages",
+           "spam farm: no trusted page links in",
+           "so the farm gets almost nothing"
+          ],
+          "caption": "biasing the teleport"
+         },
+         "steps": 4
         }
        ]
       }
@@ -26095,6 +26549,102 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Documents become SETS of shingles (every run of $k$ characters). Similar documents share many shingles: Jaccard similarity is $|S\\cap T|/|S\\cup T|$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "\"abcab\", 2-shingles: {ab, bc, ca}",
+           "(ab appears twice, counted once)",
+           "S = {a,…,f},  T = {d,…,h}",
+           "J = |{d, e, f}| / 8 = 0.375"
+          ],
+          "caption": "shingles, then Jaccard"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A minhash shuffles the universe and records each set's first element. Two sets agree exactly when the first element of $S\\cup T$ is in $S\\cap T$: probability $J$. Drag the number of hashes: the agreement rate homes in.",
+         "fig": {
+          "kind": "algo",
+          "mode": "minhash",
+          "S": [
+           "a",
+           "b",
+           "c",
+           "d",
+           "e",
+           "f"
+          ],
+          "T": [
+           "d",
+           "e",
+           "f",
+           "g",
+           "h"
+          ],
+          "nh": 10,
+          "seed": 4,
+          "caption": "green: the two minhashes agree; red: they differ",
+          "control": {
+           "field": "nh",
+           "min": 1,
+           "max": 200,
+           "step": 1,
+           "label": "hashes"
+          }
+         }
+        },
+        {
+         "say": "With $n$ hashes the estimate is a binomial share: its standard error is $\\sqrt{J(1-J)/n}$. A signature of 100 minhashes pins $J$ to about $\\pm0.05$, and it is tiny compared with the documents.",
+         "fig": {
+          "kind": "algo",
+          "mode": "minhash",
+          "S": [
+           "a",
+           "b",
+           "c",
+           "d",
+           "e",
+           "f"
+          ],
+          "T": [
+           "d",
+           "e",
+           "f",
+           "g",
+           "h"
+          ],
+          "nh": 100,
+          "seed": 4,
+          "caption": "100 hashes"
+         },
+         "ask": {
+          "q": "Two 200-row signatures agree in 50 rows. Report",
+          "opts": [
+           "Jaccard ≈ 0.25",
+           "Jaccard = 50"
+          ],
+          "correct": 0,
+          "why": "Each row agrees with probability J, so the share 50/200 = 0.25 estimates it."
+         }
+        },
+        {
+         "say": "The steps, end to end: shingle, minhash each set into a short signature, and compare signatures instead of sets.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "1. shingle each document",
+           "2. n random permutations (hashes)",
+           "3. signature = first element under each",
+           "4. J ≈ share of agreeing rows"
+          ],
+          "caption": "estimating similarity"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -26193,6 +26743,86 @@ const EMBEDDED={
          "src": "cs246/authored:lsh",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Comparing every pair of signatures is quadratic. LSH splits each signature into $b$ bands of $r$ rows and makes two documents candidates if ANY band matches entirely: probability $1-(1-s^r)^b$. Drag $b$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lsh",
+          "b": 5,
+          "r": 4,
+          "s": 0.6,
+          "caption": "the dashed diagonal is the ideal of no banding",
+          "control": {
+           "field": "b",
+           "min": 1,
+           "max": 40,
+           "step": 1,
+           "label": "bands b"
+          }
+         }
+        },
+        {
+         "say": "Now drag $r$: more rows per band push the curve right and make it steeper. The threshold where it rises is near $(1/b)^{1/r}$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lsh",
+          "b": 5,
+          "r": 4,
+          "s": 0.6,
+          "caption": "rows per band move the threshold",
+          "control": {
+           "field": "r",
+           "min": 1,
+           "max": 10,
+           "step": 1,
+           "label": "rows r"
+          }
+         }
+        },
+        {
+         "say": "The S-curve is an AND inside each band ($s^r$: all rows agree) then an OR across bands. Too many false positives: raise $r$ (and lower $b$, with the signature length fixed).",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "one band matches: sʳ   (AND of r rows)",
+           "no band matches: (1 − sʳ)ᵇ",
+           "candidate: 1 − (1 − sʳ)ᵇ  (OR)",
+           "b·r = signature length"
+          ],
+          "caption": "and-then-or"
+         },
+         "ask": {
+          "q": "Too many DISSIMILAR pairs become candidates. With $b\\cdot r$ fixed, you should",
+          "opts": [
+           "use fewer, longer bands",
+           "use more, shorter bands"
+          ],
+          "correct": 0,
+          "why": "Longer bands (larger r) make a chance full-band match rarer, moving the threshold up."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Candidates are only candidates. Check each one with its real signatures (or the sets themselves) and keep those above the similarity you wanted.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lsh",
+          "b": 20,
+          "r": 5,
+          "caption": "20 × 5: threshold ≈ 0.55"
+         },
+         "ask": {
+          "q": "LSH has produced the candidate pairs. Next",
+          "opts": [
+           "verify each candidate's similarity",
+           "report them all as similar"
+          ],
+          "correct": 0,
+          "why": "The banding admits false positives by design; a cheap exact check on the few candidates removes them."
+         }
         }
        ]
       }
@@ -26305,6 +26935,111 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Support counts the baskets containing an itemset. Over eight café baskets, tea is in 5, scones in 5, and both in 3.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           5,
+           5,
+           3,
+           3
+          ],
+          "labels": [
+           "tea",
+           "scone",
+           "tea+scone",
+           "coffee"
+          ],
+          "caption": "support, out of 8 baskets"
+         }
+        },
+        {
+         "say": "Confidence of tea → scone is $P(\\text{scone}\\mid\\text{tea})$ = 3/5. That only means something against the base rate of scones, 5/8: lift divides one by the other.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "conf = 3/5 = 0.600",
+           "P(scone) = 5/8 = 0.625",
+           "lift = 0.600/0.625 = 0.960",
+           "lift < 1: tea makes scones LESS likely"
+          ],
+          "caption": "confidence alone misleads"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A rule with confidence 0.95 is uninteresting if the item is in 95% of baskets anyway. Interest $=\\text{conf}-P(j)$, or lift, measures what the rule adds.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "conf(I → j) = supp(I ∪ j) / supp(I)",
+           "interest = conf − P(j)",
+           "lift = conf / P(j)",
+           "lift 1: I tells you nothing about j"
+          ],
+          "caption": "three numbers per rule"
+         },
+         "ask": {
+          "q": "A rule $I\\to j$ has confidence 0.95. What does that establish on its own?",
+          "opts": [
+           "95% of baskets with I also have j",
+           "I causes j"
+          ],
+          "correct": 0,
+          "why": "Confidence is a conditional frequency; without the base rate it does not even show association, let alone cause."
+         },
+         "steps": 4
+        },
+        {
+         "say": "There are exponentially many rules, so mine FREQUENT itemsets first: a rule is only worth scoring if its whole itemset has enough support to matter.",
+         "fig": {
+          "kind": "algo",
+          "mode": "apriori",
+          "baskets": [
+           [
+            "tea",
+            "milk",
+            "scone"
+           ],
+           [
+            "tea",
+            "scone"
+           ],
+           [
+            "tea",
+            "milk"
+           ],
+           [
+            "coffee",
+            "milk"
+           ],
+           [
+            "tea",
+            "milk",
+            "scone",
+            "jam"
+           ],
+           [
+            "coffee",
+            "scone"
+           ],
+           [
+            "tea",
+            "jam"
+           ],
+           [
+            "coffee",
+            "milk",
+            "scone"
+           ]
+          ],
+          "support": 3,
+          "caption": "frequent itemsets at support 3"
+         }
+        }
        ]
       },
       {
@@ -26403,6 +27138,146 @@ const EMBEDDED={
          "src": "cs246/authored:apriori",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Monotonicity: every subset of a frequent itemset is frequent. So pass $k$ counts only candidates all of whose $(k-1)$-subsets survived pass $k-1$. Drag the support threshold and watch the candidate rows shrink.",
+         "fig": {
+          "kind": "algo",
+          "mode": "apriori",
+          "baskets": [
+           [
+            "tea",
+            "milk",
+            "scone"
+           ],
+           [
+            "tea",
+            "scone"
+           ],
+           [
+            "tea",
+            "milk"
+           ],
+           [
+            "coffee",
+            "milk"
+           ],
+           [
+            "tea",
+            "milk",
+            "scone",
+            "jam"
+           ],
+           [
+            "coffee",
+            "scone"
+           ],
+           [
+            "tea",
+            "jam"
+           ],
+           [
+            "coffee",
+            "milk",
+            "scone"
+           ]
+          ],
+          "support": 3,
+          "caption": "blue chips are frequent; C2 is built from C1's survivors",
+          "control": {
+           "field": "support",
+           "min": 1,
+           "max": 5,
+           "step": 1,
+           "label": "support threshold"
+          }
+         }
+        },
+        {
+         "say": "The contrapositive does the work: if {coffee, jam} is not frequent, no superset of it can be, and none is ever counted.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "frequent ⇒ every subset frequent",
+           "so: some subset infrequent ⇒ infrequent",
+           "pass k candidates: k-sets whose",
+           "(k−1)-subsets are all frequent"
+          ],
+          "caption": "monotonicity, both directions"
+         },
+         "ask": {
+          "q": "{tea, coffee} is NOT frequent. About {tea, coffee, jam} you know",
+          "opts": [
+           "it is not frequent either",
+           "nothing until you count it"
+          ],
+          "correct": 0,
+          "why": "Its support is at most that of its subset {tea, coffee}."
+         },
+         "steps": 4
+        },
+        {
+         "say": "What A-priori saves is MEMORY for the pair counts: with $n$ items there are $n(n-1)/2$ pairs, but only pairs of frequent items need a counter.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "10⁵ items: about 5·10⁹ pairs",
+           "1,000 frequent items: about 5·10⁵",
+           "pass 1: count items",
+           "pass 2: count pairs of frequent items"
+          ],
+          "caption": "the second pass is the expensive one"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A higher threshold leaves fewer frequent items and so far fewer candidates; at support 5 here only tea, milk and scone survive the first pass.",
+         "fig": {
+          "kind": "algo",
+          "mode": "apriori",
+          "baskets": [
+           [
+            "tea",
+            "milk",
+            "scone"
+           ],
+           [
+            "tea",
+            "scone"
+           ],
+           [
+            "tea",
+            "milk"
+           ],
+           [
+            "coffee",
+            "milk"
+           ],
+           [
+            "tea",
+            "milk",
+            "scone",
+            "jam"
+           ],
+           [
+            "coffee",
+            "scone"
+           ],
+           [
+            "tea",
+            "jam"
+           ],
+           [
+            "coffee",
+            "milk",
+            "scone"
+           ]
+          ],
+          "support": 5,
+          "caption": "support 5"
+         }
         }
        ]
       }
@@ -26515,6 +27390,73 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Reservoir sampling keeps $k$ elements of a stream of unknown length: keep the first $k$; keep element $j$ with probability $k/j$, evicting a random slot. At the end every element is in with probability exactly $k/n$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "reservoir",
+          "k": 3,
+          "n": 10,
+          "caption": "exact inclusion probabilities",
+          "control": {
+           "field": "n",
+           "min": 3,
+           "max": 16,
+           "step": 1,
+           "label": "stream length n"
+          }
+         }
+        },
+        {
+         "say": "Why $k/j$ and not a fixed rate: keep each new element with $\\frac12$ and the result is lopsided, as the bars show. $k/j$ is the rate that keeps all $j$ elements so far equally likely.",
+         "fig": {
+          "kind": "algo",
+          "mode": "reservoir",
+          "k": 3,
+          "n": 10,
+          "keep": "half",
+          "caption": "a fixed 1/2: not a uniform sample"
+         },
+         "ask": {
+          "q": "Reservoir sampling keeps element $j>k$ with probability $k/j$ because",
+          "opts": [
+           "it keeps every element seen so far equally likely",
+           "later elements matter more"
+          ],
+          "correct": 0,
+          "why": "Induction: if each of the first j − 1 is in with k/(j − 1), keeping the j-th with k/j and evicting uniformly leaves every one at k/j."
+         }
+        },
+        {
+         "say": "Sample by the KEY the question is about. To estimate how often users repeat queries, sampling 10% of QUERIES splits each user's repeats; sample 10% of USERS and keep all their queries.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "query sample: a repeat survives twice",
+           "  with prob 0.1² = 0.01",
+           "user sample: hash(user) < 0.1",
+           "  keeps whole histories"
+          ],
+          "caption": "sample users, not queries"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The steps of reservoir sampling, each constant time per element.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "fill the k slots with the first k",
+           "element j: draw u uniform in [0, 1)",
+           "if u < k/j: replace a random slot",
+           "at any time: a uniform k-sample"
+          ],
+          "caption": "reservoir sampling"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -26613,6 +27555,83 @@ const EMBEDDED={
          "src": "cs246/authored:bloom",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A Bloom filter sets $k$ hashed bits per key in an $m$-bit array. A key not inserted looks present only if all its $k$ bits were set by others: $(1-e^{-kn/m})^k$. Drag $k$: too few hashes or too many both hurt.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bloom",
+          "n": 1,
+          "m": 6,
+          "k": 2,
+          "caption": "false-positive rate against k, at 6 bits per key",
+          "control": {
+           "field": "k",
+           "min": 1,
+           "max": 10,
+           "step": 1,
+           "label": "hash functions k"
+          }
+         }
+        },
+        {
+         "say": "A Bloom filter never says 'no' wrongly: an inserted key set all its bits. So 'no' is certain and 'yes' means 'probably'.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "insert x: set bits h₁(x), …, h_k(x)",
+           "query y: all k bits set? → probably",
+           "any bit 0 → definitely not",
+           "no false negatives, some false positives"
+          ],
+          "caption": "one-sided error"
+         },
+         "ask": {
+          "q": "A Bloom filter of seen URLs answers 'no' for a URL. You know",
+          "opts": [
+           "it has definitely not been seen",
+           "it has probably not been seen"
+          ],
+          "correct": 0,
+          "why": "Inserting a URL sets all its bits; a zero among them proves it was never inserted."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Flajolet–Martin counts distinct elements: hash each one and track $R$, the most trailing zeros seen. A tail of $R$ zeros turns up about once per $2^R$ distinct values, so estimate $2^R$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "h = 01011000 → 3 trailing zeros",
+           "h = 00110100 → 2",
+           "R = max = 3",
+           "estimate 2³ = 8 distinct"
+          ],
+          "caption": "duplicates hash identically, so they change nothing"
+         },
+         "steps": 4
+        },
+        {
+         "say": "One sketch is noisy; take many hash functions, average within groups and take the median of the averages. Repeats of one element never move the estimate.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bloom",
+          "n": 1,
+          "m": 10,
+          "k": 7,
+          "caption": "10 bits per key: best k is near 7"
+         },
+         "ask": {
+          "q": "One element appears 1,000 times in the stream. Flajolet–Martin's estimate",
+          "opts": [
+           "does not change",
+           "grows by about 1,000"
+          ],
+          "correct": 0,
+          "why": "Every copy hashes to the same value, so R — a maximum — is unaffected."
+         }
         }
        ]
       }
@@ -26725,6 +27744,131 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "User-user collaborative filtering predicts a missing rating from users who rate like you. Similarity first: cosine of the rating vectors, AFTER subtracting each user's mean, so a harsh rater and a generous one can still agree.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cf",
+          "ratings": [
+           [
+            5,
+            4,
+            null,
+            1
+           ],
+           [
+            4,
+            null,
+            3,
+            1
+           ],
+           [
+            1,
+            2,
+            4,
+            null
+           ],
+           [
+            5,
+            5,
+            null,
+            2
+           ]
+          ],
+          "target": [
+           0,
+           2
+          ],
+          "caption": "predict user A's rating of item 3 (gold)"
+         }
+        },
+        {
+         "say": "Without centring, blanks count as 0 — a terrible rating — and every user who rates anything looks similar to everyone. The raw cosines here are all positive, even for the user who disagrees with A.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cf",
+          "ratings": [
+           [
+            5,
+            4,
+            null,
+            1
+           ],
+           [
+            4,
+            null,
+            3,
+            1
+           ],
+           [
+            1,
+            2,
+            4,
+            null
+           ],
+           [
+            5,
+            5,
+            null,
+            2
+           ]
+          ],
+          "target": [
+           0,
+           2
+          ],
+          "center": false,
+          "caption": "the same table, raw cosine"
+         },
+         "ask": {
+          "q": "Plain cosine with blanks as 0 is a poor similarity for star ratings because",
+          "opts": [
+           "a blank is treated as the worst possible rating",
+           "cosine ignores vector length"
+          ],
+          "correct": 0,
+          "why": "A zero sits below every real rating, so missing data reads as strong dislike; centring makes a blank neutral."
+         }
+        },
+        {
+         "say": "The prediction is the similarity-weighted average of the ratings that similar users gave the item. Blue cells are the ratings used.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "sim(A, u) = cos(A − Ā, u − ū)",
+           "keep u with sim > 0 who rated the item",
+           "r̂ = Σ sim · r_u / Σ sim",
+           "item-item: the same with columns"
+          ],
+          "caption": "one prediction"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Item-item usually beats user-user: items have more ratings than users and their character is stable, so item similarities are better estimated.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "a user rates few items: noisy",
+           "an item gets many ratings: stable",
+           "items are simpler than people",
+           "→ item-item similarities generalise"
+          ],
+          "caption": "why item-item"
+         },
+         "ask": {
+          "q": "Item-item filtering is usually more accurate than user-user because",
+          "opts": [
+           "item similarities rest on more ratings and change less",
+           "items are fewer than users in every system"
+          ],
+          "correct": 0,
+          "why": "Each item collects ratings from many users, so its similarity estimates are less noisy and drift less over time."
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -26823,6 +27967,78 @@ const EMBEDDED={
          "src": "cs246/authored:uv-decomposition",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Latent factors explain ratings with a few hidden traits: $M\\approx UV$, user rows in $U$ and item columns in $V$. Fit by RMSE over the KNOWN entries only. Worked rank 1: $M$ rows $(4,2),(3,1)$ from $U=V=(1,1)$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "UV = all ones",
+           "errors 3, 1, 2, 0",
+           "RMSE = √(14/4) = 1.871",
+           "now improve one entry of U"
+          ],
+          "caption": "rank-1 UV-decomposition"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Holding everything else fixed, each entry's error is a parabola in that entry, so its best value is a closed form: for $u_1$, the least-squares slope through row 1.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "u₁ = Σⱼ m₁ⱼ vⱼ / Σⱼ vⱼ²",
+           "u₁ = (4 + 2)/2 = 3",
+           "row 1 becomes (3, 3): errors 1, −1",
+           "RMSE = √(6/4) = 1.225"
+          ],
+          "caption": "one coordinate step"
+         },
+         "steps": 4
+        },
+        {
+         "say": "More factors fit the known ratings better and the held-out ones worse past some point — the same story as raising a polynomial's degree. Drag it.",
+         "fig": {
+          "kind": "learn",
+          "mode": "poly",
+          "n": 10,
+          "deg": 3,
+          "seed": 3,
+          "noise": 0.3,
+          "caption": "training vs test error as capacity grows",
+          "control": {
+           "field": "deg",
+           "min": 0,
+           "max": 9,
+           "step": 1,
+           "label": "capacity"
+          }
+         },
+         "ask": {
+          "q": "Raising the number of factors from 20 to 200 lowers training RMSE and raises held-out RMSE. Why?",
+          "opts": [
+           "overfitting the known entries",
+           "the optimiser diverged"
+          ],
+          "correct": 0,
+          "why": "200 factors can fit the noise in the observed ratings; held-out error reveals it."
+         }
+        },
+        {
+         "say": "The whole method: initialise $U,V$, sweep the entries choosing each one's best value (or take gradient steps), stop when held-out RMSE stops improving.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "initialise U, V (small random)",
+           "update entries / gradient steps",
+           "RMSE over known entries only",
+           "stop on held-out RMSE"
+          ],
+          "caption": "UV-decomposition"
+         },
+         "steps": 4
         }
        ]
       }
