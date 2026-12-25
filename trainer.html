@@ -4258,6 +4258,139 @@ function tfAlgo(s, t) {
       g += T9(x + bw / 2, bot - 4, String(c2), full ? "var(--no)" : "var(--ink-3)", "middle", 9); });
     data.push(`data-max="${mx}" data-need="${k * (mx - 1) + 1}"`);
     read.push([`${n} items, ${k} boxes: some box holds ≥ ⌈${n}/${k}⌉ = ${mx}`, "var(--no)"], [`forcing ${mx + 1} in one box needs ${k}·${mx} + 1 = ${k * mx + 1} items`, "var(--key)"]);
+  } else if (mode === "bits") {
+    /* a w-bit pattern with its place values; the top bit weighs −2^(w−1) when signed.
+       op: show | neg (invert, then add one) | add (b added, wrapping modulo 2^w). */
+    const w = Math.max(2, Math.min(16, Math.round(num(s.w, 8)))), M = 2 ** w, sg = s.signed !== false, op = s.op || "show";
+    const wrap = v => ((Math.round(v) % M) + M) % M, sv = u => sg && u >= M / 2 ? u - M : u;
+    const ua = wrap(num(s.a, 0)), ub = wrap(num(s.b, 0)), inv = (M - 1) ^ ua, res = op === "neg" ? wrap(inv + 1) : op === "add" ? wrap(ua + ub) : ua;
+    const rows = op === "neg" ? [["a", ua], ["~a", inv], ["~a + 1", res]] : op === "add" ? [["a", ua], ["b", ub], ["a + b", res]] : [["a", ua]];
+    const cw = Math.min(30, (Rr - L - 70) / w), gx = L + 40;
+    for (let i = 0; i < w; i++) { const p = w - 1 - i, wt = sg && p === w - 1 ? -(2 ** p) : 2 ** p;
+      g += T9(gx + (i + 0.5) * cw, top + 8, (wt < 0 ? "−" : "") + (Math.abs(wt) >= 1024 ? `2^${p}` : Math.abs(wt)), wt < 0 ? "var(--no)" : "var(--ink-3)", "middle", Math.min(8.5, cw / 2.6)); }
+    rows.forEach(([lab, u], r) => { const y = top + 16 + r * 24;
+      g += T9(gx - 6, y + 15, lab, "var(--ink-2)", "end", 9.5);
+      for (let i = 0; i < w; i++) { const bit = u >> (w - 1 - i) & 1;
+        g += `<rect x="${f(gx + i * cw + 1)}" y="${f(y)}" width="${f(cw - 2)}" height="20" rx="2" fill="${bit ? "var(--key)" : "none"}" fill-opacity="${bit ? 0.8 : 0}" stroke="var(--line)"/>` + T9(gx + (i + 0.5) * cw, y + 14, bit, bit ? "var(--bg)" : "var(--ink-3)", "middle", 10); }
+      g += T9(gx + w * cw + 8, y + 15, `${sv(u)}${sg ? "" : ""}`, r === rows.length - 1 && rows.length > 1 ? "var(--key)" : "var(--ink)", "start", 10.5); });
+    const trueSum = op === "add" ? sv(ua) + sv(ub) : op === "neg" ? -sv(ua) : sv(ua), ov = trueSum !== sv(res);
+    data.push(`data-val="${sv(res)}" data-bits="${res.toString(2).padStart(w, "0")}" data-overflow="${+ov}"`);
+    read.push([op === "show" ? `${res.toString(2).padStart(w, "0")} = ${sv(res)} ${sg ? "signed" : "unsigned"} (${sg ? sv(res) < 0 ? `${res} unsigned` : "same unsigned" : `${res - (res >= M / 2 ? M : 0)} signed`})` : `${op === "neg" ? `−(${sv(ua)})` : `${sv(ua)} + ${sv(ub)}`} = ${sv(res)} in ${w} bits`, "var(--key)"],
+              [ov ? `overflow: the true answer ${trueSum} wraps modulo 2^${w} = ${M}` : op === "show" ? `range ${sg ? -(M / 2) : 0} … ${sg ? M / 2 - 1 : M - 1}` : "no overflow", ov ? "var(--no)" : "var(--ink)"]);
+  } else if (mode === "fp") {
+    /* a binary float with e exponent bits and m fraction bits (bias 2^(e−1) − 1, subnormals,
+       no infinities drawn). x is rounded to the nearest representable value, ties to even.
+       The number line shows every positive representable value up to lim. */
+    const E = Math.max(2, Math.round(num(s.e, 4))), Mb = Math.max(1, Math.round(num(s.m, 3))), bias = 2 ** (E - 1) - 1, x = num(s.x, 1);
+    /* rounding is computed, not searched: float32 has 2^31 positive patterns */
+    const emin = 1 - bias, emaxE = 2 ** E - 2 - bias, mx = (2 - 2 ** -Mb) * 2 ** emaxE, ax = Math.abs(x);
+    const enc = v => { if (v === 0) return { ex: 0, fr: 0, v: 0 }; let e2 = Math.floor(Math.log2(v)); if (2 ** e2 > v) e2--; if (2 ** (e2 + 1) <= v) e2++; e2 = Math.max(emin, e2);
+      const ulp = 2 ** (e2 - Mb), q = v / ulp, fl = Math.floor(q), d = q - fl, k = d > 0.5 || (d === 0.5 && fl % 2 === 1) ? fl + 1 : fl, rv2 = k * ulp;
+      let e3 = Math.max(emin, Math.floor(Math.log2(rv2))); if (rv2 < 2 ** emin) return { ex: 0, fr: Math.round(rv2 / 2 ** (emin - Mb)), v: rv2 };
+      return { ex: e3 + bias, fr: Math.round(rv2 / 2 ** (e3 - Mb)) - 2 ** Mb, v: rv2 }; };
+    const best = enc(ax), ovf = best.v > mx, rv = (x < 0 ? -1 : 1) * best.v;
+    const vals = []; if (E + Mb <= 12) for (let ex = 0; ex < 2 ** E - 1; ex++) for (let fr = 0; fr < 2 ** Mb; fr++) vals.push({ ex, fr, v: ex === 0 ? (fr / 2 ** Mb) * 2 ** (1 - bias) : (1 + fr / 2 ** Mb) * 2 ** (ex - bias) });
+    const lim = num(s.lim, Math.min(mx, Math.max(4, ax * 2))), X = v => L + v / lim * (Rr - L), ly = top + 64;
+    g += `<line x1="${L}" y1="${ly}" x2="${Rr}" y2="${ly}" stroke="var(--ink-3)"/>`;
+    vals.filter(c => c.v <= lim + 1e-12).forEach(c => { g += `<line x1="${f(X(c.v))}" y1="${ly - (c.fr === 0 ? 9 : 5)}" x2="${f(X(c.v))}" y2="${ly + (c.fr === 0 ? 9 : 5)}" stroke="${c.ex === 0 ? "var(--gold)" : "var(--key)"}" stroke-width="1.1"/>`; });
+    { let lastX = -1e9; for (let p = -150; p <= 128; p++) { const v = 2 ** p; if (v > lim || X(v) - L <= 14 || X(v) - lastX < 26) continue; lastX = X(v); g += T9(X(v), ly + 20, v >= 1 && v < 1e6 ? String(v) : `2^${p}`, "var(--ink-3)", "middle", 8.5); } }
+    if (ax <= lim) g += `<line x1="${f(X(ax))}" y1="${ly - 22}" x2="${f(X(ax))}" y2="${ly}" stroke="var(--no)" stroke-width="1.6"/>` + T9(X(ax), ly - 25, `x = ${r3(x)}`, "var(--no)", "middle", 9);
+    if (best.v <= lim) g += `<circle cx="${f(X(best.v))}" cy="${ly}" r="3.5" fill="var(--go)"/>`;
+    const bits = ovf ? "overflow" : (x < 0 ? "1" : "0") + " " + best.ex.toString(2).padStart(E, "0") + " " + best.fr.toString(2).padStart(Mb, "0");
+    g += T9(L, top + 12, E + Mb > 12 ? bits : `sign exponent fraction: ${bits}`, "var(--ink-2)", "start", 9.5);
+    const gap = ovf ? NaN : best.v < 2 ** emin ? 2 ** (emin - Mb) : 2 ** (Math.floor(Math.log2(best.v)) - Mb);
+    data.push(`data-round="${ovf ? "inf" : rv.toPrecision(17)}" data-bits="${bits.replace(/ /g, "")}" data-max="${mx}" data-gap="${gap}"`);
+    read.push([ovf ? `${r3(x)} overflows: the largest finite value is ${r3(mx)}` : `${r3(x)} rounds to ${String(+rv.toPrecision(12))}${rv === x ? " exactly" : ""}`, ovf ? "var(--no)" : "var(--go)"],
+              [`${E} exponent bits, ${Mb} fraction; spacing ${isNaN(gap) ? "—" : gap < 1e-3 || gap >= 1e4 ? gap.toExponential(2) : r3(gap)}`, "var(--ink)"]);
+  } else if (mode === "struct") {
+    /* a C struct laid out in declared order: each field at the next multiple of its alignment,
+       the total rounded up to the strictest alignment. fields [[name, size, align]]. */
+    const F = s.fields || [], lay = []; let off = 0, amax = 1;
+    F.forEach(([nm, sz, al]) => { const a2 = al || sz, st = Math.ceil(off / a2) * a2; lay.push({ nm, sz, st, pad: st - off }); off = st + sz; amax = Math.max(amax, a2); });
+    const tot = Math.ceil(off / amax) * amax, tail = tot - off, cw = Math.min(14, (Rr - L + 10) / Math.max(8, Math.min(tot, 32)));
+    const per = Math.max(8, Math.floor((Rr - L + 10) / cw / 8) * 8), rowsN = Math.ceil(tot / per);
+    const cl = ["var(--key)", "var(--go)", "var(--gold)", "var(--no)", "var(--ink-2)"];
+    for (let b = 0; b < tot; b++) { const r = Math.floor(b / per), c = b % per, fi = lay.findIndex(q => b >= q.st && b < q.st + q.sz), x = L - 12 + c * cw, y = top + 14 + r * 30;
+      g += `<rect x="${f(x)}" y="${f(y)}" width="${f(cw - 1)}" height="16" fill="${fi < 0 ? "none" : cl[fi % 5]}" fill-opacity="${fi < 0 ? 0 : 0.55}" stroke="${fi < 0 ? "var(--line)" : "none"}" ${fi < 0 ? 'stroke-dasharray="2 2"' : ""}/>`;
+      if (c % 8 === 0) g += T9(x, y - 3, String(b), "var(--ink-3)", "start", 7.5); }
+    lay.forEach((q, i) => { const b = q.st, r = Math.floor(b / per), c = b % per; g += T9(L - 12 + c * cw + 1, top + 14 + r * 30 + 27, q.nm, cl[i % 5], "start", 8.5); });
+    const pad = tot - F.reduce((a, q) => a + q[1], 0);
+    data.push(`data-size="${tot}" data-pad="${pad}" data-offsets="${lay.map(q => q.st).join(",")}"`);
+    read.push([`sizeof ${tot}: ${F.reduce((a, q) => a + q[1], 0)} data + ${pad} padding${tail ? ` (${tail} at end)` : ""}`, pad ? "var(--no)" : "var(--go)"],
+              [`offsets ${lay.map(q => `${q.nm}:${q.st}`).join(" ")}; align ${amax}`, "var(--ink)"]);
+  } else if (mode === "heap") {
+    /* an implicit free list over a heap of `size` bytes: each block has an h-byte header and
+       is rounded up to `align`. ops like "a=malloc(5)" or "free(a)"; fit first | best;
+       coalesce merges a freed block with free neighbours. step = ops applied. */
+    const H = Math.max(0, Math.round(num(s.header, 8))), A = Math.max(1, Math.round(num(s.align, 8))), SZ = Math.round(num(s.size, 96)), fit = s.fit || "first", co = s.coalesce !== false;
+    const ops = s.ops || [], stp = Math.max(0, Math.min(ops.length, Math.round(num(s.step, ops.length))));
+    let blocks = [{ st: 0, sz: SZ, free: true, nm: "" }], fail = null, last = -1;
+    const merge = () => { for (let i = 0; i + 1 < blocks.length; i++) if (blocks[i].free && blocks[i + 1].free) { blocks[i].sz += blocks[i + 1].sz; blocks.splice(i + 1, 1); i--; } };
+    for (let k = 0; k < stp; k++) { const o = ops[k], ma = /^(\w+)=malloc\((\d+)\)$/.exec(o), fr = /^free\((\w+)\)$/.exec(o);
+      if (ma) { const need = Math.ceil((+ma[2] + H) / A) * A, cands = blocks.map((b, i) => [b, i]).filter(([b]) => b.free && b.sz >= need);
+        if (!cands.length) { fail = o; last = -1; continue; }
+        const [b, i] = fit === "best" ? cands.reduce((p, c) => c[0].sz < p[0].sz ? c : p) : cands[0];
+        const rest = b.sz - need; blocks.splice(i, 1, { st: b.st, sz: need, free: false, nm: ma[1], req: +ma[2] }, ...(rest ? [{ st: b.st + need, sz: rest, free: true, nm: "" }] : [])); last = i; }
+      else if (fr) { const i = blocks.findIndex(b => !b.free && b.nm === fr[1]); if (i >= 0) { blocks[i].free = true; blocks[i].nm = ""; last = i; if (co) merge(); } } }
+    blocks.forEach((b, i) => { b.st = i ? blocks[i - 1].st + blocks[i - 1].sz : 0; });
+    const X = v => L - 12 + v / SZ * (Rr - L + 24), y0 = top + 30;
+    blocks.forEach((b, i) => { g += `<rect x="${f(X(b.st))}" y="${y0}" width="${f(X(b.st + b.sz) - X(b.st) - 1)}" height="34" rx="2" fill="${b.free ? "none" : "var(--key)"}" fill-opacity="${b.free ? 0 : 0.55}" stroke="${b.free ? "var(--go)" : "var(--key)"}" stroke-width="${i === last ? 2.2 : 1}"/>`;
+      if (!b.free && H) g += `<rect x="${f(X(b.st))}" y="${y0}" width="${f(X(b.st + H) - X(b.st))}" height="34" fill="var(--ink-3)" fill-opacity="0.35"/>`;
+      g += T9((X(b.st) + X(b.st + b.sz)) / 2, y0 + 21, b.free ? `free ${b.sz}` : `${b.nm} ${b.sz}`, b.free ? "var(--go)" : "var(--ink)", "middle", 9);
+      g += T9(X(b.st), y0 + 46, String(b.st), "var(--ink-3)", "middle", 7.5); });
+    ops.forEach((o, k) => { g += T9(L - 12 + k * Math.min(64, (Rr - L + 24) / ops.length), top + 8, o, k < stp ? k === stp - 1 ? "var(--key)" : "var(--ink-3)" : "var(--line)", "start", 8.5); });
+    const freeB = blocks.filter(b => b.free), freeTot = freeB.reduce((a, b) => a + b.sz, 0), big = Math.max(0, ...freeB.map(b => b.sz));
+    data.push(`data-blocks="${blocks.map(b => (b.free ? "f" : b.nm) + b.sz).join(",")}" data-free="${freeTot}" data-largest="${big}" data-fail="${fail ? fail : ""}"`);
+    read.push([fail ? `${fail} fails: ${freeTot} free, largest block ${big}` : `${blocks.filter(b => !b.free).length} allocated; ${freeTot} bytes free in ${freeB.length} block${freeB.length === 1 ? "" : "s"}`, fail ? "var(--no)" : "var(--key)"],
+              [`header ${H}, align ${A}, ${fit} fit, ${co ? "coalescing" : "no coalescing"}`, "var(--ink)"]);
+  } else if (mode === "asm") {
+    /* a tiny x86-64 subset over named registers: mov, add, sub, imul, lea D(b,i,s), sar, shl,
+       cmp, jmp, je, jne, jl, jle, jg, jge (signed), and labels "name:". step = instructions run. */
+    const code = s.code || [], regs = Object.assign({}, s.regs || {}), lim = Math.max(0, Math.min(400, Math.round(num(s.step, 400))));
+    const labels = {}; code.forEach((ln, i) => { const m = /^(\w+):$/.exec(ln.trim()); if (m) labels[m[1]] = i; });
+    const val = o => /^\$-?\d+$/.test(o) ? +o.slice(1) : regs[o.replace("%", "")] || 0;
+    let pc = 0, n = 0, fl = 0, done = false; const trace = [];
+    while (n < lim && pc < code.length) { const ln = code[pc].trim(); if (/:$/.test(ln) || !ln) { pc++; continue; }
+      const [opc, ...rest] = ln.split(/\s+/), args = rest.join(" ").split(/,(?![^(]*\))/).map(t2 => t2.trim()), dst = (args[1] || args[0] || "").replace("%", "");
+      n++; trace.push(pc);
+      if (opc === "mov") regs[dst] = val(args[0]);
+      else if (opc === "add") regs[dst] = (regs[dst] || 0) + val(args[0]);
+      else if (opc === "sub") regs[dst] = (regs[dst] || 0) - val(args[0]);
+      else if (opc === "imul") regs[dst] = (regs[dst] || 0) * val(args[0]);
+      else if (opc === "sar") regs[dst] = Math.floor((regs[dst] || 0) / 2 ** val(args[0]));
+      else if (opc === "shl") regs[dst] = (regs[dst] || 0) * 2 ** val(args[0]);
+      else if (opc === "lea") { const m = /^(-?\d*)\((%?\w*)(?:,\s*(%?\w+))?(?:,\s*(\d))?\)$/.exec(args[0]) || []; regs[dst] = (+m[1] || 0) + (m[2] ? val(m[2]) : 0) + (m[3] ? val(m[3]) * (+m[4] || 1) : 0); }
+      else if (opc === "cmp") fl = val(args[1]) - val(args[0]);
+      else if (opc[0] === "j") { const t2 = { jmp: true, je: fl === 0, jne: fl !== 0, jl: fl < 0, jle: fl <= 0, jg: fl > 0, jge: fl >= 0 }[opc]; if (t2) { pc = labels[args[0]]; continue; } }
+      pc++; }
+    done = pc >= code.length;
+    const lh = Math.min(12, (bot - top) / Math.max(1, code.length));
+    code.forEach((ln, i) => { const y = top + 8 + i * lh, on = i === pc && !done; if (on) g += `<rect x="${L - 14}" y="${f(y - lh + 3)}" width="190" height="${f(lh)}" fill="var(--gold-soft)"/>`;
+      g += T9(L - 10 + (/:$/.test(ln.trim()) ? 0 : 12), y, ln.trim(), /:$/.test(ln.trim()) ? "var(--ink-3)" : "var(--ink)", "start", Math.min(9.5, lh * 0.85)); });
+    const names = Object.keys(regs);
+    names.forEach((r, i) => { g += T9(Rr - 92, top + 14 + i * 14, `%${r}`, "var(--ink-3)", "start", 9.5) + T9(Rr + 12, top + 14 + i * 14, String(regs[r]), "var(--key)", "end", 10); });
+    data.push(`data-regs="${names.map(r => r + "=" + regs[r]).join(",")}" data-steps="${n}" data-done="${+done}"`);
+    read.push([done ? `finished after ${n} instructions` : `${n} instructions run; next: ${(code[pc] || "").trim()}`, done ? "var(--go)" : "var(--ink)"],
+              [names.map(r => `%${r} = ${regs[r]}`).join(", "), "var(--key)"]);
+  } else if (mode === "cache") {
+    /* an LRU set-associative cache: `sets` sets of `ways` lines, `block` bytes per line.
+       trace = byte addresses; step = accesses shown. Address = tag | set index | offset. */
+    const S2 = Math.max(1, Math.round(num(s.sets, 4))), W2 = Math.max(1, Math.round(num(s.ways, 1))), B2 = Math.max(1, Math.round(num(s.block, 16))), tr = s.trace || [];
+    const stp = Math.max(0, Math.min(tr.length, Math.round(num(s.step, tr.length)))), C = Array.from({ length: S2 }, () => []), hits = [];
+    tr.forEach((a, k) => { const blk = Math.floor(a / B2), si = blk % S2, tag = Math.floor(blk / S2), set = C[si], j = set.indexOf(tag);
+      if (k >= stp) return; if (j >= 0) { set.splice(j, 1); set.unshift(tag); hits.push(1); } else { set.unshift(tag); if (set.length > W2) set.pop(); hits.push(0); } });
+    let allHits = []; { const C2 = Array.from({ length: S2 }, () => []); tr.forEach(a => { const blk = Math.floor(a / B2), si = blk % S2, tag = Math.floor(blk / S2), set = C2[si], j = set.indexOf(tag); if (j >= 0) { set.splice(j, 1); set.unshift(tag); allHits.push(1); } else { set.unshift(tag); if (set.length > W2) set.pop(); allHits.push(0); } }); }
+    const ch = Math.min(16, (bot - top - 24) / S2), cw = Math.min(46, 150 / W2), gx = L + 22, gy = top + 22;
+    for (let i = 0; i < S2; i++) { g += T9(gx - 5, gy + (i + 0.5) * ch + 3, `set ${i}`, "var(--ink-3)", "end", 8.5);
+      for (let j = 0; j < W2; j++) { const t2 = C[i][j]; g += `<rect x="${f(gx + j * cw)}" y="${f(gy + i * ch)}" width="${f(cw - 2)}" height="${f(ch - 2)}" fill="${t2 === undefined ? "none" : "var(--key-soft)"}" stroke="var(--line)"/>` + (t2 === undefined ? "" : T9(gx + (j + 0.5) * cw, gy + (i + 0.5) * ch + 3, `tag ${t2}`, "var(--ink)", "middle", 8.5)); } }
+    const tx = gx + W2 * cw + 14, perRow = Math.max(1, Math.floor((Rr + 12 - tx) / 26));
+    tr.forEach((a, k) => { const x = tx + (k % perRow) * 26, y = gy + Math.floor(k / perRow) * 22; if (y > bot - 4) return;
+      g += T9(x, y, String(a), k < stp ? "var(--ink-2)" : "var(--line)", "start", 8) + (k < stp ? T9(x, y + 9, hits[k] ? "hit" : "miss", hits[k] ? "var(--go)" : "var(--no)", "start", 7.5) : ""); });
+    const nh = hits.reduce((p, q) => p + q, 0), lg = v => Math.round(Math.log2(v));
+    g += T9(L - 12, top + 8, `offset ${lg(B2)} bits, index ${lg(S2)} bits, rest is tag; LRU`, "var(--ink-3)", "start", 8.5);
+    data.push(`data-hits="${allHits.join("")}" data-nhit="${allHits.reduce((p, q) => p + q, 0)}"`);
+    read.push([`${stp} access${stp === 1 ? "" : "es"}: ${nh} hit${nh === 1 ? "" : "s"}, ${stp - nh} miss${stp - nh === 1 ? "" : "es"}${stp ? ` (${Math.round(100 * nh / stp)}% hits)` : ""}`, "var(--key)"],
+              [`${S2} set${S2 === 1 ? "" : "s"} × ${W2} way${W2 === 1 ? "" : "s"} × ${B2} B = ${S2 * W2 * B2} B`, "var(--ink)"]);
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -44755,6 +44888,79 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "In $w$ bits two's complement gives the top bit the weight $-2^{w-1}$ and every other bit its usual power of two. 10110101 is $-128+32+16+4+1=-75$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bits",
+          "w": 8,
+          "a": -75,
+          "caption": "signed char: the top bit weighs −128"
+         }
+        },
+        {
+         "say": "Negate by inverting every bit and adding one. The one value that does not survive is $-128$: its negation, 128, does not fit, and wraps back to $-128$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bits",
+          "w": 8,
+          "a": -128,
+          "op": "neg",
+          "caption": "−(−128) in 8 bits",
+          "control": {
+           "field": "a",
+           "min": -128,
+           "max": 127,
+           "step": 1,
+           "label": "a"
+          }
+         },
+         "ask": {
+          "q": "In 8 bits, what is ~0 (every bit flipped from 00000000)?",
+          "opts": [
+           "−1",
+           "255 as a signed char",
+           "−0"
+          ],
+          "correct": 0,
+          "why": "11111111 is −128 + 127 = −1; two's complement has a single zero."
+         }
+        },
+        {
+         "say": "Addition wraps modulo $2^w$; nothing saturates. Drag $b$: 120 + 20 = 140, which a signed char cannot hold, so it stores -116.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bits",
+          "w": 8,
+          "a": 120,
+          "b": 20,
+          "op": "add",
+          "caption": "the carry out of the top bit is lost",
+          "control": {
+           "field": "b",
+           "min": 0,
+           "max": 127,
+           "step": 1,
+           "label": "b"
+          }
+         }
+        },
+        {
+         "say": "Signed overflow is undefined in C, so a compiler may assume it never happens; unsigned overflow is defined to wrap. Same bits, different promises.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "unsigned: 255 + 1 = 0 (defined)",
+           "signed: 127 + 1: undefined behaviour",
+           "x + 1 > x may compile to 'true'",
+           "test before adding, not after"
+          ],
+          "caption": "what C promises"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -44853,6 +45059,72 @@ const EMBEDDED={
          "src": "cs107/authored:floating-point",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A float is sign, biased exponent, and fraction with a hidden leading 1. In a tiny 8-bit format (4 exponent bits, 3 fraction bits) every representable value is a tick: the gaps double at each power of two.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fp",
+          "e": 4,
+          "m": 3,
+          "x": 9.5,
+          "lim": 16,
+          "caption": "1-4-3 minifloat: gold ticks are subnormal"
+         }
+        },
+        {
+         "say": "9.5 sits exactly between 9 and 10. Ties go to the even fraction: 10 is 1.010₂ × 2³, 9 is 1.001₂ × 2³, so 9.5 becomes 10. Drag $x$ and watch it snap.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fp",
+          "e": 4,
+          "m": 3,
+          "x": 9.5,
+          "lim": 16,
+          "caption": "round to nearest, ties to even",
+          "control": {
+           "field": "x",
+           "min": 0,
+           "max": 16,
+           "step": 0.25,
+           "label": "x"
+          }
+         }
+        },
+        {
+         "say": "float32 has 23 fraction bits, so above $2^{24}$ the spacing is 2: 16,777,217 is a tie between 16,777,216 and 16,777,218, and the even one wins.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fp",
+          "e": 8,
+          "m": 23,
+          "x": 16777217,
+          "lim": 33554432,
+          "caption": "float32 near 2²⁴"
+         },
+         "ask": {
+          "q": "Why does 0.1 + 0.2 == 0.3 fail in floating point?",
+          "opts": [
+           "none of the three is exactly representable in binary, and the roundings differ",
+           "floating-point addition is not commutative"
+          ],
+          "correct": 0,
+          "why": "0.1 is a repeating binary fraction; the nearest float32 is 0.10000000149…"
+         }
+        },
+        {
+         "say": "Precision is relative, not absolute: about 7 decimal digits for float32 wherever you are. 0.1 is stored as 0.10000000149.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fp",
+          "e": 8,
+          "m": 23,
+          "x": 0.1,
+          "lim": 0.25,
+          "caption": "0.1 in float32"
+         }
         }
        ]
       }
@@ -44965,6 +45237,71 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Pointer arithmetic counts ELEMENTS. If p is an int* at byte 1000, p + 3 is at byte 1012, and q − p for q at 1024 is 6, not 24.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "int *p = (int *)1000",
+           "p + 3 → 1000 + 3·4 = 1012",
+           "int *q = (int *)1024",
+           "q − p = (1024 − 1000) / 4 = 6"
+          ],
+          "caption": "scaled by sizeof(int)"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A 2-D array is row-major: a[i][j] of int a[R][C] is $(Ci+j)$ elements in. For int a[3][6], a[2][4] is element 16, byte 64.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "int a[3][6]",
+           "a[2][4]: 2 full rows of 6, then 4",
+           "element 2·6 + 4 = 16",
+           "byte 16·4 = 64"
+          ],
+          "caption": "row-major"
+         },
+         "ask": {
+          "q": "char *c = (char *)p; with p an int* at 1000, where is c + 3?",
+          "opts": [
+           "1003",
+           "1012"
+          ],
+          "correct": 0,
+          "why": "A char is one byte, so the scale is 1."
+         },
+         "steps": 4
+        },
+        {
+         "say": "An array name decays to a pointer to its first element in most expressions, but sizeof sees the whole array: sizeof(int[10]) is 40, sizeof(int*) is 8.",
+         "ask": {
+          "q": "void f(int a[10]) { … sizeof(a) … } on x86-64 gives",
+          "opts": [
+           "8: a parameter declared as an array is a pointer",
+           "40"
+          ],
+          "correct": 0,
+          "why": "Arrays are never passed by value; the parameter is an int*."
+         }
+        },
+        {
+         "say": "Walking memory by type: the same 8 bytes read as two ints, one long, or one double.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "unsigned char b[8] = {1, 0, 0, 0, 2, 0, 0, 0}",
+           "((int *)b)[0] = 1, ((int *)b)[1] = 2",
+           "*(long *)b = 2·2³² + 1 = 8589934593",
+           "the bytes do not change; the type does"
+          ],
+          "caption": "reinterpretation"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -45063,6 +45400,116 @@ const EMBEDDED={
          "src": "cs107/authored:struct-layout",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Each field starts at a multiple of its own alignment, and the total rounds up to the strictest. char, double, int: 13 bytes of data in a 24-byte struct.",
+         "fig": {
+          "kind": "algo",
+          "mode": "struct",
+          "fields": [
+           [
+            "c",
+            1,
+            1
+           ],
+           [
+            "d",
+            8,
+            8
+           ],
+           [
+            "i",
+            4,
+            4
+           ]
+          ],
+          "caption": "struct { char c; double d; int i; }: dashed bytes are padding"
+         }
+        },
+        {
+         "say": "Order matters. Largest alignment first packs the same fields into 16 bytes, which is what this machine's ABI reports too (ctypes says 24 and 16).",
+         "fig": {
+          "kind": "algo",
+          "mode": "struct",
+          "fields": [
+           [
+            "d",
+            8,
+            8
+           ],
+           [
+            "i",
+            4,
+            4
+           ],
+           [
+            "c",
+            1,
+            1
+           ]
+          ],
+          "caption": "struct { double d; int i; char c; }"
+         }
+        },
+        {
+         "say": "Five fields, 16 bytes of data: declared order costs 24 bytes, the best of all 120 orders 16. Sorting by alignment, largest first, reaches it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "struct",
+          "fields": [
+           [
+            "a",
+            1,
+            1
+           ],
+           [
+            "s",
+            2,
+            2
+           ],
+           [
+            "b",
+            1,
+            1
+           ],
+           [
+            "l",
+            8,
+            8
+           ],
+           [
+            "i",
+            4,
+            4
+           ]
+          ],
+          "caption": "char, short, char, long, int as declared"
+         },
+         "ask": {
+          "q": "Why is the end padded, even after the last field fits?",
+          "opts": [
+           "so every element of an array of these structs is aligned",
+           "for the null terminator"
+          ],
+          "correct": 0,
+          "why": "In an array, the next struct starts right after this one; its double must land on 8."
+         }
+        },
+        {
+         "say": "x86 is little-endian: the LOW byte is stored first. 0x0A0B0C0D sits in memory as 0D 0C 0B 0A.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "int x = 0x0A0B0C0D",
+           "address: +0  +1  +2  +3",
+           "bytes:   0D  0C  0B  0A",
+           "*(char *)&x == 0x0D"
+          ],
+          "caption": "little-endian"
+         },
+         "steps": 4
         }
        ]
       }
@@ -45175,6 +45622,62 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A call pushes the return address; the callee may save %rbp and reserve space for locals. Each frame is that, plus any arguments that did not fit in registers.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "caller: args 7+ pushed, then call",
+           "call: push return address (8 bytes)",
+           "callee: push %rbp; mov %rsp, %rbp",
+           "sub $N, %rsp: locals",
+           "ret pops the return address"
+          ],
+          "caption": "one frame"
+         },
+         "steps": 5
+        },
+        {
+         "say": "System V passes the first six integer arguments in %rdi, %rsi, %rdx, %rcx, %r8, %r9; the rest go on the stack. A function of 7 longs puts one, 8 bytes, there.",
+         "ask": {
+          "q": "A recursive function uses 40 bytes of locals plus a saved %rbp and a return address. How many bytes per call?",
+          "opts": [
+           "56",
+           "40",
+           "48"
+          ],
+          "correct": 0,
+          "why": "40 + 8 + 8. The return address is part of every frame."
+         }
+        },
+        {
+         "say": "Returning a pointer to a local is a bug the compiler only warns about: the frame is popped, and the next call reuses the same bytes.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "int *f(void) { int x = 7; return &x; }",
+           "f returns: its frame is free",
+           "g() overwrites that space",
+           "*p now reads g's data"
+          ],
+          "caption": "dangling stack pointer"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Registers split into two contracts. Callee-saved (%rbx, %rbp, %r12-%r15) must look untouched when a function returns; caller-saved (%rax, %rdi, %rsi, …) may be clobbered by any call, so a caller that needs one afterwards saves it first.",
+         "ask": {
+          "q": "A function keeps a loop counter live across a call to printf. Where should it live?",
+          "opts": [
+           "in a callee-saved register such as %rbx, saved and restored once",
+           "in %rdi"
+          ],
+          "correct": 0,
+          "why": "printf may overwrite every caller-saved register; %rdi is also its first argument."
+         }
+        }
        ]
       },
       {
@@ -45273,6 +45776,91 @@ const EMBEDDED={
          "src": "cs107/authored:heap",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "An implicit free list: each block is an 8-byte header plus the payload, rounded up to 8. malloc(10) takes 24, malloc(20) 32. Step through the requests.",
+         "fig": {
+          "kind": "algo",
+          "mode": "heap",
+          "ops": [
+           "a=malloc(10)",
+           "b=malloc(20)",
+           "c=malloc(5)",
+           "free(b)",
+           "d=malloc(30)"
+          ],
+          "size": 96,
+          "step": 1,
+          "caption": "first fit over a 96-byte heap",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 5,
+           "step": 1,
+           "label": "requests"
+          }
+         }
+        },
+        {
+         "say": "Free space is not the same as usable space. After free(b), 56 bytes are free, but in pieces of 32 and 24, so malloc(30), needing 40, fails.",
+         "fig": {
+          "kind": "algo",
+          "mode": "heap",
+          "ops": [
+           "a=malloc(10)",
+           "b=malloc(20)",
+           "c=malloc(5)",
+           "free(b)",
+           "d=malloc(30)"
+          ],
+          "size": 96,
+          "caption": "external fragmentation"
+         },
+         "ask": {
+          "q": "malloc(1) with an 8-byte header and 8-byte alignment uses",
+          "opts": [
+           "16 bytes",
+           "9 bytes",
+           "1 byte"
+          ],
+          "correct": 0,
+          "why": "1 + 8 = 9, rounded up to 16: internal fragmentation."
+         }
+        },
+        {
+         "say": "Without coalescing, two adjacent free blocks stay two blocks: 24 and 32 free side by side, and a 40-byte request still fails.",
+         "fig": {
+          "kind": "algo",
+          "mode": "heap",
+          "ops": [
+           "a=malloc(10)",
+           "b=malloc(20)",
+           "free(a)",
+           "free(b)",
+           "c=malloc(40)"
+          ],
+          "size": 96,
+          "coalesce": false,
+          "caption": "no coalescing: 96 free, none of it in one piece ≥ 48"
+         }
+        },
+        {
+         "say": "With coalescing on, free(b) merges with the free a beside it, and the same request fits.",
+         "fig": {
+          "kind": "algo",
+          "mode": "heap",
+          "ops": [
+           "a=malloc(10)",
+           "b=malloc(20)",
+           "free(a)",
+           "free(b)",
+           "c=malloc(40)"
+          ],
+          "size": 96,
+          "caption": "coalescing: the request fits"
+         }
         }
        ]
       }
@@ -45385,6 +45973,84 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Addressing mode D(Rb, Ri, S) means $D + R_b + R_i\\cdot S$. lea computes that address and keeps it, touching no memory: a cheap multiply-add.",
+         "fig": {
+          "kind": "algo",
+          "mode": "asm",
+          "code": [
+           "lea 4(%rdi,%rsi,8), %rax",
+           "sar $2, %rax"
+          ],
+          "regs": {
+           "rdi": 10,
+           "rsi": 3,
+           "rax": 0
+          },
+          "step": 1,
+          "caption": "lea 4(%rdi,%rsi,8): 4 + 10 + 3·8 = 38",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 2,
+           "step": 1,
+           "label": "instructions"
+          }
+         }
+        },
+        {
+         "say": "sar shifts right keeping the sign bit: a floor division by a power of two. C's −9/4 is −2, rounding toward zero; sar gives −3.",
+         "fig": {
+          "kind": "algo",
+          "mode": "asm",
+          "code": [
+           "mov $-9, %rax",
+           "sar $2, %rax"
+          ],
+          "regs": {
+           "rax": 0
+          },
+          "caption": "−9 >> 2 = −3, not −2"
+         },
+         "ask": {
+          "q": "To compute x/4 for signed x, compilers emit",
+          "opts": [
+           "add 3 first when x is negative, then sar 2",
+           "just sar 2"
+          ],
+          "correct": 0,
+          "why": "The bias turns floor into truncation toward zero for negative x."
+         }
+        },
+        {
+         "say": "mov copies, add and sub accumulate, imul multiplies. A register is just a variable the machine has 16 of.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "mov $6, %rax       rax = 6",
+           "imul $7, %rax      rax = 42",
+           "lea 1(%rax,%rax,2), %rax   rax = 127",
+           "sub $27, %rax      rax = 100"
+          ],
+          "caption": "registers as variables"
+         },
+         "steps": 4
+        },
+        {
+         "say": "mov with parentheses READS memory; lea with the same operand only computes the address. lea (%rdi), %rax copies the pointer; mov (%rdi), %rax loads what it points to.",
+         "ask": {
+          "q": "%rdi holds 0x1000 and the 8 bytes there hold 42. After lea 8(%rdi), %rax, %rax is",
+          "opts": [
+           "0x1008",
+           "42",
+           "the 8 bytes at 0x1008"
+          ],
+          "correct": 0,
+          "why": "lea never touches memory: it is 8 + 0x1000."
+         }
+        }
        ]
       },
       {
@@ -45483,6 +46149,114 @@ const EMBEDDED={
          "src": "cs107/authored:control-flow",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "cmp a, b computes b − a and sets flags; the next jump reads them. Here a loop sums 1 to 5: step through it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "asm",
+          "code": [
+           "mov $0, %rax",
+           "mov $1, %rcx",
+           "loop:",
+           "cmp $5, %rcx",
+           "jg done",
+           "add %rcx, %rax",
+           "add $1, %rcx",
+           "jmp loop",
+           "done:"
+          ],
+          "regs": {
+           "rax": 0,
+           "rcx": 0
+          },
+          "step": 4,
+          "caption": "compare rcx with 5, then jg done",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 29,
+           "step": 1,
+           "label": "instructions"
+          }
+         }
+        },
+        {
+         "say": "Signed and unsigned comparisons use different jumps: jl/jg read the sign and overflow flags, jb/ja the carry. −1 is less than 1 signed and greater unsigned.",
+         "fig": {
+          "kind": "algo",
+          "mode": "asm",
+          "code": [
+           "mov $0, %rax",
+           "mov $1, %rcx",
+           "loop:",
+           "cmp $5, %rcx",
+           "jg done",
+           "add %rcx, %rax",
+           "add $1, %rcx",
+           "jmp loop",
+           "done:"
+          ],
+          "regs": {
+           "rax": 0,
+           "rcx": 0
+          },
+          "caption": "finished: rax = 15"
+         },
+         "ask": {
+          "q": "cmp $1, %rax with rax = −1, then ja (unsigned above). Does it jump?",
+          "opts": [
+           "yes: as unsigned, −1 is the largest value",
+           "no: −1 < 1"
+          ],
+          "correct": 0,
+          "why": "The bits of −1 read as an unsigned number are 2⁶⁴ − 1."
+         }
+        },
+        {
+         "say": "A dense switch becomes a jump table indexed from its smallest case: cases 10 to 14 are a 5-entry table, indexed by x − 10, with one unsigned check for the range.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "sub $10, %rdi",
+           "cmp $4, %rdi; ja default",
+           "jmp *table(,%rdi,8)",
+           "one unsigned compare catches x < 10 too"
+          ],
+          "caption": "a jump table"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A countdown loop tests at the bottom, the shape compilers prefer: multiply, decrement, compare with 0, jump back while not equal. Five passes leave 5! = 120.",
+         "fig": {
+          "kind": "algo",
+          "mode": "asm",
+          "code": [
+           "mov $1, %rax",
+           "mov $5, %rcx",
+           "top:",
+           "imul %rcx, %rax",
+           "sub $1, %rcx",
+           "cmp $0, %rcx",
+           "jne top"
+          ],
+          "regs": {
+           "rax": 0,
+           "rcx": 0
+          },
+          "step": 2,
+          "caption": "a do-while: the test sits after the body",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 22,
+           "step": 1,
+           "label": "instructions"
+          }
+         }
         }
        ]
       }
@@ -45595,6 +46369,132 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "An address splits into tag, set index and block offset. A direct-mapped cache has one line per set, so 0, 64 and 128, all in set 0, keep evicting each other.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cache",
+          "sets": 4,
+          "ways": 1,
+          "block": 16,
+          "trace": [
+           0,
+           4,
+           64,
+           0,
+           128,
+           16,
+           0
+          ],
+          "step": 3,
+          "caption": "4 sets × 1 way × 16-byte blocks",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 7,
+           "step": 1,
+           "label": "accesses"
+          }
+         }
+        },
+        {
+         "say": "Same 64 bytes as two sets of two ways, with LRU replacement: 0 survives the 64, and hits go from 1 to 3. Conflict misses are the ones associativity removes.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cache",
+          "sets": 2,
+          "ways": 2,
+          "block": 16,
+          "trace": [
+           0,
+           4,
+           64,
+           0,
+           128,
+           16,
+           0
+          ],
+          "caption": "2 sets × 2 ways"
+         },
+         "ask": {
+          "q": "A miss on the very first touch of a block is",
+          "opts": [
+           "compulsory: no cache of any size avoids it",
+           "a conflict miss"
+          ],
+          "correct": 0,
+          "why": "Cold misses happen once per block; only prefetching hides them."
+         }
+        },
+        {
+         "say": "Traversal order is a cache decision. Reading int a[4][8] row by row through this cache hits 24 of 32; column by column, 0.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cache",
+          "sets": 4,
+          "ways": 1,
+          "block": 16,
+          "trace": [
+           0,
+           32,
+           64,
+           96,
+           4,
+           36,
+           68,
+           100,
+           8,
+           40,
+           72,
+           104,
+           12,
+           44,
+           76,
+           108,
+           16,
+           48,
+           80,
+           112,
+           20,
+           52,
+           84,
+           116,
+           24,
+           56,
+           88,
+           120,
+           28,
+           60,
+           92,
+           124
+          ],
+          "step": 32,
+          "caption": "column order: strided by 32 bytes",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 32,
+           "step": 1,
+           "label": "accesses"
+          }
+         }
+        },
+        {
+         "say": "Splitting address 200 for 16-byte blocks and 4 sets: the low 4 bits are the offset, the next 2 the set, the rest the tag.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "200 = 11001000₂",
+           "offset = 200 mod 16 = 8",
+           "block = 12; set = 12 mod 4 = 0",
+           "tag = 12 div 4 = 3"
+          ],
+          "caption": "tag | index | offset"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -45693,6 +46593,93 @@ const EMBEDDED={
          "src": "cs107/authored:memory-hierarchy",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Row order uses every int in each 16-byte block before moving on: one miss, three hits. That is spatial locality.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cache",
+          "sets": 4,
+          "ways": 1,
+          "block": 16,
+          "trace": [
+           0,
+           4,
+           8,
+           12,
+           16,
+           20,
+           24,
+           28,
+           32,
+           36,
+           40,
+           44,
+           48,
+           52,
+           56,
+           60,
+           64,
+           68,
+           72,
+           76,
+           80,
+           84,
+           88,
+           92,
+           96,
+           100,
+           104,
+           108,
+           112,
+           116,
+           120,
+           124
+          ],
+          "caption": "row order: 24 hits of 32"
+         }
+        },
+        {
+         "say": "Average access time nests level by level with LOCAL miss rates: L1 2 cycles, missing 4%; L2 12 cycles, missing 25% of what reaches it; memory 120.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "AMAT = t₁ + m₁ (t₂ + m₂ · t_mem)",
+           "= 2 + 0.04 · (12 + 0.25 · 120)",
+           "= 2 + 0.04 · 42",
+           "= 3.68 cycles"
+          ],
+          "caption": "average memory access time"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Temporal locality is reuse soon: a loop's accumulator, the top of the stack. Blocking a matrix multiply keeps a tile in cache long enough to be reused.",
+         "ask": {
+          "q": "Doubling L2's size lowers its local miss rate from 25% to 15%. AMAT becomes",
+          "opts": [
+           "2 + 0.04 · (12 + 0.15 · 120) = 3.2",
+           "3.68 − 0.10 = 3.58"
+          ],
+          "correct": 0,
+          "why": "The improvement enters through L1's misses only: 0.04 · 0.10 · 120 = 0.48 cycles saved."
+         }
+        },
+        {
+         "say": "The hierarchy in one line each.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "registers: ~0 cycles",
+           "L1: a few cycles, tens of KiB",
+           "L2/L3: tens of cycles, MiB",
+           "DRAM: ~100+ cycles, GiB"
+          ],
+          "caption": "the memory mountain"
+         },
+         "steps": 4
         }
        ]
       }
