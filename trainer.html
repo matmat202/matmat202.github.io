@@ -148,6 +148,9 @@ button:disabled{opacity:.55;cursor:default}
 /* Confident and wrong takes the margin red, because it IS the correction mark -- the
    same ink the page already uses for a wrong answer and a level drop. */
 .fb.cocky{border-color:var(--no)}
+/* The reveal in a cross-course session: which course the question came from, said only
+   after the answer, in body ink because it is the point of the exercise, not a footnote. */
+.fromline{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
 .calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
   margin:2px 0 2px;font-variant-numeric:tabular-nums}
 /* The "I guessed" toggle. Pressed reads as a state, not a colour alone: the label changes,
@@ -883,6 +886,7 @@ function home(){
    </div>
    <div class="rowbtns" style="margin-bottom:16px">
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
+     ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
      <button id="go-how">How this works</button>
@@ -917,6 +921,8 @@ function home(){
     save(); render();
   };
   document.getElementById("go-mixed").onclick=()=>startMixed();
+  const gx=document.getElementById("go-cross");
+  if(gx) gx.onclick=()=>startCross();
   const gp=document.getElementById("go-plan");
   if(gp) gp.onclick=()=>{view={name:"plan"};render();};
   document.getElementById("go-exams").onclick=()=>{view={name:"exams"};render();};
@@ -1162,6 +1168,59 @@ function startMixed(){
     "Drawn across units — on the exam, nothing is labelled.", false);
 }
 
+/* MIXED REVIEW ACROSS COURSES. Mixed review above stays inside one course, so the one
+   thing a real exam makes you do that it cannot train is RECOGNISE which tool a question
+   wants: on the paper, nothing says "this is the Bayes one". This session draws from every
+   course the learner has actually started and does not say which course a question is
+   from until it has been answered.
+
+   WHICH COURSES: only ones with at least one answered item. DATA holds fifteen, and a
+   question from a course never opened is not a recognition problem, it is an ambush.
+
+   HOW IT IS DRAWN: round-robin across courses, each course's own list ordered seen-and-
+   due, then never-seen, then the rest -- so a 65-item course cannot crowd out a 53-item one
+   (a flat shuffle of the pooled items would weight each course by its size), and what the
+   learner has already met and is due comes first. The final shuffle hides the rotation.
+
+   WHAT IT IS NOT, and the labels say so: not a practice exam for any course. It sets no
+   clock, claims no course's weighting, and the results report each course separately,
+   because a single score across Stats 200 and CS 107 measures nothing anyone sits. */
+function crossCourses(){
+  const seen=new Set();
+  for(const r of locatedItems()) if(S.items[r.q.id]) seen.add(r.c);
+  return DATA.courses.filter(c=>seen.has(c));
+}
+function crossDraw(n){
+  const cs=crossCourses(); if(cs.length<2) return [];
+  const now=Date.now(), rank=r=>{ const it=S.items[r.q.id];
+    return it ? (it.due<=now ? 0 : 2) : 1; };
+  const lists=shuffle(cs).map(c=>{
+    const mine=shuffle(locatedItems().filter(r=>r.c===c));
+    return mine.sort((a,b)=>rank(a)-rank(b));   // stable: the shuffle survives within a rank
+  });
+  const out=[];
+  for(let k=0; out.length<n && lists.some(l=>k<l.length); k++)
+    for(const l of lists){ if(out.length>=n) break; if(k<l.length) out.push(l[k]); }
+  return shuffle(out);
+}
+function startCross(){
+  const rows=crossDraw(12); if(!rows.length) return;
+  const names=crossCourses().map(c=>c.course);
+  startSession(rows.map(r=>r.q), "Across courses",
+    `From ${names.join(", ")}. Not a practice exam for any one of them: the course is hidden until you answer, because knowing WHICH tool applies is the skill.`, false);
+  sess.cross=true;
+  sess.from={}; for(const r of rows) sess.from[r.q.id]={course:r.c.course, where:r.where};
+}
+/* Per-course tally for a cross-course session, in the order the courses were met. */
+function crossTally(){
+  const t=new Map();
+  for(const x of sess.answers){
+    const c=(sess.from[x.q.id]||{}).course||"?";
+    const v=t.get(c)||{n:0,right:0}; v.n++; if(x.ok) v.right++; t.set(c,v);
+  }
+  return [...t].map(([c,v])=>`${c} ${v.right}/${v.n}`).join(" · ");
+}
+
 let sess=null;
 function startSession(items, title, idea, examMode, readText, key, minutes){
   stopClock();                     // a previous exam's interval must never outlive it
@@ -1371,6 +1430,7 @@ function answer(q,a){
        would never have chosen to revise.</div>` : "";
   document.getElementById("fb").innerHTML=
     `${cocky}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
+     ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b></div>`:""}
      <div class="src">source: ${esc(q.src)}</div>
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>`;
@@ -1441,7 +1501,7 @@ function resultsView(){
    <div class="bar"><span class="pill">${r} / ${n} right</span>
      <span class="pill">XP <b>${S.xp}</b></span>
      ${streakPill()}</div>
-   ${levelChange()}
+   ${sess.cross?`<p class="src" id="crosstally">By course: ${esc(crossTally())}</p>`:levelChange()}
    ${sess.exam&&sess.expired?`<div class="note"><b>Time.</b> The ${unreached} question${
        unreached===1?"":"s"} you did not reach ${unreached===1?"is":"are"} left ungraded and
        unscheduled — not reaching one is not the same as getting it wrong, so nothing has
@@ -1456,6 +1516,7 @@ function resultsView(){
          tex(x.q.kind==="mcq" ? x.q.options[x.a].f
             : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. `)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
+       ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${esc(sess.from[x.q.id].where)}</div>`:""}
        <div class="src">source: ${esc(x.q.src)}</div>
        ${x.ok?`<div class="rowbtns">${guessBtn(x,"guess-"+k)}</div>`:""}
      </div>`).join("") || `<div class="card">Nothing missed.</div>`}
