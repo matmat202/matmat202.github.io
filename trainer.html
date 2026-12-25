@@ -1307,8 +1307,25 @@ const TF_SPACING = { "\u0302": "\u02c6", "\u0303": "\u02dc", "\u0304": "\u00af" 
 /* A TALL base (β θ δ λ ξ ζ: ascenders) would swallow an accent drawn at x-height, so its
    accent is raised 0.3em, and a zero-width space carries the baseline back down --
    a dy moves the text position for everything after it, struck spans included. */
+/* A RUN of super/subscripts (ⁿ⁻ᵏ, ⁻¹, ²ₙ₋₁, ²³) gives each small glyph a full 0.6em cell,
+   so it reads as spaced-out letters: '365²³' looked like '365² ³' (render, 2026-12-25).
+   The run is tightened by TF_SUPK em per glyph, and the width it gave up is handed back
+   by a zero-width space at the END OF ITS WORD (before the next space or column symbol),
+   where it widens a gap that is already there: handed back right after the run it read
+   '(XᵀX)⁻¹ XᵀY'. Each word keeps the advance cols() counted, so a hand-aligned column
+   and a text-anchor="middle" label stay where they were. */
+const TF_SUPK = 0.15;
+const TF_SUPRUN = /[\u00b2\u00b3\u00b9\u1d2c-\u1d6a\u1d9c-\u1dbf\u2070-\u209f]{2,}/g;
+function tfSupRuns(esc) {
+  return esc.split(/([ =\u2192\u2014\u2248\u21d2\u2190])/).map(word => {
+    let n = 0;
+    const w = word.replace(TF_SUPRUN, run => (n += [...run].length,
+      `<tspan letter-spacing="-${TF_SUPK}em">${run}</tspan>`));
+    return n ? `${w}<tspan dx="${+(n * TF_SUPK).toFixed(2)}em">\u200b</tspan>` : w;
+  }).join("");
+}
 function tfAccents(txt) {
-  return tfEsc(txt).replace(/([\u0370-\u03ff])([\u0302-\u0304])/g, (m, base, mark) =>
+  return tfSupRuns(tfEsc(txt)).replace(/([\u0370-\u03ff])([\u0302-\u0304])/g, (m, base, mark) =>
     /[βθδλξζ]/.test(base)
       ? `${base}<tspan dx="-0.6em" dy="-0.3em">${TF_SPACING[mark]}</tspan><tspan dy="0.3em">\u200b</tspan>`
       : `${base}<tspan dx="-0.6em">${TF_SPACING[mark]}</tspan>`);
