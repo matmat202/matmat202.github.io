@@ -11488,6 +11488,78 @@ const EMBEDDED={
          "f": "$6!=720$ line-ups, but each circular seating appears 6 times (once per rotation): $720/6=5!=120$. Answering 720 counts rotations as different seatings.",
          "unit": "seatings"
         }
+       ],
+       "teach": [
+        {
+         "say": "Two rules do nearly all the work in this unit, and the second one is the only place anybody goes wrong: multiply the choices you make in sequence, and divide by the orderings you cannot tell apart."
+        },
+        {
+         "say": "The product rule first, and it needs no justification beyond drawing it. Three shirts and four trousers is twelve outfits because every shirt meets every pair of trousers — the choices do not interact.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           3,
+           12,
+           60
+          ],
+          "labels": [
+           "3 shirts",
+           "× 4 trousers",
+           "× 5 hats"
+          ],
+          "caption": "each choice multiplies what came before"
+         }
+        },
+        {
+         "say": "Orderings next. Six distinct letters arrange $6!=720$ ways. But BANANA's letters are not distinct, and that is the whole difficulty: swapping the three A's changes nothing you can see.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "distinct arrangements of 6 letters   = 6! = 720",
+           "the three A's can be swapped 3! = 6 ways, invisibly",
+           "the two N's can be swapped 2! = 2 ways, invisibly",
+           "BANANA strings = 6! / (3! · 2!) = 60"
+          ],
+          "caption": "divide by what you cannot distinguish"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Choosing is the same move wearing different clothes. Pick $k$ of $n$ in order, then divide by the $k!$ orders of each group you picked — because a committee does not care who was named first.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "ordered picks of k from n  = n(n−1)…(n−k+1)",
+           "each group of k was counted k! times, once per order",
+           "C(n,k) = n(n−1)…(n−k+1) / k!  =  n! / (k!(n−k)!)"
+          ],
+          "caption": "the same division, applied to order"
+         },
+         "steps": 3
+        },
+        {
+         "say": "And here are all ten of them for $n=5$, $k=2$, so the formula has something to be true ABOUT. Count them: $5\\\\cdot4/2=10$.",
+         "fig": {
+          "kind": "enumerate",
+          "N": 5,
+          "n": 2,
+          "mark": [],
+          "caption": "every 2-subset of 5, all ten"
+         }
+        },
+        {
+         "say": "So the whole unit is one question asked twice: what am I multiplying, and what am I over-counting? If you can answer both, you do not need to remember which formula has the factorial on the bottom.",
+         "ask": {
+          "q": "You arrange the letters of SUCCESS. What do you divide 7! by?",
+          "opts": [
+           "3! · 2!  (three S's, two C's)",
+           "7!  (all the letters)",
+           "nothing"
+          ],
+          "correct": 0,
+          "why": "SUCCESS has three S's and two C's, and swapping identical letters changes nothing visible. The U and the E appear once each and contribute 1! = 1, which is why they are easy to forget and harmless to include."
+         }
+        }
        ]
       },
       {
@@ -11566,6 +11638,74 @@ const EMBEDDED={
          "tag": "compute",
          "f": "Complement: no six in 4 rolls is $(5/6)^4\\approx0.4823$, so at least one is $\\approx0.5177$. Adding $\\frac16$ four times gives $\\frac46$, which counts rolls with two sixes twice. Push it to 7 rolls and that method claims a probability over 1.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "When every outcome is equally likely, probability stops being a new idea and becomes a ratio of two counts. Everything from the last lecture applies unchanged."
+        },
+        {
+         "say": "The move that rescues most problems is to count the OPPOSITE. 'At least one' is a mess of overlapping cases; 'none' is usually a single clean product.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(at least one)  =  1 − P(none)",
+           "and P(none) is one product, with no overlaps to fix"
+          ],
+          "caption": "the complement is the easy count"
+         }
+        },
+        {
+         "say": "The birthday problem is the standard demonstration. Counting 'some pair matches' directly means handling every overlap; counting 'all different' is one product: $365/365 \\\\times 364/365 \\\\times \\\\cdots$",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(all 23 distinct) = (365·364·…·343)/365²³ ≈ 0.493",
+           "P(some pair matches) = 1 − 0.493 ≈ 0.507"
+          ],
+          "caption": "one product, then one subtraction"
+         }
+        },
+        {
+         "say": "People find 0.507 at twenty-three astonishing, and the reason is that they are thinking about PEOPLE when the question is about PAIRS. Twenty-three people make $23\\\\cdot22/2=253$ pairs, and each one is a chance to match.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.027,
+           0.117,
+           0.507,
+           0.891,
+           0.994
+          ],
+          "labels": [
+           "5",
+           "10",
+           "23",
+           "40",
+           "60"
+          ],
+          "caption": "P(some match) against the number of people"
+         },
+         "ask": {
+          "q": "Why does 23 suffice for a coin-flip chance?",
+          "opts": [
+           "23 people make 253 pairs",
+           "23 is about 365 divided by 16"
+          ],
+          "correct": 0,
+          "why": "The count that matters grows quadratically: pairs, not people. Comparing 23 against 365 is comparing the wrong two numbers, which is exactly why the answer feels wrong."
+         }
+        },
+        {
+         "say": "When the cases DO overlap, inclusion–exclusion is the repair: add the pieces, subtract what you counted twice, add back what you subtracted twice.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(A ∪ B) = P(A) + P(B) − P(A ∩ B)",
+           "three sets: + singles − pairs + triple"
+          ],
+          "caption": "each layer fixes the previous layer's over-count"
+         }
         }
        ]
       }
@@ -11678,6 +11818,81 @@ const EMBEDDED={
          ],
          "correct": 0
         }
+       ],
+       "teach": [
+        {
+         "say": "Conditioning is not a formula, it is a change of world. $P(A\\\\mid B)$ throws away every outcome where $B$ is false and renormalises what is left — which is all the division by $P(B)$ is doing."
+        },
+        {
+         "say": "Bayes' rule just flips which condition you have. It follows from writing the joint probability two ways and setting them equal; there is nothing in it beyond that.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(A ∩ B) = P(A|B) P(B)   and   P(A ∩ B) = P(B|A) P(A)",
+           "so  P(A|B) P(B) = P(B|A) P(A)",
+           "P(A|B) = P(B|A) P(A) / P(B)"
+          ],
+          "caption": "one joint probability, written both ways"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Now the case that makes it matter. A disease affects 1 in 100. A test catches 90% of cases and false-alarms on 5% of healthy people. Someone tests positive. Most people answer about 90%."
+        },
+        {
+         "say": "Do not use the formula yet. Take ten thousand people and just count. A hundred are sick and ninety of them test positive; nine thousand nine hundred are healthy and four hundred and ninety-five of them also test positive.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            90,
+            10
+           ],
+           [
+            495,
+            9405
+           ]
+          ],
+          "rowlab": [
+           "sick",
+           "healthy"
+          ],
+          "collab": [
+           "test +",
+           "test −"
+          ],
+          "mode": "observed",
+          "caption": "ten thousand people, counted"
+         }
+        },
+        {
+         "say": "So of the 585 positives, only 90 are actually sick: about 15%. The test is not wrong and 90% was not the wrong number — it was the answer to a different question, $P(+\\\\mid \\\\text{sick})$ rather than $P(\\\\text{sick}\\\\mid +)$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(sick | +) = 90 / (90 + 495) = 90/585 ≈ 0.154",
+           "formula: (0.9)(0.01) / [ (0.9)(0.01) + (0.05)(0.99) ]",
+           "        = 0.009 / 0.0585 ≈ 0.154"
+          ],
+          "caption": "the counting and the formula agree, as they must"
+         },
+         "steps": 3
+        },
+        {
+         "say": "The false positives swamp the true ones because there are ninety-nine times as many healthy people to draw them from. A rare disease makes the base rate, not the accuracy, the thing that decides what a positive means.",
+         "ask": {
+          "q": "The same test is used where prevalence is 30% instead of 1%. P(sick | +):",
+          "opts": [
+           "rises a lot",
+           "is unchanged — it is a property of the test"
+          ],
+          "correct": 0,
+          "why": "At 30% prevalence the counting gives 270 true positives against 350 false ones, so P(sick|+) is about 0.44 rather than 0.154. The test's sensitivity and false-alarm rate never changed; the population did."
+         }
+        },
+        {
+         "say": "The same confusion wearing a wig is the prosecutor's fallacy: 'the chance of this DNA match by coincidence is one in a million, so there is a one in a million chance he is innocent'. Those are the two conditionals again, swapped."
+        }
        ]
       },
       {
@@ -11772,6 +11987,89 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Most hard probabilities are easy once you split the world into cases you can compute separately. The law of total probability is that split, and it is the denominator of every Bayes calculation you did last lecture.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "if B₁ … Bₙ partition the world,",
+           "P(A) = Σᵢ P(A | Bᵢ) P(Bᵢ)"
+          ],
+          "caption": "each case, weighted by how likely that case is"
+         }
+        },
+        {
+         "say": "Server A takes 60% of the traffic and fails 2% of the time; server B takes 40% and fails 5%. The overall failure rate is not the average of 2% and 5%.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.02,
+           0.05,
+           0.032,
+           0.035
+          ],
+          "labels": [
+           "A: 2%",
+           "B: 5%",
+           "weighted",
+           "plain avg"
+          ],
+          "caption": "the weighted answer is not the plain average"
+         }
+        },
+        {
+         "say": "It is $0.6\\\\cdot0.02+0.4\\\\cdot0.05=0.032$, and the weights are the traffic shares. A plain average of $0.035$ would be right only if the servers took equal traffic — it quietly assumes the thing you were given numbers for.",
+         "ask": {
+          "q": "When does the plain average of the two rates give the right answer?",
+          "opts": [
+           "when the two cases are equally likely",
+           "never",
+           "always"
+          ],
+          "correct": 0,
+          "why": "A plain average IS a weighted average with equal weights. It is not a different method, it is the same method with an assumption you did not check."
+         }
+        },
+        {
+         "say": "Conditional independence is independence inside one of those conditioned worlds, and it is genuinely a different property — it neither implies plain independence nor follows from it."
+        },
+        {
+         "say": "Two fair coins are independent. Told that exactly one came up heads, they are not: learning the first is heads now settles the second completely. Conditioning created a dependence that was not there.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            1,
+            1
+           ],
+           [
+            1,
+            1
+           ]
+          ],
+          "rowlab": [
+           "H first",
+           "T first"
+          ],
+          "collab": [
+           "H second",
+           "T second"
+          ],
+          "mode": "observed",
+          "caption": "four equally likely outcomes, before conditioning"
+         },
+         "ask": {
+          "q": "Conditioning on 'exactly one head' leaves which outcomes?",
+          "opts": [
+           "HT and TH only",
+           "all four, reweighted"
+          ],
+          "correct": 0,
+          "why": "HH and TT are eliminated outright. Within what remains the two flips are perfectly anti-correlated, which is as dependent as two variables get."
+         }
         }
        ]
       }
@@ -11876,6 +12174,96 @@ const EMBEDDED={
          "f": "$\\lambda=np=2$, so $P(X\\ge2)=1-e^{-2}(1+2)\\approx0.594$. The exact binomial gives 0.5943, so the approximation is excellent when $n$ is large and $p$ small. Answering $1-e^{-2}\\approx0.865$ computes 'at least one' and forgets to subtract $P(X=1)$.",
          "unit": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Before reaching for any formula, name the experiment. Almost every mistake in this unit is a right formula applied to the wrong experiment, and no amount of algebra recovers from that."
+        },
+        {
+         "say": "Three questions settle it. Is the number of trials FIXED, or are you waiting for something? Is the count of successes in trials, or of arrivals in an interval? And does drawing change what is left?",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "fixed n trials, same p            →  Binomial(n, p)",
+           "waiting for the first success     →  Geometric(p)",
+           "arrivals at rate λ per interval    →  Poisson(λ)",
+           "drawing WITHOUT replacement       →  Hypergeometric"
+          ],
+          "caption": "name the experiment, then the formula follows"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The binomial's formula is just last week's counting with probabilities attached: choose WHICH trials succeeded, then multiply the probability of one such pattern.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.0282,
+           0.1211,
+           0.2335,
+           0.2668,
+           0.2001,
+           0.1029,
+           0.0368,
+           0.009,
+           0.0014
+          ],
+          "labels": [
+           "0",
+           "1",
+           "2",
+           "3",
+           "4",
+           "5",
+           "6",
+           "7",
+           "8"
+          ],
+          "caption": "Binomial(10, 0.3): C(10,k) counts the patterns"
+         }
+        },
+        {
+         "say": "Poisson is what a binomial becomes when $n$ is huge and $p$ tiny with $np=\\lambda$ fixed — which is why it models rare events in an interval, and why its mean and variance are the same number.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.0498,
+           0.1494,
+           0.224,
+           0.224,
+           0.168,
+           0.1008,
+           0.0504,
+           0.0216,
+           0.0081
+          ],
+          "labels": [
+           "0",
+           "1",
+           "2",
+           "3",
+           "4",
+           "5",
+           "6",
+           "7",
+           "8"
+          ],
+          "caption": "Poisson(3): mean 3, variance 3"
+         },
+         "ask": {
+          "q": "Binomial(1000, 0.003) is well approximated by:",
+          "opts": [
+           "Poisson(3)",
+           "Poisson(0.003)",
+           "Normal(3, 3)"
+          ],
+          "correct": 0,
+          "why": "lambda = np = 3. Poisson(0.003) confuses lambda with p, and while a normal approximation also exists it is poor in the tails for a mean this small, where the distribution is still visibly skewed."
+         }
+        },
+        {
+         "say": "Hypergeometric is the one people forget exists. Drawing without replacement changes the remaining pool, so the trials are not independent and the binomial is simply the wrong model — close when the pool is large, wrong when it is not."
+        }
        ]
       },
       {
@@ -11969,6 +12357,61 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$P(\\max\\le m)=(m/6)^2$, so $P(\\max=m)=\\frac{2m-1}{36}$ and $E=\\sum_m m\\frac{2m-1}{36}=\\frac{161}{36}\\approx4.472$. Answering 3.5 is one die's mean. Answering 6 is the most the max can be, not its average.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Expectation is linear, always, and the word that matters is ALWAYS: $E[X+Y]=E[X]+E[Y]$ holds even when $X$ and $Y$ are tangled together. That is the single most useful fact in the course."
+        },
+        {
+         "say": "Its power shows up with indicators. Turn the thing you want to count into a sum of 0/1 variables, take expectations one at a time, and dependence between them simply does not arise.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "want: expected matching PAIRS among 30 people",
+           "give each of the C(30,2) = 435 pairs an indicator Iᵢ",
+           "E[Iᵢ] = 1/365 for every pair",
+           "E[Σ Iᵢ] = Σ E[Iᵢ] = 435/365 ≈ 1.19"
+          ],
+          "caption": "the pairs share people; it does not matter"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Those indicators are badly dependent — pairs overlap, so knowing one matched makes its neighbours more likely. Linearity does not care. Finding the full distribution of the count would be genuinely hard; finding its mean took one line.",
+         "ask": {
+          "q": "Why may we add E[Iᵢ] despite the indicators being dependent?",
+          "opts": [
+           "linearity of expectation needs no independence",
+           "because 435 is large enough for the dependence to wash out"
+          ],
+          "correct": 0,
+          "why": "Linearity is a property of the integral, not of the joint distribution. Independence is what you need for VARIANCES to add, which is the next slide and a different claim entirely."
+         }
+        },
+        {
+         "say": "Variance is where independence starts to matter, and where the shift-versus-scale asymmetry trips people. Adding a constant moves the whole distribution and changes nothing about its spread; multiplying stretches it, and the variance picks up the SQUARE.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Var(aX + b) = a² Var(X)    — b vanishes, a squared",
+           "SD(aX + b) = |a| SD(X)    — the honest scale"
+          ],
+          "caption": "a shift is invisible to spread"
+         }
+        },
+        {
+         "say": "And the standard deviation is the one to quote, because it carries the same units as the data. A variance in squared dollars is a number nobody has intuition about.",
+         "ask": {
+          "q": "X has SD 4. What is the SD of 3X + 10?",
+          "opts": [
+           "12",
+           "22",
+           "46"
+          ],
+          "correct": 0,
+          "why": "The +10 does nothing to spread and the 3 multiplies it: 3 x 4 = 12. Working in variances gives 9 x 16 = 144, whose root is the same 12 — a useful check that you squared the right thing."
+         }
         }
        ]
       }
@@ -12089,6 +12532,79 @@ const EMBEDDED={
          "f": "Total area must be 1: $\\int_0^3 cx\\,dx=4.5c=1$, so $c=\\frac29\\approx0.222$. Answering $\\frac13$ makes the density's PEAK $f(3)$ equal 1. That is not the rule: a density may exceed 1, and only its integral is fixed.",
          "unit": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A density is not a probability, and the whole unit depends on taking that seriously. Probability is AREA under the curve; the height is a rate.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "shade": [
+           -1,
+           1
+          ],
+          "caption": "the shaded AREA is the probability, not the height"
+         }
+        },
+        {
+         "say": "Which is why a single point has probability zero — an interval of width zero encloses no area — and why asking for $P(X=3)$ of a continuous variable is a category error rather than a hard computation."
+        },
+        {
+         "say": "And it is why $f(x)$ may exceed 1 without anything being wrong. Uniform on $[0,\\,0.25]$ has height 4 everywhere, because it must enclose area 1 over a base of only a quarter.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           4.0,
+           1.0,
+           0.5
+          ],
+          "labels": [
+           "on [0, 0.25]",
+           "on [0, 1]",
+           "on [0, 2]"
+          ],
+          "caption": "the height of a uniform density, by width"
+         },
+         "ask": {
+          "q": "A density reaches 4 at some point. This means:",
+          "opts": [
+           "nothing is wrong — it is a rate, not a probability",
+           "the density is invalid",
+           "P(X = that point) = 4"
+          ],
+          "correct": 0,
+          "why": "Probability per unit length can be any non-negative number. The only constraint is that the total area is 1, which a tall narrow density satisfies as easily as a short wide one."
+         }
+        },
+        {
+         "say": "Moments are integrals rather than sums, and nothing else changes. For Uniform(0,1), $E[X]=\\tfrac12$ and $E[X^2]=\\tfrac13$, so the variance is $\\tfrac13-\\tfrac14=\\tfrac1{12}$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E[X]   = ∫ x f(x) dx            = 1/2",
+           "E[X²]  = ∫₀¹ x² dx              = 1/3",
+           "Var(X) = E[X²] − (E[X])²       = 1/3 − 1/4 = 1/12"
+          ],
+          "caption": "the same definition, with an integral"
+         },
+         "steps": 3
+        },
+        {
+         "say": "The exponential is the waiting time at a constant rate, and it has the property that makes it either elegant or infuriating: having already waited tells you nothing. $P(X>s+t\\mid X>s)=P(X>t)$, exactly.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "df": 2,
+          "shade": 2.0,
+          "caption": "an exponential tail: the rate never ages"
+         }
+        }
        ]
       },
       {
@@ -12167,6 +12683,95 @@ const EMBEDDED={
          "tag": "compute",
          "f": "A sum of independent normals is normal, with means adding and VARIANCES adding: $X+Y\\sim N(3,\\,9)$, so $\\sigma=3$ and $z=(6-3)/3=1$, giving $0.1587$. Adding the standard deviations ($2+\\sqrt5\\approx4.24$) gives $z\\approx0.71$ and $0.239$.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "The normal is written $N(\\mu,\\sigma^2)$ — with the VARIANCE second, not the standard deviation. Nearly every table error in this course starts by forgetting which one is written there.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 0,
+            "label": "μ"
+           }
+          ],
+          "caption": "N(μ, σ²): the second slot is σ²"
+         }
+        },
+        {
+         "say": "Standardising is the only technique. Subtract the mean and divide by the STANDARD DEVIATION, and whatever you had becomes a standard normal you can look up.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Z = (X − μ) / σ        where σ = √(variance)",
+           "P(X > x) = P( Z > (x − μ)/σ )"
+          ],
+          "caption": "divide by σ, never by σ²"
+         }
+        },
+        {
+         "say": "Worked: $X\\sim N(10,4)$, and $P(X>12)$. The variance is 4, so the standard deviation is 2, and $z=(12-10)/2=1$, giving about $0.159$.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 1.0,
+            "label": "z = 1"
+           }
+          ],
+          "shade": 1.0,
+          "caption": "P(Z > 1) ≈ 0.159"
+         }
+        },
+        {
+         "say": "Dividing by the 4 instead gives $z=0.5$ and $0.309$ — nearly double, and a plausible-looking answer, which is what makes it dangerous. It is the most common normal-table mistake and it leaves no trace.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 0.5,
+            "label": "z = 0.5"
+           }
+          ],
+          "shade": 0.5,
+          "caption": "the same question, divided by the variance"
+         },
+         "ask": {
+          "q": "X ~ N(50, 9). One standard deviation above the mean is:",
+          "opts": [
+           "53",
+           "59",
+           "50 + 9/2"
+          ],
+          "correct": 0,
+          "why": "The variance is 9, so sigma is 3. Reading the 9 as a standard deviation puts the point three times too far out, and the answer will still look like a sensible number."
+         }
+        },
+        {
+         "say": "Three landmarks are worth memorising because they let you sanity-check any answer: about 68% within one standard deviation, 95% within $1.96$, and 99.7% within three.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "shade": [
+           -1.96,
+           1.96
+          ],
+          "area": 0.95,
+          "caption": "95% lies within ±1.96σ"
+         }
         }
        ]
       }
@@ -12265,6 +12870,64 @@ const EMBEDDED={
          "f": "Covariance is bilinear and ignores constant shifts: $\\operatorname{Cov}(2X+1,3Y-4)=2\\cdot3\\cdot\\operatorname{Cov}(X,Y)=9$. Answering 54 squares the constants as a variance would. That rule applies to $\\operatorname{Cov}(aX,aX)$, where both slots carry the same $a$.",
          "unit": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Covariance measures linear co-movement and nothing else. That last clause is the whole lecture.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.9,
+          "intercept": 0.2,
+          "spread": 0.6,
+          "n": 18,
+          "seed": 5,
+          "show": [
+           "fit"
+          ],
+          "caption": "positive covariance: they move together"
+         }
+        },
+        {
+         "say": "Independence forces the covariance to zero. The converse is false, and the standard counterexample is worth carrying: $X$ uniform on $(-1,1)$ with $Y=X^2$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Cov(X, Y) = E[XY] − E[X]E[Y]",
+           "         = E[X³] − 0 · E[X²]",
+           "         = 0          by symmetry of X about 0",
+           "yet Y is a FUNCTION of X — as dependent as possible"
+          ],
+          "caption": "zero covariance rules out only a LINE"
+         },
+         "steps": 4
+        },
+        {
+         "say": "For sums, the cross term is where the information lives, and the sign in front of it follows the sign in the sum.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Var(X + Y) = Var X + Var Y + 2 Cov(X, Y)",
+           "Var(X − Y) = Var X + Var Y − 2 Cov(X, Y)"
+          ],
+          "caption": "same variances, opposite cross term"
+         }
+        },
+        {
+         "say": "So for INDEPENDENT variables the variances add even in a difference — because the minus sign gets squared on the way in. Subtracting two independent measurements makes the result noisier, not quieter.",
+         "ask": {
+          "q": "X and Y independent, each with variance 9. Var(X − Y) is:",
+          "opts": [
+           "18",
+           "0",
+           "9"
+          ],
+          "correct": 0,
+          "why": "Var(-Y) = (-1)^2 Var(Y) = 9, and with zero covariance the two add to 18. The intuition that differences cancel noise is the one this kills."
+         }
+        },
+        {
+         "say": "And standard deviations never add, in either direction. Add the variances, then take the square root once at the end — adding the SDs of two independent variables overstates the spread every time."
+        }
        ]
       },
       {
@@ -12343,6 +13006,76 @@ const EMBEDDED={
          "tag": "compute",
          "f": "The sample mean has standard error $6/\\sqrt{36}=1$, so $z=(11.5-10)/1=1.5$ and $P(Z>1.5)\\approx0.0668$. Using the single draw's SD 6 gives $z=0.25$ and $\\approx0.40$, which is the probability for ONE draw, not for the average.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A sum of many independent pieces forgets what the pieces looked like. That is the central limit theorem, and the honest version of it is narrower than the one most people carry."
+        },
+        {
+         "say": "First the bookkeeping, which needs no theorem: for $n$ i.i.d. pieces the mean adds and so does the variance, so the SPREAD grows like $\\sqrt n$ rather than like $n$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E[S]   = nμ",
+           "Var(S) = nσ²",
+           "SD(S)  = √n · σ        — not nσ"
+          ],
+          "caption": "the sum grows faster than its spread"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Now watch it happen. These are sample means from a visibly skewed population; drag the sample size and the pile becomes symmetric even though the population never changes.",
+         "fig": {
+          "kind": "sampling",
+          "n": 4,
+          "reps": 70,
+          "shape": "skew",
+          "stat": "mean",
+          "seed": 7,
+          "caption": "means of n draws from a skewed population",
+          "control": {
+           "field": "n",
+           "min": 2,
+           "max": 60,
+           "step": 1,
+           "label": "n"
+          }
+         }
+        },
+        {
+         "say": "The theorem is about the SUM or the AVERAGE, never about the data. A bigger sample does not make the observations normal — it makes the thing you computed from them normal, and those are different objects.",
+         "ask": {
+          "q": "With n = 500 draws from a heavily skewed population:",
+          "opts": [
+           "the sample MEAN is near-normal; the data stay skewed",
+           "both become normal",
+           "neither does"
+          ],
+          "correct": 0,
+          "why": "The histogram of the data converges to the population's own shape, skew and all. It is the sampling distribution of the mean that is converging to a normal, and conflating the two is the most common misreading of the CLT."
+         }
+        },
+        {
+         "say": "Worked: a hundred i.i.d. pieces with mean 1 and variance 1. Then $E[S]=100$ and $SD(S)=10$, so $P(S>120)$ is about $P(Z>2)\\approx0.023$.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 2.0,
+            "label": "z = 2"
+           }
+          ],
+          "shade": 2.0,
+          "caption": "two standard deviations above a mean of 100"
+         }
+        },
+        {
+         "say": "When you cannot assume a shape at all, the crude bounds still hold: Markov needs only a non-negative variable and a mean, Chebyshev needs a variance. They are weak on purpose, and weak bounds that always hold are worth having."
         }
        ]
       }
@@ -12451,6 +13184,59 @@ const EMBEDDED={
          "f": "$L(\\theta)=\\theta^{-3}$ when $\\theta\\ge\\max x_i$ and 0 otherwise, so it DECREASES in $\\theta$ and is maximised at the boundary $\\hat\\theta=\\max x_i=3.5$. Setting $L'(\\theta)=0$ finds nothing: the maximum is at the edge of the support, not at a stationary point. Answering $2\\bar x=5.0$ is the method-of-moments estimate.",
          "unit": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Given data and a model with an unknown parameter, the likelihood asks a simple question of every candidate value: how probable would MY data have been, if this were the truth?"
+        },
+        {
+         "say": "Here is that question answered for every $p$ at once, after seven heads in ten flips. The peak is the maximum likelihood estimate, and the curve's width is how much the data narrowed things down.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.0,
+           0.009,
+           0.1172,
+           0.2668,
+           0.0574
+          ],
+          "labels": [
+           "p=.1",
+           "p=.3",
+           "p=.5",
+           "p=.7",
+           "p=.9"
+          ],
+          "caption": "P(7 heads in 10 | p), for five candidate p"
+         }
+        },
+        {
+         "say": "Maximising a product is awkward, so take the log first. The logarithm is increasing, so it moves the peak nowhere — it only turns a product into a sum you can differentiate.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "L(p)  = pᵏ (1−p)ⁿ⁻ᵏ",
+           "LL(p) = k log p + (n−k) log(1−p)",
+           "LL′(p) = k/p − (n−k)/(1−p) = 0",
+           "⇒  p̂ = k/n"
+          ],
+          "caption": "the answer you would have guessed, derived"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Getting $k/n$ for a coin feels like a lot of work for an obvious answer, and that is the point: the method returns the obvious thing where you have intuition, which is why you can trust it where you have none.",
+         "ask": {
+          "q": "Why maximise the LOG likelihood rather than the likelihood?",
+          "opts": [
+           "the log is increasing, so the argmax is unchanged",
+           "the log is easier to compute",
+           "it makes the estimate unbiased"
+          ],
+          "correct": 0,
+          "why": "It is purely a convenience of differentiation: sums differentiate term by term where products need the product rule repeatedly. It changes nothing about the answer, and nothing about bias either way."
+         }
+        }
        ]
       },
       {
@@ -12529,6 +13315,103 @@ const EMBEDDED={
          "tag": "compute",
          "f": "Posterior Beta$(17,13)$, mean $\\frac{17}{30}\\approx0.567$. Compare Beta(2,2)'s 0.643 on the same data: the prior is worth 20 pseudo-flips here, so 10 real flips move it only part of the way from 0.5 toward 0.7.",
          "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Maximum likelihood asks which parameter best explains the data. The Bayesian question is different: it treats the parameter as uncertain and asks what you should believe after seeing the data, given what you believed before."
+        },
+        {
+         "say": "For a coin, a Beta prior is CONJUGATE — the posterior is another Beta, so the update is arithmetic rather than integration. Beta(2,2) says 'probably fair, but I am not certain'.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.043,
+           0.118,
+           0.176,
+           0.217,
+           0.242,
+           0.25,
+           0.242,
+           0.217,
+           0.176,
+           0.118,
+           0.043
+          ],
+          "labels": [
+           "",
+           "",
+           "",
+           "",
+           "",
+           "0.5",
+           "",
+           "",
+           "",
+           "",
+           ""
+          ],
+          "caption": "Beta(2,2) prior over p: symmetric, broad"
+         }
+        },
+        {
+         "say": "Seven heads in ten flips, and the update is just addition: the posterior is Beta$(2+7, 2+3)=$Beta$(9,5)$. The prior's parameters behave exactly like heads and tails you had already seen.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.0,
+           0.0,
+           0.0,
+           0.0,
+           0.0,
+           0.0,
+           0.0,
+           0.0,
+           0.0,
+           0.0,
+           0.0
+          ],
+          "labels": [
+           "",
+           "",
+           "",
+           "",
+           "",
+           "0.5",
+           "",
+           "",
+           "",
+           "",
+           ""
+          ],
+          "caption": "Beta(9,5) posterior: narrower, shifted right"
+         }
+        },
+        {
+         "say": "Which gives three different estimates of the same coin, and they disagree for reasons worth knowing rather than for arithmetic reasons.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "MLE  = k/n           = 0.700   ignores the prior",
+           "mean = a/(a+b)       = 0.643   averages the curve",
+           "MAP  = (a−1)/(a+b−2) = 0.667   its single peak"
+          ],
+          "caption": "three questions, three answers"
+         },
+         "steps": 3
+        },
+        {
+         "say": "And the prior's influence fades on its own. Beta(2,2) is worth about two extra flips, so after ten it still moves the answer and after a thousand it does not — the data simply outvote it.",
+         "ask": {
+          "q": "A Beta(1,1) prior with h heads in n flips gives a MAP of:",
+          "opts": [
+           "h/n — exactly the MLE",
+           "(h+1)/(n+2)",
+           "1/2 regardless"
+          ],
+          "correct": 0,
+          "why": "Beta(1,1) is flat: a-1 = b-1 = 0, so it contributes no pseudo-counts and the MAP coincides with the MLE. (h+1)/(n+2) is the posterior MEAN under that prior, which is a different estimator and the source of much confusion."
+         }
         }
        ]
       }
