@@ -3294,6 +3294,221 @@ const EMBEDDED={
          }
         }
        ]
+      },
+      {
+       "id": "gaussproj",
+       "name": "The Gaussian projection theorem, and why $s^2$ is $\\chi^2$",
+       "idea": "Squared lengths of orthogonal projections of a Gaussian are independent $\\chi^2$'s, with df equal to the dimension.",
+       "items": [
+        {
+         "id": "tk-nst-proj",
+         "kind": "order",
+         "stem": "Rebuild the projection argument that $\\sum(X_i-\\bar X)^2\\sim\\sigma^2\\chi^2_{n-1}$, independent of $\\bar X$.",
+         "steps": [
+          "Let $P_0=11^\\top/n$, which replaces every entry by the mean, so $P_0X=\\bar X1$",
+          "Write $X=\\mu1+\\sigma Z$ with $Z\\sim MVN(0,I_n)$",
+          "Since $(I-P_0)1=0$, the residual vector is $(I-P_0)X=\\sigma(I-P_0)Z$ — the mean cancels",
+          "$I-P_0$ is a projection of rank $n-1$, so $\\sum(X_i-\\bar X)^2=\\sigma^2‖(I-P_0)Z‖^2\\sim\\sigma^2\\chi^2_{n-1}$",
+          "$P_0(I-P_0)=0$, so the mean is independent of the residuals, hence of $s^2$"
+         ],
+         "src": "toolkit/derive",
+         "tag": "derive",
+         "note": "The step that carries the whole result is the third: $\\mu$ disappears from the residual because $(I-P_0)$ kills the constant vector. Without it the residuals would depend on the unknown mean and nothing could be pivotal."
+        },
+        {
+         "id": "tk-proj-indep",
+         "kind": "mcq",
+         "stem": "Why is $\\bar X$ independent of $s^2$ for a normal sample?",
+         "src": "toolkit/derive",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "Because $P_0(I-P_0)=0$: they are built from orthogonal projections of one Gaussian vector",
+           "f": "Correct. Orthogonal projections of a spherical Gaussian are independent, and $\\bar X$ lives in $P_0X$ while $s^2$ is a function of $(I-P_0)X$ alone."
+          },
+          {
+           "t": "Because $\\operatorname{Cov}(\\bar X, X_i)=0$ for each $i$",
+           "f": "That covariance is $\\sigma^2/n$, not zero. The zero is $\\operatorname{Cov}(\\bar X, X_i-\\bar X)$, which is the residual, not the observation."
+          },
+          {
+           "t": "Because $\\bar X$ is unbiased and $s^2$ is unbiased",
+           "f": "Unbiasedness is a statement about each expectation separately; it says nothing about the joint law of the two."
+          },
+          {
+           "t": "By the central limit theorem, for large $n$",
+           "f": "The result is exact at every $n$ for normal data, and false for non-normal data at every $n$: it is a projection fact about the Gaussian, not a limit."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "tk-resid-df",
+         "kind": "num",
+         "stem": "A model says the mean of $Y\\inℝ^{30}$ lies in a subspace $V$ of dimension $4$. With $\\sigma^2$ unknown, how many degrees of freedom does $‖(I-P)Y‖^2/\\sigma^2$ have?",
+         "answer": 26,
+         "tol": 0.5,
+         "src": "toolkit/keyidea",
+         "tag": "compute",
+         "f": "$‖(I-P)Y‖^2\\sim\\sigma^2\\chi^2_{n-\\operatorname{dim}V}$, so $30-4=26$. The residual space is what is left of $ℝ^{30}$ after the model's $4$ dimensions, and because the mean lies in $V$ it cancels from the residual whatever its value.",
+         "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Every exact test in the second half of this course is one picture, and the review says so. This lecture is that picture, met once on the simplest case there is: a normal sample and its sample variance."
+        },
+        {
+         "say": "Stack the sample into one vector $X$ with $n$ coordinates. The model says $X=\\mu 1+\\sigma Z$, where $1$ is the vector of ones and $Z$ is standard normal in every direction at once — no direction is special to it.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           0
+          ],
+          "spread": 1.0,
+          "n": 12,
+          "seed": 5,
+          "show": [
+           "grand"
+          ],
+          "caption": "one sample, as a vector"
+         }
+        },
+        {
+         "say": "Define $P_0=11^\\top/n$. Applied to $X$ it replaces every entry by $\\bar X$, so $P_0X=\\bar X 1$: the closest constant vector to the data. That is the sample mean seen as a projection onto the line of constants.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P₀ = 11ᵀ/n",
+           "P₀X = (1ᵀX/n)·1 = X̄·1",
+           "(I − P₀)X = (Xᵢ − X̄)ᵢ    the residuals"
+          ],
+          "caption": "the mean and the residuals are two projections"
+         },
+         "steps": 3
+        },
+        {
+         "say": "What makes a matrix a projection is two properties: doing it twice changes nothing, and it is symmetric. Check both for $P_0$ and the rest of the theorem is available.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P₀² = 1(1ᵀ1)1ᵀ/n² = 1·n·1ᵀ/n² = P₀",
+           "P₀ᵀ = P₀",
+           "tr P₀ = 1ᵀ1/n = 1 = rank P₀"
+          ],
+          "caption": "P = Pᵀ = P², and tr P = rank P"
+         },
+         "steps": 3
+        },
+        {
+         "say": "The theorem itself is four lines, and each one does a job later in the course. The third gives a $\\chi^2$ with df equal to a DIMENSION; the fourth turns perpendicular into independent.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P = Pᵀ = P²   (an orthogonal projection)",
+           "tr P = rank P,  and I − P projects onto the complement",
+           "Z ~ MVN(0, I),  rank P = d   ⇒   ‖PZ‖² ~ χ²_d",
+           "PQ = 0   ⇒   PZ ⊥ QZ,  and they are independent"
+          ],
+          "caption": "the Gaussian projection theorem"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Now the step that carries everything. $(I-P_0)$ sends the constant vector to zero, so the unknown $\\mu$ simply vanishes from the residuals. What is left is pure noise pushed through a projection.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "(I − P₀)X = (I − P₀)(μ1 + σZ)",
+           "         = μ[[(I − P₀)1]] + σ(I − P₀)Z",
+           "         = σ(I − P₀)Z"
+          ],
+          "caption": "the mean cancels from the residual"
+         },
+         "ask": {
+          "q": "Why does μ drop out of the residual vector?",
+          "opts": [
+           "(I − P₀) sends the vector of ones to 0",
+           "the residuals average to 0",
+           "μ is estimated by X̄"
+          ],
+          "correct": 0,
+          "why": "The cancellation is exact and happens before any averaging: 1 lies in the space P0 projects onto, so (I - P0) annihilates it. The residuals do sum to zero, but that is a consequence of the same fact, not the reason."
+         },
+         "steps": 3
+        },
+        {
+         "say": "So $\\sum(X_i-\\bar X)^2=\\sigma^2‖(I-P_0)Z‖^2$, and $I-P_0$ has rank $n-1$ because its trace is $n-1$. The $n-1$ is not a correction you memorise: it is the dimension left after the mean takes one. Move $n$ and watch the law follow.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "df": 4,
+          "caption": "(n−1)s²/σ² ~ χ²ₙ₋₁",
+          "control": {
+           "field": "df",
+           "min": 1,
+           "max": 20,
+           "step": 1,
+           "label": "n − 1"
+          }
+         }
+        },
+        {
+         "say": "And the independence comes for free. $P_0(I-P_0)=P_0-P_0^2=0$, so $\\bar X$ and the residual vector are orthogonal projections of one Gaussian, hence independent — and $s^2$ is a function of the residuals alone.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P₀(I − P₀) = P₀ − P₀² = 0",
+           "⇒  X̄ ⊥ (Xᵢ − X̄)ᵢ   ⇒   X̄ independent of s²",
+           "⇒  √n(X̄ − μ)/s ~ tₙ₋₁   exactly"
+          ],
+          "caption": "where the t distribution comes from"
+         },
+         "steps": 3
+        },
+        {
+         "say": "This is exact at every $n$ and it needs normality: for skewed data $\\bar X$ and $s^2$ are dependent at every sample size. It is a fact about the Gaussian's symmetry, not a limit theorem.",
+         "ask": {
+          "q": "Normal data, n = 4. Is X̄ independent of s²?",
+          "opts": [
+           "yes, exactly",
+           "only approximately",
+           "no — n is too small"
+          ],
+          "correct": 0,
+          "why": "The argument never used n large. It used only that Z is spherical, so it holds at n = 2 as well as n = 2000. Contrast the CLT from the last lecture, which is about the limit and says nothing at n = 4."
+         }
+        },
+        {
+         "say": "Here is the template the rest of the course runs. Put the model's mean in a subspace $V$; the residual length is $\\sigma^2\\chi^2_{n-\\operatorname{dim}V}$ whatever the mean is; a smaller null subspace $V_0\\subset V$ adds one more independent piece.",
+         "fig": {
+          "kind": "project",
+          "comp": [
+           1.0,
+           1.7,
+           1.6
+          ],
+          "vector": "Y",
+          "labels": [
+           "P₀Y",
+           "(P − P₀)Y",
+           "(I − P)Y"
+          ],
+          "dims": [
+           "dim V₀",
+           "dim V − dim V₀",
+           "n − dim V"
+          ],
+          "caption": "the template: nested subspaces, orthogonal pieces"
+         }
+        },
+        {
+         "say": "Divide each squared length by its dimension and take the ratio: $\\sigma^2$ cancels and an $F$ is left. One-way ANOVA, the regression $F$ and the nested $F$ are all this drawing with different labels — you will meet it again in each."
+        }
+       ]
       }
      ]
     },
@@ -6952,7 +7167,7 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
-   "item_count": 57,
+   "item_count": 60,
    "authored_items": 4
   },
   {
