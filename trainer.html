@@ -4032,75 +4032,6 @@ const EMBEDDED={
           }
          ],
          "correct": 0
-        },
-        {
-         "id": "es-crlb",
-         "kind": "mcq",
-         "stem": "The Cramér–Rao lower bound applies to:",
-         "src": "estimation/pitfall",
-         "tag": "pitfall",
-         "note": "",
-         "options": [
-          {
-           "t": "Unbiased estimators in regular models",
-           "f": "Correct — both conditions. Regularity (support not depending on $\\theta$, differentiation under the integral) is what the bound's derivation needs."
-          },
-          {
-           "t": "All estimators in any model",
-           "f": "A biased estimator can beat the CRLB easily — the zero estimator has variance 0. The bound is about unbiased estimators."
-          },
-          {
-           "t": "Unbiased estimators in any model",
-           "f": "Regularity is required. Uniform$(0,\\theta)$ is the standard irregular counterexample, where the bound fails."
-          },
-          {
-           "t": "Maximum likelihood estimators only",
-           "f": "The MLE is often biased; the bound is not about the MLE specifically."
-          }
-         ],
-         "correct": 0
-        },
-        {
-         "id": "es-complete",
-         "kind": "mcq",
-         "stem": "Why is sufficiency alone not enough to get the UMVUE?",
-         "src": "estimation/pitfall",
-         "tag": "pitfall",
-         "note": "",
-         "options": [
-          {
-           "t": "The whole sample is sufficient, so sufficiency cannot pin down a unique estimator; completeness does",
-           "f": "Correct. Completeness is what makes the Rao–Blackwellised estimator unique, and that is the Lehmann–Scheffé step people drop."
-          },
-          {
-           "t": "Sufficient statistics are not unbiased",
-           "f": "Sufficiency is unrelated to bias — this confuses two separate properties."
-          },
-          {
-           "t": "Sufficiency only holds in exponential families",
-           "f": "Sufficiency is general; the Factorisation Theorem does not require an exponential family."
-          },
-          {
-           "t": "You also need the CRLB to be attained",
-           "f": "Lehmann–Scheffé gives the UMVUE without any appeal to the CRLB."
-          }
-         ],
-         "correct": 0
-        },
-        {
-         "id": "es-ls",
-         "kind": "order",
-         "stem": "Put a Lehmann–Scheffé argument in order.",
-         "steps": [
-          "Find a sufficient statistic $T$ by factorisation",
-          "Show $T$ is complete for the family",
-          "Start from any unbiased estimator $W$",
-          "Rao–Blackwellise: form $E[W\\mid T]$, which is unbiased with no larger variance",
-          "Conclude by completeness that this is the unique UMVUE"
-         ],
-         "src": "estimation/derive",
-         "tag": "derive",
-         "note": "The review's pitfall is explicit: 'state both complete and sufficient and verify each'. Dropping completeness loses the uniqueness that makes it the UMVUE."
         }
        ],
        "read": "Having built an estimator, you need a yardstick. **MSE** splits as\nvariance plus squared bias, which is why an unbiased estimator is not automatically the\nbetter one. **Fisher information** $I(\\theta)$ measures how sharply the likelihood\ndistinguishes nearby $\\theta$, and the **Cramer-Rao** bound says no unbiased estimator of\n$\\tau(\\theta)$ can beat $\\tau'(\\theta)^2/(nI(\\theta))$.\n\nThe review's three-line derivation is worth being able to reproduce: $E[TU_n]=\\tau'(\\theta)$\nwhere $U_n$ is the score, $EU_n=0$, so $\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$; then\nCauchy-Schwarz gives $\\tau'^2\\le\\operatorname{Var}T\\cdot nI(\\theta)$. Equality needs $T$ to\nbe affine in the score, which is exactly when an efficient estimator exists.\n\nWorked: for $X_i\\sim$ Bernoulli$(p)$, $I(p)=1/(p(1-p))$, so the bound for estimating $p$\nis $p(1-p)/n$ — and $\\bar X$ attains it. The trap: the bound constrains UNBIASED\nestimators only. A biased estimator can and often does have smaller MSE.",
@@ -4143,23 +4074,156 @@ const EMBEDDED={
          }
         },
         {
-         "say": "Fisher information asks how sharply the likelihood separates nearby $\\theta$. A sharp peak means a neighbouring $\\theta$ would have made your data clearly less likely, so the data pins $\\theta$ down.",
+         "say": "An interval estimator is judged the same way — by what it does in repetition. Each bar is a 95% interval from a fresh sample. The interval moves; the parameter is the one thing on screen that never does.",
+         "fig": {
+          "kind": "interval",
+          "reps": 20,
+          "cover": 0.95,
+          "seed": 7,
+          "caption": "20 intervals, one of them missing"
+         }
+        },
+        {
+         "say": "Restrict to unbiased estimators and MSE is just variance, so two questions are left: how small can the variance possibly be, and how do you find the estimator that achieves the smallest? The next two lectures answer one each."
+        }
+       ]
+      },
+      {
+       "id": "crlb",
+       "name": "Cramér–Rao is a Cauchy–Schwarz inequality",
+       "idea": "$\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$, and Cauchy–Schwarz turns that covariance into a floor on $\\operatorname{Var}T$.",
+       "items": [
+        {
+         "id": "es-crlb",
+         "kind": "mcq",
+         "stem": "The Cramér–Rao lower bound applies to:",
+         "src": "estimation/pitfall",
+         "tag": "pitfall",
+         "note": "",
+         "options": [
+          {
+           "t": "Unbiased estimators in regular models",
+           "f": "Correct — both conditions. Regularity (support not depending on $\\theta$, differentiation under the integral) is what the bound's derivation needs."
+          },
+          {
+           "t": "All estimators in any model",
+           "f": "A biased estimator can beat the CRLB easily — the zero estimator has variance 0. The bound is about unbiased estimators."
+          },
+          {
+           "t": "Unbiased estimators in any model",
+           "f": "Regularity is required. Uniform$(0,\\theta)$ is the standard irregular counterexample, where the bound fails."
+          },
+          {
+           "t": "Maximum likelihood estimators only",
+           "f": "The MLE is often biased; the bound is not about the MLE specifically."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-crlb-derive",
+         "kind": "order",
+         "stem": "Rebuild the three-line derivation of the Cramér–Rao bound for an unbiased $T$ of $\\tau(\\theta)$.",
+         "steps": [
+          "Differentiate under the integral: $E[TU_n]=\\int T\\,\\partial_\\theta f=\\partial_\\theta E T=\\tau'(\\theta)$",
+          "The score has mean zero, $EU_n=0$, so $\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$",
+          "Cauchy–Schwarz: $\\tau'(\\theta)^2\\le\\operatorname{Var}T\\cdot\\operatorname{Var}U_n$",
+          "Substitute $\\operatorname{Var}U_n=nI(\\theta)$ and divide: $\\operatorname{Var}T\\ge\\tau'(\\theta)^2/(nI(\\theta))$",
+          "Equality holds only if $T$ is an affine function of $U_n$"
+         ],
+         "src": "estimation/derive",
+         "tag": "derive",
+         "note": "The first step is where regularity is spent: moving $\\partial_\\theta$ inside the integral fails when the support depends on $\\theta$, which is why Uniform$(0,\\theta)$ escapes the bound."
+        },
+        {
+         "id": "es-exp-fisher",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_{50}$ iid Exponential with rate $\\lambda=2$. Using the Fisher information of one observation, what is the asymptotic variance of the MLE $\\hat\\lambda$ (2 dp)?",
+         "answer": 0.08,
+         "tol": 0.005,
+         "src": "estimation/Checkpoint 3",
+         "tag": "compute",
+         "f": "$\\log f=\\log\\lambda-\\lambda x$, so $\\partial^2_\\lambda\\log f=-1/\\lambda^2$ and $I(\\lambda)=1/\\lambda^2$. The MLE's asymptotic variance is $1/(nI)=\\lambda^2/n=4/50=0.08$. Inverting the wrong way gives $1/(4\\cdot50)=0.005$.",
+         "unit": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Fisher information asks how sharply the likelihood separates nearby $\\theta$. A sharp peak means a neighbouring $\\theta$ would have made your data clearly less likely, so the data pins $\\theta$ down. Narrow it and watch.",
          "fig": {
           "kind": "curve",
           "dist": "normal",
           "loc": 0.0,
-          "scale": 0.5,
+          "scale": 1.0,
           "marks": [],
           "ref": {
            "loc": 0.0,
            "scale": 1.6,
            "dist": "normal"
           },
-          "caption": "a sharp likelihood against a flat one"
+          "caption": "the likelihood, against a flat one",
+          "control": {
+           "field": "scale",
+           "min": 0.3,
+           "max": 1.6,
+           "step": 0.1,
+           "label": "width ≈ 1/√(nI)"
+          }
          }
         },
         {
-         "say": "Cramér–Rao turns that into a floor: no unbiased estimator of $\\tau(\\theta)$ beats $\\tau'(\\theta)^2/(nI(\\theta))$. For Bernoulli, $I(p)=1/(p(1-p))$, so the floor is $p(1-p)/n$ — and $\\bar X$ sits exactly on it.",
+         "say": "The whole bound is built from one random variable, the score: the slope of the log-likelihood at the true $\\theta$. Its mean is zero, because the density integrates to one for every $\\theta$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Uₙ = ∂θ log L(θ; X)",
+           "E Uₙ = ∫ (∂θ f / f) f = ∂θ ∫ f = ∂θ 1 = 0",
+           "Var Uₙ = n I(θ)"
+          ],
+          "caption": "the score: mean zero, variance nI"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Now take any unbiased $T$ for $\\tau(\\theta)$ and correlate it with the score. The same differentiation under the integral turns $E[TU_n]$ into the derivative of what $T$ estimates.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E[T Uₙ] = ∫ T ∂θ f = ∂θ ∫ T f = ∂θ E T = τ′(θ)",
+           "Cov(T, Uₙ) = E[T Uₙ] − E T · [[E Uₙ]] = τ′(θ)"
+          ],
+          "caption": "the covariance is fixed by the target alone"
+         },
+         "steps": 2
+        },
+        {
+         "say": "That is remarkable: every unbiased estimator of $\\tau$ has the SAME covariance with the score, whatever else it does. A fixed covariance with a fixed-variance variable cannot coexist with a tiny variance. Cauchy–Schwarz says by how much.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Cov(T, U)² ≤ Var T · Var U        (Cauchy–Schwarz)",
+           "τ′(θ)²     ≤ Var T · n I(θ)",
+           "Var T      ≥ τ′(θ)² / (n I(θ))"
+          ],
+          "caption": "the Cramér–Rao bound, in three lines"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Cauchy–Schwarz is the statement that a correlation is at most one in size. Read as geometry, $T$ and $U_n$ are two vectors and the inequality is $|\\cos|\\le1$. The bound is tight exactly when the angle closes to zero.",
+         "ask": {
+          "q": "Equality in Cramér–Rao holds exactly when the estimator is:",
+          "opts": [
+           "affine in the score",
+           "sufficient",
+           "consistent"
+          ],
+          "correct": 0,
+          "why": "Cauchy-Schwarz is tight only when the two vectors are proportional, and here that means T is an affine function of the score. That is precisely when an efficient estimator exists at all."
+         }
+        },
+        {
+         "say": "Bernoulli is the case where it closes. $I(p)=1/(p(1-p))$ and the score is $n(\\bar X-p)/(p(1-p))$ — affine in $\\bar X$. So $\\bar X$ sits exactly on the floor $p(1-p)/n$, and nothing unbiased can do better.",
          "fig": {
           "kind": "bars",
           "values": [
@@ -4174,27 +4238,217 @@ const EMBEDDED={
          }
         },
         {
-         "say": "An interval estimator is judged the same way — by what it does in repetition. Each bar is a 95% interval from a fresh sample. The interval moves; the parameter is the one thing on screen that never does.",
-         "fig": {
-          "kind": "interval",
-          "reps": 20,
-          "cover": 0.95,
-          "seed": 7,
-          "caption": "20 intervals, one of them missing"
+         "say": "The trap the review names is where the derivation was spent. Step one moved $\\partial_\\theta$ inside an integral. If the support moves with $\\theta$, as for Uniform$(0,\\theta)$, that move is illegal and the bound is simply not a theorem there.",
+         "ask": {
+          "q": "For Uniform(0, θ), Var of an unbiased multiple of X₍ₙ₎ shrinks like:",
+          "opts": [
+           "1/n², beating the 'bound'",
+           "1/n, as Cramér–Rao requires"
+          ],
+          "correct": 0,
+          "why": "(n+1)X(n)/n has variance θ²/(n(n+2)), of order 1/n². No contradiction: the bound's first line needs differentiation under the integral, and a support that depends on θ forbids it."
          }
         },
         {
-         "say": "The derivation is three lines and worth being able to rebuild: the score has mean zero, so $\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$, and Cauchy–Schwarz finishes it.",
+         "say": "Hold on to the engine, because it is the one that gave Neyman allocation: an inequality from Cauchy–Schwarz, and the optimum read off its equality condition. Here the optimum is an efficient estimator, when the score allows one."
+        }
+       ]
+      },
+      {
+       "id": "umvue",
+       "name": "The UMVUE recipe, worked on $e^{-\\lambda}$",
+       "idea": "Rao–Blackwellise a crude unbiased estimator on a sufficient statistic; completeness makes the result the unique best.",
+       "items": [
+        {
+         "id": "es-complete",
+         "kind": "mcq",
+         "stem": "Why is sufficiency alone not enough to get the UMVUE?",
+         "src": "estimation/pitfall",
+         "tag": "pitfall",
+         "note": "",
+         "options": [
+          {
+           "t": "The whole sample is sufficient, so sufficiency cannot pin down a unique estimator; completeness does",
+           "f": "Correct. Completeness is what makes the Rao–Blackwellised estimator unique, and that is the Lehmann–Scheffé step people drop."
+          },
+          {
+           "t": "Sufficient statistics are not unbiased",
+           "f": "Sufficiency is unrelated to bias — this confuses two separate properties."
+          },
+          {
+           "t": "Sufficiency only holds in exponential families",
+           "f": "Sufficiency is general; the Factorisation Theorem does not require an exponential family."
+          },
+          {
+           "t": "You also need the CRLB to be attained",
+           "f": "Lehmann–Scheffé gives the UMVUE without any appeal to the CRLB."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-ls",
+         "kind": "order",
+         "stem": "Put a Lehmann–Scheffé argument in order.",
+         "steps": [
+          "Find a sufficient statistic $T$ by factorisation",
+          "Show $T$ is complete for the family",
+          "Start from any unbiased estimator $W$",
+          "Rao–Blackwellise: form $E[W\\mid T]$, which is unbiased with no larger variance",
+          "Conclude by completeness that this is the unique UMVUE"
+         ],
+         "src": "estimation/derive",
+         "tag": "derive",
+         "note": "The review's pitfall is explicit: 'state both complete and sufficient and verify each'. Dropping completeness loses the uniqueness that makes it the UMVUE."
+        },
+        {
+         "id": "es-pois-umvue",
+         "kind": "num",
+         "stem": "Poisson sample of size $n=4$ with $\\sum X_i=8$. What is the UMVUE of $P(X=0)=e^{-\\lambda}$ (3 dp)?",
+         "answer": 0.1,
+         "tol": 0.002,
+         "src": "estimation/derive",
+         "tag": "compute",
+         "f": "The UMVUE is $(1-1/n)^T=(3/4)^8=0.100$. The plug-in $e^{-\\bar X}=e^{-2}=0.135$ is the MLE, and it is biased: $E e^{-\\bar X}\\neq e^{-\\lambda}$.",
+         "unit": ""
+        },
+        {
+         "id": "es-pois-lam2",
+         "kind": "mcq",
+         "stem": "Poisson$(\\lambda)$, $T=\\sum X_i$. Given $E[X_1X_2\\mid T]=T(T-1)/n^2$, what is the UMVUE of $\\lambda^2$?",
+         "src": "estimation/Checkpoint 3",
+         "tag": "compute",
+         "note": "",
+         "options": [
+          {
+           "t": "$T(T-1)/n^2$",
+           "f": "Correct. $X_1X_2$ is unbiased for $\\lambda^2$ by independence, its conditional expectation on the complete sufficient $T$ is a function of $T$ alone, and Lehmann–Scheffé makes it the unique UMVUE."
+          },
+          {
+           "t": "$(T/n)^2=\\bar X^2$",
+           "f": "$E\\bar X^2=\\operatorname{Var}\\bar X+\\lambda^2=\\lambda/n+\\lambda^2$, so it is biased upward by $\\lambda/n$. Squaring an unbiased estimator does not give an unbiased estimator of the square."
+          },
+          {
+           "t": "$X_1X_2$",
+           "f": "Unbiased, but it ignores $n-2$ observations. Rao–Blackwellising it on $T$ cannot increase the variance and here strictly lowers it."
+          },
+          {
+           "t": "No UMVUE exists, since $\\lambda^2$ is not linear in $\\lambda$",
+           "f": "Lehmann–Scheffé needs only one unbiased estimator and a complete sufficient statistic; nothing requires the target to be linear."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "The last lecture's floor is not always reachable, so a second route is needed: not a bound, but a recipe that builds the best unbiased estimator directly. The review works it on one target, and so will this lecture."
+        },
+        {
+         "say": "Poisson$(\\lambda)$ data, and the target is $P(X=0)=e^{-\\lambda}$. Start crude: $\\delta=1\\{X_1=0\\}$ is unbiased, since its mean is exactly $P(X_1=0)$. It also ignores all but one observation and can only say 0 or 1.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "δ = 1{X₁ = 0}",
+           "E δ = P(X₁ = 0) = e^{−λ}      unbiased",
+           "Var δ = e^{−λ}(1 − e^{−λ})    and it uses one data point"
+          ],
+          "caption": "a crude unbiased estimator"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Next, a sufficient statistic. The likelihood factors so that $\\lambda$ touches the data only through $T=\\sum X_i$: everything else in the sample is information about nothing.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "L(λ) = Π e^{−λ} λ^{xᵢ} / xᵢ!",
+           "     = e^{−nλ} λ^{T} · [[1 / Π xᵢ!]]",
+           "⇒  T = Σ Xᵢ is sufficient"
+          ],
+          "caption": "factorisation"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Sufficiency has a concrete face here. Given $T=t$, each of the $t$ counts landed in observation 1 with chance $1/n$, independently — so $X_1\\mid T\\sim\\mathrm{Bin}(t,1/n)$, with no $\\lambda$ left in it.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "X₁ | T = t  ~  Bin(t, 1/n)",
+           "E[δ | T] = P(X₁ = 0 | T) = (1 − 1/n)^T"
+          ],
+          "caption": "Rao–Blackwell: average δ over what T does not fix"
+         },
          "ask": {
-          "q": "Equality in Cramér–Rao holds exactly when the estimator is:",
+          "q": "Why is (1 − 1/n)^T still unbiased for e^{−λ}?",
           "opts": [
-           "affine in the score",
-           "sufficient",
-           "consistent"
+           "E[E[δ | T]] = E δ, the tower property",
+           "because T is sufficient",
+           "because it is a function of the MLE"
           ],
           "correct": 0,
-          "why": "Cauchy-Schwarz is tight only when the two vectors are proportional, and here that means T is an affine function of the score. That is precisely when an efficient estimator exists at all."
+          "why": "Conditioning never moves the mean: the outer expectation of a conditional expectation is the original expectation. Sufficiency is what makes the result a STATISTIC (free of lambda), not what keeps it unbiased."
+         },
+         "steps": 2
+        },
+        {
+         "say": "And the variance collapses. At $\\lambda=1$, $n=5$ the crude estimator's variance is 0.2325; the Rao–Blackwellised one is 0.0300. Conditioning can only remove variance, because $\\operatorname{Var}\\delta=E\\operatorname{Var}(\\delta\\mid T)+\\operatorname{Var}E[\\delta\\mid T]$.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.2325,
+           0.03,
+           0.0271
+          ],
+          "labels": [
+           "crude δ",
+           "(1−1/n)^T",
+           "C–R floor"
+          ],
+          "caption": "variances at λ = 1, n = 5"
          }
+        },
+        {
+         "say": "Look at the last two bars. The best unbiased estimator sits ABOVE the Cramér–Rao floor, by about 11%. That is not a failure of the recipe; it is the floor being unreachable for this target.",
+         "ask": {
+          "q": "Why can no unbiased estimator of e^{−λ} reach the floor here?",
+          "opts": [
+           "the score is affine in T, and (1 − 1/n)^T is not",
+           "the Poisson model is not regular",
+           "n = 5 is too small"
+          ],
+          "correct": 0,
+          "why": "Equality in Cauchy-Schwarz needs T affine in the score, and the score is T/lambda - n. An exponential in T is not affine in T, so equality fails at every n. Poisson is perfectly regular; the bound holds, it just is not attained."
+         }
+        },
+        {
+         "say": "What makes $(1-1/n)^T$ the BEST, not merely better? Completeness. Suppose some $h(T)$ has mean zero for every $\\lambda$. Written out, that mean is a power series in $\\lambda$, and a power series that vanishes on an interval has every coefficient zero.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E h(T) = Σₜ h(t) e^{−nλ} (nλ)ᵗ / t! = 0   for all λ > 0",
+           "⇒  Σₜ [h(t) nᵗ / t!] λᵗ ≡ 0",
+           "⇒  every h(t) = 0"
+          ],
+          "caption": "the completeness technique"
+         },
+         "steps": 3
+        },
+        {
+         "say": "So two unbiased functions of $T$ cannot differ: their difference would be a mean-zero $h$. That is Lehmann–Scheffé, and it is why sufficiency alone is not enough — the whole sample is sufficient, and it is far from complete.",
+         "ask": {
+          "q": "Lehmann–Scheffé needs T to be:",
+          "opts": [
+           "complete and sufficient, each verified",
+           "sufficient, and the CRLB attained"
+          ],
+          "correct": 0,
+          "why": "Sufficiency lets Rao-Blackwell improve; completeness makes the improved estimator unique. The bound plays no part, which this target just showed: the UMVUE exists and misses it."
+         }
+        },
+        {
+         "say": "The technique transfers, and the review says to memorise it. Write $E_\\theta h(T)=0$ as a polynomial or power series in something that ranges over an interval. For a binomial, divide by $(1-p)^n$ to get a polynomial in $p/(1-p)$; for $X_{(n)}$, differentiate in $\\theta$."
         }
        ]
       }
@@ -7167,7 +7421,7 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
-   "item_count": 60,
+   "item_count": 64,
    "authored_items": 4
   },
   {
