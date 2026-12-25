@@ -1495,15 +1495,21 @@ function readView(){
    different work. Items you have since got right still appear if the miss count stands:
    the point is the belief, not the current schedule. */
 function missView(){
+  /* READS locatedItems(), because this list had the SAME defect the flag lists did and a
+     worse reach: it walked units -> lessons -> items, every one of the 82 mixed items
+     exists only in c.mixed, and all 82 are multiple choice -- so EVERY misconception
+     recordable in mixed review was counted by missCount() (which walks S.items) and
+     could not be shown here. The home button read "What you keep missing (2)" and opened
+     an empty list. Mixed review is the default session and the first button on the home
+     screen, so that was the common case, not an edge.
+     Ordering note: locatedItems() puts the CURRENT course first, and the sort below is stable,
+     so equal counts now favour the course you are in. That is the intended tie-break. */
   const rows=[];
-  for(const c of DATA.courses)
-    for(const u of c.units)
-      for(const l of u.lessons)
-        for(const q of l.items){
-          const it=S.items[q.id]; if(!it||!it.miss||q.kind!=="mcq") continue;
-          for(const [n,count] of Object.entries(it.miss))
-            rows.push({q,c,u,n:+n,count,opt:q.options[+n]});
-        }
+  for(const r of locatedItems()){
+    const it=S.items[r.q.id]; if(!it||!it.miss||r.q.kind!=="mcq") continue;
+    for(const [n,count] of Object.entries(it.miss))
+      rows.push({q:r.q, c:r.c, where:r.where, n:+n, count, opt:r.q.options[+n]});
+  }
   rows.sort((x,y)=>y.count-x.count);
   const top=rows.filter(r=>r.opt).slice(0,3);
   el.innerHTML = `
@@ -1512,7 +1518,7 @@ function missView(){
      return to is a belief, not a slip.</p>
    ${top.length?top.map(r=>`
      <div class="card">
-       <div class="src">${esc(r.c.course)} · ${esc(r.u.name)} · chosen ${r.count}&times;</div>
+       <div class="src">${esc(r.where)} · chosen ${r.count}&times;</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
        <div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
        <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>
@@ -1534,17 +1540,22 @@ function missView(){
    reached by the first button on the home screen -- could never appear on the list it had
    just been added to. The count said one thing and the page showed nothing. Both flag
    views read this now, so neither can drift from the other. */
-function flaggedItems(pred){
+/* Every item in EVERY course, each paired with the prose that says where it came from.
+   Distinct from allItems() above, which is the current course's bare items and feeds the
+   due counts and the mixed-review pool; this one carries provenance and crosses courses,
+   which is what the three list views need. */
+function locatedItems(){
   const out=[];
   const order=[C, ...DATA.courses.filter(c=>c!==C)];
   for(const c of order){
     for(const u of c.units) for(const l of u.lessons) for(const q of l.items)
-      if(pred(S.items[q.id])) out.push({q, c, where:`${c.course} · ${u.name} · ${l.name}`});
+      out.push({q, c, where:`${c.course} · ${u.name} · ${l.name}`});
     for(const q of (c.mixed||[]))
-      if(pred(S.items[q.id])) out.push({q, c, where:`${c.course} · mixed review`});
+      out.push({q, c, where:`${c.course} · mixed review`});
   }
   return out;
 }
+function flaggedItems(pred){ return locatedItems().filter(r=>pred(S.items[r.q.id])); }
 function shakyItems(){ return flaggedItems(isShaky); }
 function cockyItems(){ return flaggedItems(isCocky); }
 function shakyView(){
