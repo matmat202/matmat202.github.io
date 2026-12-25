@@ -329,11 +329,43 @@ function scheduleDays(lvl){
      dead code looks like from a plant, and the reason it is not here. */
   return Math.min(base, Math.floor(left*ANCHOR));
 }
+/* WHAT XP IS, AND THE ONE THING IT MUST NOT BUY.
+
+   The LEVEL says what you hold now and decays when you stop reviewing. XP is the other
+   half: work banked, which never decays. Two numbers only earn their place if they answer
+   different questions, and until now they did not -- every correct answer paid a flat 10,
+   so re-confirming an item aced five times paid exactly what finally cracking one missed
+   four times paid. That is a volume counter wearing a progress label, and it rewarded
+   grinding the easy half of a course.
+
+   So XP is weighted by DIFFICULTY. Cracking something new or previously missed pays three
+   to four times what re-confirming a mastered item pays, which puts the XP exactly where
+   the misconception list and the unsure list already point. The reward and the pedagogy
+   agree instead of pulling apart.
+
+   AND IT BUYS NOTHING THAT TOUCHES THE SCHEDULE. In a game, currency buys a streak freeze
+   or a skip. Here the schedule IS the product: letting XP purchase a review exemption
+   would spend the one mechanism that makes the thing work. Cosmetic unlocks are fair game;
+   anything that defers a due item is not, however good it would feel. */
+function xpFor(before, ok, partial){
+  if(!ok) return 2 + (partial||0);                   // showing up, plus a near-miss order
+  const seen = (before && before.seen) || 0;
+  const right = (before && before.right) || 0;
+  const lvl = (before && before.lvl) || 0;
+  if(seen === 0) return 15;                          // first sighting, cracked at once
+  if(right === 0) return 15;                         // missed every time until now
+  if(right < seen) return 12;                        // has been missed before
+  if(lvl <= 2) return 8;                             // still climbing the ladder
+  return 4;                                          // re-confirming what you already hold
+}
+
 function grade(id, ok, partial){
   const it = S.items[id] || (S.items[id]={lvl:0,seen:0,right:0,due:0});
+  const before = {seen:it.seen, right:it.right, lvl:it.lvl};
   it.seen++;
-  if(ok){ it.right++; it.lvl=Math.min(it.lvl+1,LADDER.length-1); S.xp+=10; it.sure=it.seen; }
-  else  { it.lvl=0; S.xp+=2+(partial||0); }          // XP for showing up, more for right
+  if(ok){ it.right++; it.lvl=Math.min(it.lvl+1,LADDER.length-1); S.xp+=xpFor(before,true,partial); it.sure=it.seen; }
+  else  { it.lvl=0; S.xp+=xpFor(before,false,partial); }
+  it.xpLast = xpFor(before, ok, partial);            // what this answer was worth, for the UI
   /* `partial` is only ever non-zero for an order item that got most of the sequence.
      It does NOT touch lvl: an argument you could not reproduce is due again today,
      which is the honest schedule for it. */
@@ -377,9 +409,15 @@ function setGuessed(e, on){
     /* The FIRST rung, never rung zero: rung zero is "due now", which is what a miss gets,
        and a guess that happened to be right sits between a miss and a pass. */
     it.due = Date.now() + scheduleDays(1)*DAY;
-    S.xp = e.xpBefore + 5;
+    /* HALF of what the confident answer was worth, not a flat 5. Measured, because my first
+       description of this was wrong: the flat figure does not merely skew across items, it
+       INVERTS ON THE SAME ITEM. Re-confirming something mastered is worth 4, so a flat-5
+       guess paid MORE than being sure of the identical question -- the app would have been
+       paying the user to claim they guessed. Halving the item's own figure keeps certainty
+       ahead at every difficulty: 15/8, 12/6, 8/4, 4/2. */
+    S.xp = e.xpBefore + Math.max(1, Math.round((e.xpFull || 10) / 2));
   } else {
-    S.items[e.q.id]=snap(e.after); S.xp = e.xpBefore + 10;
+    S.items[e.q.id]=snap(e.after); S.xp = e.xpBefore + (e.xpFull || 10);
   }
   e.guessed=on; save(); syncSoon();
 }
@@ -1156,7 +1194,8 @@ function answer(q,a){
   const od = q.kind==="order" ? orderDetail(q,a) : null;
   const before=snap(S.items[q.id]), xpBefore=S.xp;
   grade(q.id, ok, od && !ok ? Math.round(6*od.placed/od.n) : 0);
-  const entry={q,a,ok, before, xpBefore, after: ok ? snap(S.items[q.id]) : null, guessed:false};
+  const entry={q,a,ok, before, xpBefore, after: ok ? snap(S.items[q.id]) : null,
+               xpFull: (S.items[q.id]||{}).xpLast, guessed:false};
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
      -- and until now it was discarded at the end of the session. Counting it is what turns
