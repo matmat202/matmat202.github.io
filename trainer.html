@@ -4152,6 +4152,112 @@ function tfAlgo(s, t) {
     data.push(`data-nodes="${nodes.length}" data-inc="${inc === null ? "none" : fx(inc)}" data-incpt="${incpt ? incpt.join(",") : "none"}" data-regions="${nodes.map(q => [q.st, q.z === undefined ? "-" : fx(q.z), q.lo[0], q.hi[0], q.lo[1], q.hi[1]].join("|")).join(";")}" data-pruned="${nodes.filter(q => q.st === "pruned").length}"`);
     read.push([`node ${stp}/${nodes.length} (${lastN.lab}): ${lastN.st === "infeasible" ? "infeasible: pruned" : lastN.st === "integer" ? `integer ${r3(lastN.z)}: incumbent` : lastN.st === "pruned" ? `bound ${r3(lastN.z)} ≤ incumbent: pruned` : `bound ${r3(lastN.z)} at (${lastN.pt.map(r3).join(", ")}): branch`}`, "var(--ink)"],
               [stp === nodes.length ? `done: integer optimum ${inc === null ? "none" : r3(inc)}${incpt ? ` at (${incpt.join(", ")})` : ""}, ${nodes.length} LPs` : `incumbent ${incNow === null ? "none yet" : r3(incNow)}`, stp === nodes.length ? "var(--go)" : "var(--gold)"]);
+  } else if (mode === "quant") {
+    /* a finite domain and a relation P(x, y), drawn as a grid (rows x, columns y). q is two
+       quantifiers in order, e.g. "AxEy" (for every x some y) or "EyAx" (one y for every x).
+       Witnesses are marked; both orders' verdicts are read out side by side. */
+    const D = s.dom || ["1", "2", "3"], n = D.length, P = s.P || [], q = s.q || "AxEy", has = (x, y) => !!(P[x] && P[x][y]);
+    const ev = qs => { const [q1, v1, q2] = [qs[0], qs[1], qs[2]], inner = a => { const r = D.map((_, b) => v1 === "x" ? has(a, b) : has(b, a)); return q2 === "A" ? r.every(Boolean) : r.some(Boolean); };
+      const outs = D.map((_, a) => inner(a)); return { v: q1 === "A" ? outs.every(Boolean) : outs.some(Boolean), outs, v1 }; };
+    const R = ev(q), other = q === "AxEy" ? "EyAx" : q === "EyAx" ? "AxEy" : q === "AyEx" ? "ExAy" : q === "ExAy" ? "AyEx" : null, O = other ? ev(other) : null;
+    const cs = Math.min(18, (bot - top - 16) / n), gx = L + 30, gy = top + 16;
+    D.forEach((d, j) => { g += T9(gx + (j + 0.5) * cs, gy - 4, d, "var(--ink-3)", "middle", 9); });
+    D.forEach((d, i) => { g += T9(gx - 5, gy + (i + 0.5) * cs + 3, d, "var(--ink-3)", "end", 9);
+      D.forEach((_, j) => { const on = has(i, j), wit = R.v1 === "x" ? (q[2] === "E" && on && j === D.findIndex((_, b) => has(i, b))) : (q[2] === "E" && on && i === D.findIndex((_, a) => has(a, j)));
+        g += `<rect x="${f(gx + j * cs + 1)}" y="${f(gy + i * cs + 1)}" width="${f(cs - 2)}" height="${f(cs - 2)}" rx="2" fill="${on ? "var(--key)" : "none"}" fill-opacity="${on ? 0.75 : 0}" stroke="${wit ? "var(--gold)" : "var(--line)"}" stroke-width="${wit ? 2 : 1}"/>`; }); });
+    R.outs.forEach((o, a) => { const t2 = o ? "✓" : "✗", c2 = o ? "var(--go)" : "var(--no)";
+      if (R.v1 === "x") g += T9(gx + n * cs + 8, gy + (a + 0.5) * cs + 3, t2, c2, "start", 10); else g += T9(gx + (a + 0.5) * cs, gy + n * cs + 11, t2, c2, "middle", 10); });
+    g += T9(gx - 5, gy - 4, "x\\y", "var(--ink-3)", "end", 8.5);
+    const qtx = qs => qs.replace(/A/g, "∀").replace(/E/g, "∃").replace(/([xy])(?=[∀∃])/g, "$1 ") + " P(x, y)";
+    const tx = gx + n * cs + 30;
+    g += T9(tx, top + 26, qtx(q), "var(--ink)", "start", 11) + T9(tx, top + 42, R.v ? "TRUE" : "FALSE", R.v ? "var(--go)" : "var(--no)", "start", 11);
+    if (O) g += T9(tx, top + 70, qtx(other), "var(--ink-2)", "start", 10) + T9(tx, top + 85, O.v ? "TRUE" : "FALSE", O.v ? "var(--go)" : "var(--no)", "start", 10);
+    data.push(`data-verdict="${+R.v}" data-other="${O ? +O.v : ""}" data-outs="${R.outs.map(Number).join("")}"`);
+    read.push([`${qtx(q)}: ${R.v ? "true" : "false"} — ${R.v1} by ${R.v1}: ${R.outs.map(o => o ? "✓" : "✗").join(" ")}`, R.v ? "var(--go)" : "var(--no)"],
+              [O ? `${qtx(other)}: ${O.v ? "true" : "false"}` : "", "var(--ink)"]);
+  } else if (mode === "dfa") {
+    /* a finite automaton. states [[id, x, y]] in [0, 1]; delta [[from, symbol, to]] (several
+       targets for one (from, symbol) make it an NFA); step = symbols of `input` consumed.
+       subset: the reachable subset-construction table on the right. */
+    const SS = s.states || [], st0 = s.start || (SS[0] || [])[0], acc = new Set(s.accept || []), dl = s.delta || [], al = s.alpha || [...new Set(dl.map(e => e[1]))].sort();
+    const mv = (set, a) => [...new Set(dl.filter(e => set.includes(e[0]) && e[1] === a).map(e => e[2]))].sort();
+    const inp = String(s.input || ""), stp = Math.max(0, Math.min(inp.length, Math.round(num(s.step, inp.length))));
+    let cur = [st0]; for (let i = 0; i < stp; i++) cur = mv(cur, inp[i]);
+    let fin = [st0]; for (const ch of inp) fin = mv(fin, ch);
+    const ok = fin.some(x => acc.has(x)), okNow = cur.some(x => acc.has(x));
+    const subs = [[st0]], tab = []; for (let i = 0; i < subs.length && subs.length < 17; i++) { const row = al.map(a => { const t2 = mv(subs[i], a); if (!subs.some(u => u.join() === t2.join())) subs.push(t2); return t2; }); tab.push(row); }
+    const sw = s.subset ? 150 : 0, pos = {};
+    SS.forEach(([id, x, y]) => { pos[id] = [L + 6 + x * (Rr - L - 12 - sw), top + 26 + y * (bot - top - 40)]; });
+    const rr = 10, grp = {}; dl.forEach(([u, a, v]) => { const k2 = u + ">" + v; (grp[k2] = grp[k2] || []).push(a); });
+    Object.entries(grp).forEach(([k2, syms]) => { const [u, v] = k2.split(">"), [x1, y1] = pos[u], [x2, y2] = pos[v], lab = syms.join(",");
+      if (u === v) { g += `<path d="M${f(x1 - 5)},${f(y1 - rr + 1)} C${f(x1 - 14)},${f(y1 - 30)} ${f(x1 + 14)},${f(y1 - 30)} ${f(x1 + 5)},${f(y1 - rr + 1)}" fill="none" stroke="var(--ink-3)" stroke-width="1.2"/>` + `<polygon points="${f(x1 + 5)},${f(y1 - rr + 1)} ${f(x1 + 3)},${f(y1 - rr - 6)} ${f(x1 + 9.5)},${f(y1 - rr - 4)}" fill="var(--ink-3)"/>` + T9(x1, y1 - 27, lab, "var(--ink-2)", "middle", 9); return; }
+      const dx = x2 - x1, dy = y2 - y1, d2 = Math.hypot(dx, dy) || 1, ux = dx / d2, uy = dy / d2, bi = grp[v + ">" + u], off = bi ? 4 : 0, ox = -uy * off, oy = ux * off, ax = x2 - ux * (rr + 1) + ox, ay = y2 - uy * (rr + 1) + oy;
+      g += `<line x1="${f(x1 + ux * rr + ox)}" y1="${f(y1 + uy * rr + oy)}" x2="${f(ax)}" y2="${f(ay)}" stroke="var(--ink-3)" stroke-width="1.2"/><polygon points="${f(ax)},${f(ay)} ${f(ax - ux * 7 - uy * 3.5)},${f(ay - uy * 7 + ux * 3.5)} ${f(ax - ux * 7 + uy * 3.5)},${f(ay - uy * 7 - ux * 3.5)}" fill="var(--ink-3)"/>`
+        + `<text x="${f((x1 + x2) / 2 + ox * 2.5)}" y="${f((y1 + y2) / 2 + oy * 2.5 - 3)}" font-size="9" text-anchor="middle" fill="var(--ink-2)" stroke="var(--bg)" stroke-width="3" paint-order="stroke" font-family="var(--fm)">${lab}</text>`; });
+    SS.forEach(([id]) => { const [x, y] = pos[id], on = cur.includes(id);
+      g += `<circle cx="${f(x)}" cy="${f(y)}" r="${rr}" fill="${on ? "var(--gold-soft)" : "var(--key-soft)"}" stroke="${on ? "var(--gold)" : "var(--key)"}" stroke-width="1.6"/>` + (acc.has(id) ? `<circle cx="${f(x)}" cy="${f(y)}" r="${rr - 3}" fill="none" stroke="${on ? "var(--gold)" : "var(--key)"}" stroke-width="1"/>` : "") + T9(x, y + 3.5, id, "var(--ink)", "middle", 9); });
+    const [sx0, sy0] = pos[st0] || [L, top]; g += tfArrow([sx0 - 26, sy0], [sx0 - rr - 1, sy0], "var(--ink-3)", 1.2);
+    [...inp].forEach((ch, i) => { g += T9(L + 4 + i * 9, top + 4, ch, i < stp ? "var(--ink-3)" : i === stp ? "var(--key)" : "var(--ink)", "middle", 10); });
+    if (s.subset) { const tx = Rr + 14 - sw + 6, cw = (sw - 6) / (al.length + 1), nm = u => u.length ? "{" + u.join("") + "}" : "∅";
+      g += T9(tx, top + 8, "subset", "var(--ink-3)", "start", 8.5); al.forEach((a, j) => { g += T9(tx + (j + 1.5) * cw, top + 8, a, "var(--ink-3)", "middle", 9); });
+      subs.slice(0, 9).forEach((u, i) => { const y = top + 21 + i * 12, isA = u.some(x => acc.has(x));
+        g += T9(tx, y, (isA ? "*" : "") + nm(u), isA ? "var(--go)" : "var(--ink)", "start", 9); tab[i] && tab[i].forEach((t2, j) => { g += T9(tx + (j + 1.5) * cw, y, nm(t2), "var(--ink-2)", "middle", 9); }); }); }
+    const isN = Object.values(dl.reduce((m2, [u, a]) => { m2[u + a] = (m2[u + a] || 0) + 1; return m2; }, {})).some(c2 => c2 > 1) || SS.some(([id]) => al.some(a => !dl.some(e => e[0] === id && e[1] === a)));
+    data.push(`data-accept="${+ok}" data-cur="${cur.join("")}" data-nsub="${subs.length}" data-subs="${subs.map(u => u.join("") || "-").join(",")}" data-subacc="${subs.filter(u => u.some(x => acc.has(x))).length}"`);
+    read.push([stp < inp.length ? `after "${inp.slice(0, stp)}": ${isN ? `{${cur.join(", ")}}` : cur[0] || "dead"}` : `"${inp}" is ${ok ? "accepted" : "rejected"}: ${isN ? `ends in {${fin.join(", ")}}` : `ends in ${fin[0] || "no state"}`}`, stp < inp.length ? "var(--ink)" : ok ? "var(--go)" : "var(--no)"],
+              [s.subset ? `${subs.length} reachable subsets of 2^${SS.length} = ${2 ** SS.length}` : stp < inp.length ? (okNow ? "accepting so far" : "not accepting so far") : "", "var(--key)"]);
+  } else if (mode === "minimize") {
+    /* table filling on a DFA (every state reachable, every transition present). Round 0 marks
+       accepting/non-accepting pairs; round k marks (p, q) when some symbol leads to a marked
+       pair. step = rounds shown. Unmarked pairs merge; the classes are the minimal DFA. */
+    const SS = (s.states || []).map(x => Array.isArray(x) ? x[0] : x), acc = new Set(s.accept || []), dl = s.delta || [], al = s.alpha || [...new Set(dl.map(e => e[1]))].sort();
+    const dd = (p, a) => (dl.find(e => e[0] === p && e[1] === a) || [])[2], key = (p, q2) => SS.indexOf(p) < SS.indexOf(q2) ? p + "|" + q2 : q2 + "|" + p;
+    const mark = {}; SS.forEach((p, i) => SS.slice(i + 1).forEach(q2 => { if (acc.has(p) !== acc.has(q2)) mark[key(p, q2)] = 0; }));
+    let rd = 0, ch = true; while (ch) { ch = false; rd++; const nw = [];
+      SS.forEach((p, i) => SS.slice(i + 1).forEach(q2 => { const k2 = key(p, q2); if (k2 in mark) return; if (al.some(a => { const p2 = dd(p, a), q3 = dd(q2, a); return p2 !== q3 && (key(p2, q3) in mark); })) nw.push(k2); }));
+      nw.forEach(k2 => { mark[k2] = rd; ch = true; }); }
+    const rounds = Math.max(0, ...Object.values(mark)), stp = Math.max(0, Math.min(rounds + 1, Math.round(num(s.step, rounds + 1))));
+    const shown = k2 => (k2 in mark) && mark[k2] < stp;
+    const par = {}; SS.forEach(p => { par[p] = SS.find(q2 => q2 === p || !(key(p, q2) in mark)); });
+    const classes = [...new Set(SS.map(p => par[p]))].map(r => SS.filter(p => par[p] === r));
+    const n = SS.length, cs = Math.min(20, (bot - top - 18) / Math.max(1, n - 1)), gx = L + 14, gy = top + 4;
+    SS.slice(1).forEach((p, i) => { g += T9(gx - 4, gy + (i + 0.5) * cs + 3, p, "var(--ink-3)", "end", 9);
+      SS.slice(0, i + 1).forEach((q2, j) => { const k2 = key(p, q2), m2 = shown(k2);
+        g += `<rect x="${f(gx + j * cs)}" y="${f(gy + i * cs)}" width="${f(cs)}" height="${f(cs)}" fill="${m2 ? "var(--no)" : "none"}" fill-opacity="${m2 ? 0.18 : 0}" stroke="var(--line)"/>` + (m2 ? T9(gx + (j + 0.5) * cs, gy + (i + 0.5) * cs + 3.5, String(mark[k2]), "var(--no)", "middle", 9) : ""); }); });
+    SS.slice(0, n - 1).forEach((q2, j) => { g += T9(gx + (j + 0.5) * cs, gy + (n - 1) * cs + 11, q2, "var(--ink-3)", "middle", 9); });
+    const tx = gx + (n - 1) * cs + 24; g += T9(tx, top + 10, "δ", "var(--ink-3)", "start", 9);
+    al.forEach((a, j) => { g += T9(tx + 30 + j * 22, top + 10, a, "var(--ink-3)", "middle", 9); });
+    SS.forEach((p, i) => { const y = top + 22 + i * 11.5; g += T9(tx, y, (acc.has(p) ? "*" : "") + p, acc.has(p) ? "var(--go)" : "var(--ink)", "start", 9); al.forEach((a, j) => { g += T9(tx + 30 + j * 22, y, dd(p, a), "var(--ink-2)", "middle", 9); }); });
+    const done = stp > rounds;
+    data.push(`data-classes="${classes.length}" data-rounds="${rounds}" data-marked="${Object.keys(mark).length}" data-groups="${classes.map(c2 => c2.join("")).join(",")}"`);
+    read.push([done ? `no new marks: ${classes.length} classes {${classes.map(c2 => c2.join("")).join("}, {")}}` : `round ${Math.max(0, stp - 1)}: ${Object.keys(mark).filter(shown).length} pairs marked distinguishable`, done ? "var(--go)" : "var(--ink)"],
+              [done ? `${n} states → ${classes.length}: unmarked pairs merge` : stp === 0 ? "round 0 will mark accepting vs not" : "a pair is marked when some symbol leads to a marked pair", "var(--key)"]);
+  } else if (mode === "diag") {
+    /* Cantor's diagonal: rows are listed 0/1 sequences; flip the diagonal and the result
+       differs from row i at position i. step = diagonal entries flipped so far. */
+    const rows = (s.rows || []).map(String), n = rows.length, m = Math.max(...rows.map(r => r.length), n), stp = Math.max(0, Math.min(n, Math.round(num(s.step, n))));
+    const cs = Math.min(16, (bot - top - 26) / (n + 1), (Rr - L - 60) / m), gx = L + 30, gy = top + 6;
+    rows.forEach((r, i) => { g += T9(gx - 5, gy + (i + 0.5) * cs + 3.5, `f(${i})`, "var(--ink-3)", "end", 8.5);
+      [...r].forEach((ch, j) => { const dg = i === j; g += (dg ? `<rect x="${f(gx + j * cs)}" y="${f(gy + i * cs)}" width="${f(cs)}" height="${f(cs)}" fill="var(--gold-soft)" stroke="${i < stp ? "var(--gold)" : "none"}"/>` : "") + T9(gx + (j + 0.5) * cs, gy + (i + 0.5) * cs + 3.5, ch, dg ? "var(--ink)" : "var(--ink-3)", "middle", 9.5); });
+      if (r.length < m) g += T9(gx + (r.length + 0.3) * cs, gy + (i + 0.5) * cs + 3.5, "…", "var(--ink-3)", "start", 9); });
+    const fl = rows.map((r, i) => r[i] === "1" ? "0" : "1").join(""), yy = gy + (n + 0.6) * cs;
+    g += T9(gx - 5, yy + 3.5, "d", "var(--no)", "end", 9.5);
+    [...fl].forEach((ch, j) => { if (j < stp) g += `<rect x="${f(gx + j * cs)}" y="${f(yy - cs / 2)}" width="${f(cs)}" height="${f(cs)}" fill="var(--no)" fill-opacity="0.15"/>` + T9(gx + (j + 0.5) * cs, yy + 3.5, ch, "var(--no)", "middle", 9.5); });
+    const inList = rows.findIndex(r => r.slice(0, n) === fl);
+    data.push(`data-flip="${fl}" data-inlist="${inList}"`);
+    read.push([stp < n ? `d so far: ${fl.slice(0, stp) || "nothing"}; differs from f(0)…f(${Math.max(0, stp - 1)})` : `d = ${fl}…: differs from every f(i) at position i`, stp < n ? "var(--ink)" : "var(--no)"],
+              [stp < n ? "each digit disagrees with its row's digit" : "so d is on no row: no list holds them all", "var(--key)"]);
+  } else if (mode === "pigeon") {
+    /* n items into k boxes, as evenly as possible (round robin): the fullest box holds
+       ceil(n/k). Forcing r in one box needs k(r − 1) + 1 items. */
+    const n = Math.max(0, Math.round(num(s.n, 7))), k = Math.max(1, Math.round(num(s.k, 3))), load = Array.from({ length: k }, (_, i) => Math.floor(n / k) + (i < n % k ? 1 : 0)), mx = Math.max(...load);
+    const bw = Math.min(46, (Rr - L) / k - 6), hmax = Math.max(mx, 1), dh = Math.min(12, (bot - top - 26) / hmax);
+    load.forEach((c2, i) => { const x = L + i * (bw + 6), full = c2 === mx && n > 0;
+      g += `<rect x="${f(x)}" y="${f(bot - 16 - hmax * dh - 4)}" width="${f(bw)}" height="${f(hmax * dh + 4)}" fill="none" stroke="${full ? "var(--no)" : "var(--line)"}" stroke-width="${full ? 1.6 : 1}"/>`;
+      for (let j = 0; j < c2; j++) g += `<circle cx="${f(x + bw / 2)}" cy="${f(bot - 16 - (j + 0.5) * dh)}" r="${f(Math.min(dh, bw) / 2 - 1)}" fill="var(--key)"/>`;
+      g += T9(x + bw / 2, bot - 4, String(c2), full ? "var(--no)" : "var(--ink-3)", "middle", 9); });
+    data.push(`data-max="${mx}" data-need="${k * (mx - 1) + 1}"`);
+    read.push([`${n} items, ${k} boxes: some box holds ≥ ⌈${n}/${k}⌉ = ${mx}`, "var(--no)"], [`forcing ${mx + 1} in one box needs ${k}·${mx} + 1 = ${k * mx + 1} items`, "var(--key)"]);
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -42144,6 +42250,81 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A formula means its truth table. $p\\to q$ is false in exactly one row: $p$ true and $q$ false. When $p$ is false it is true, vacuously.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "Q"
+          ],
+          "kb": [
+           "P > Q"
+          ],
+          "alpha": "~Q > ~P",
+          "caption": "P → Q against its contrapositive ¬Q → ¬P"
+         }
+        },
+        {
+         "say": "The contrapositive agrees with the implication in every row. The converse $q\\to p$ does not: it fails where $q$ is true and $p$ false.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "Q"
+          ],
+          "kb": [
+           "P > Q"
+          ],
+          "alpha": "Q > P",
+          "caption": "P → Q does not entail its converse"
+         },
+         "ask": {
+          "q": "'If it rains, the street is wet.' Which says the same thing?",
+          "opts": [
+           "if the street is dry, it did not rain",
+           "if the street is wet, it rained"
+          ],
+          "correct": 0,
+          "why": "That is the contrapositive; the second is the converse, and a sprinkler refutes it."
+         }
+        },
+        {
+         "say": "Entailment: every row where all the premises hold also makes the conclusion true. Chains of implications compose.",
+         "fig": {
+          "kind": "algo",
+          "mode": "truth",
+          "syms": [
+           "P",
+           "Q",
+           "R"
+          ],
+          "kb": [
+           "P > Q",
+           "Q > R"
+          ],
+          "alpha": "~R > ~P",
+          "caption": "P → Q, Q → R ⊨ ¬R → ¬P"
+         }
+        },
+        {
+         "say": "Two equivalences do most of the work: De Morgan and the implication as a disjunction.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "¬(p ∧ q) ≡ ¬p ∨ ¬q",
+           "¬(p ∨ q) ≡ ¬p ∧ ¬q",
+           "p → q ≡ ¬p ∨ q",
+           "¬(p → q) ≡ p ∧ ¬q"
+          ],
+          "caption": "rewriting"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -42242,6 +42423,134 @@ const EMBEDDED={
          "src": "cs103/authored:quantifiers",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Rock, paper, scissors. A filled cell says column $y$ beats row $x$. 'For every $x$ there is a $y$ that beats it' is true: each row has a filled cell, a different one each time.",
+         "fig": {
+          "kind": "algo",
+          "mode": "quant",
+          "dom": [
+           "R",
+           "P",
+           "S"
+          ],
+          "P": [
+           [
+            0,
+            1,
+            0
+           ],
+           [
+            0,
+            0,
+            1
+           ],
+           [
+            1,
+            0,
+            0
+           ]
+          ],
+          "q": "AxEy",
+          "caption": "gold: the witness found for each row"
+         }
+        },
+        {
+         "say": "Swap the quantifiers: 'some $y$ beats every $x$' needs ONE column filled top to bottom. None is, so it is false. ∃y∀x demands one witness for all.",
+         "fig": {
+          "kind": "algo",
+          "mode": "quant",
+          "dom": [
+           "R",
+           "P",
+           "S"
+          ],
+          "P": [
+           [
+            0,
+            1,
+            0
+           ],
+           [
+            0,
+            0,
+            1
+           ],
+           [
+            1,
+            0,
+            0
+           ]
+          ],
+          "q": "EyAx",
+          "caption": "no column is full"
+         },
+         "ask": {
+          "q": "∃y∀x P(x, y) is true. Must ∀x∃y P(x, y) be true?",
+          "opts": [
+           "yes: the one y works for every x",
+           "no: the order makes them unrelated"
+          ],
+          "correct": 0,
+          "why": "A single witness for all x is in particular a witness for each x. The reverse fails."
+         }
+        },
+        {
+         "say": "Count it: of the $2^9=512$ relations on three elements, 343 make ∀x∃y true and only 169 make ∃y∀x true. Every one of the 169 is among the 343.",
+         "fig": {
+          "kind": "algo",
+          "mode": "quant",
+          "dom": [
+           "0",
+           "1",
+           "2",
+           "3"
+          ],
+          "P": [
+           [
+            1,
+            1,
+            1,
+            1
+           ],
+           [
+            0,
+            1,
+            1,
+            1
+           ],
+           [
+            0,
+            0,
+            1,
+            1
+           ],
+           [
+            0,
+            0,
+            0,
+            1
+           ]
+          ],
+          "q": "EyAx",
+          "caption": "y ≥ x on {0..3}: y = 3 works for all"
+         }
+        },
+        {
+         "say": "Negation flips each quantifier and pushes inward.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "¬∀x∃y P(x, y)",
+           "≡ ∃x ¬∃y P(x, y)",
+           "≡ ∃x ∀y ¬P(x, y)",
+           "some x that no y beats"
+          ],
+          "caption": "pushing ¬ through"
+         },
+         "steps": 4
         }
        ]
       }
@@ -42354,6 +42663,108 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Induction proves $P(n)$ for every $n\\ge1$ from two pieces: $P(1)$, and $P(k)\\Rightarrow P(k+1)$ for every $k$. Assuming $P(k)$ is the method; assuming $P(k+1)$ is circular.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "claim: 1 + 3 + … + (2n − 1) = n²",
+           "base: n = 1: 1 = 1²",
+           "assume 1 + … + (2k − 1) = k²",
+           "add 2k + 1: k² + 2k + 1",
+           "= (k + 1)²  ∎"
+          ],
+          "caption": "odd numbers sum to squares"
+         },
+         "steps": 5
+        },
+        {
+         "say": "The picture behind it: each odd number is an L-shaped layer added to a square.",
+         "fig": {
+          "kind": "algo",
+          "mode": "growth",
+          "curves": [
+           {
+            "terms": [
+             [
+              1,
+              "n2"
+             ]
+            ],
+            "label": "n²"
+           },
+           {
+            "terms": [
+             [
+              2,
+              "n"
+             ],
+             [
+              -1,
+              "1"
+             ]
+            ],
+            "label": "2n − 1"
+           }
+          ],
+          "N": 8,
+          "caption": "the layer grows linearly, the total quadratically"
+         },
+         "ask": {
+          "q": "A 'proof' shows $P(k+1)\\Rightarrow P(k)$ for all $k$ and $P(1)$. What did it prove?",
+          "opts": [
+           "nothing about n > 1",
+           "P(n) for all n"
+          ],
+          "correct": 0,
+          "why": "The step runs downward; it never reaches 2 from 1."
+         }
+        },
+        {
+         "say": "Both pieces matter. 'All horses are one colour' passes a step from $k$ to $k+1$ that silently needs $k\\ge2$; at $k=1$ the two overlapping groups share no horse.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "groups {1..k} and {2..k+1}",
+           "overlap {2..k}",
+           "k = 1: overlap is empty",
+           "the step fails exactly once, and that is enough"
+          ],
+          "caption": "where the horses break"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Where the base sits matters. $2^n\\ge n^2$ holds at 1 and 2, fails at 3, and holds from 4 on; the step $2^{k+1}=2\\cdot2^k\\ge2k^2\\ge(k+1)^2$ needs $k\\ge3$, so the induction must start at 4.",
+         "fig": {
+          "kind": "algo",
+          "mode": "growth",
+          "curves": [
+           {
+            "terms": [
+             [
+              1,
+              "2n"
+             ]
+            ],
+            "label": "2ⁿ"
+           },
+           {
+            "terms": [
+             [
+              1,
+              "n2"
+             ]
+            ],
+            "label": "n²"
+           }
+          ],
+          "N": 6,
+          "caption": "2ⁿ dips below n² only at n = 3"
+         }
+        }
        ]
       },
       {
@@ -42452,6 +42863,62 @@ const EMBEDDED={
          "src": "cs103/authored:strong-induction",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Strong induction assumes $P(j)$ for EVERY $j<k$, not just $k-1$. It is needed when the step reaches back further, as in postage.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "claim: every n ≥ 8 is 3a + 5b",
+           "base: 8 = 3+5, 9 = 3·3, 10 = 5·2",
+           "step: n ≥ 11, n − 3 ≥ 8",
+           "n − 3 is 3a + 5b by hypothesis",
+           "so n = 3(a + 1) + 5b  ∎"
+          ],
+          "caption": "three bases, a step of 3"
+         },
+         "steps": 5
+        },
+        {
+         "say": "Three base cases, because the step reaches back 3. With one base case, 9 and 10 would never be reached. And 7 really fails: no $3a+5b$ equals 7.",
+         "ask": {
+          "q": "A strong-induction step for $n$ uses $P(n-2)$. How many base cases?",
+          "opts": [
+           "two",
+           "one",
+           "three"
+          ],
+          "correct": 0,
+          "why": "Steps from n−2 split the integers into two chains; each needs its own start."
+         }
+        },
+        {
+         "say": "Well-ordering is the same principle as a minimal counterexample: if some $n$ failed, a smallest one would, and the step shows something smaller fails too.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "suppose a counterexample exists",
+           "take the smallest, m",
+           "the step builds one smaller than m",
+           "contradiction: m was smallest"
+          ],
+          "caption": "minimal counterexample"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Fibonacci's step reaches back two, so it needs two base cases. With them, $F_n<2^n$ by strong induction: $F_{n}=F_{n-1}+F_{n-2}<2^{n-1}+2^{n-2}<2^n$.",
+         "ask": {
+          "q": "A proof that $F_n<2^n$ checks only $F_1$ and uses $F_{n-1}$ and $F_{n-2}$. What is missing?",
+          "opts": [
+           "the base case F₂: the first step, to F₃, needs both F₂ and F₁",
+           "nothing"
+          ],
+          "correct": 0,
+          "why": "Every value the step uses must already be established, including the second starting value."
+         }
         }
        ]
       }
@@ -42564,6 +43031,203 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Each edge has two ends, so the degrees sum to twice the edge count. Here 7 edges, and the degrees 2, 3, 2, 2, 3, 2 sum to 14.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "a",
+            0,
+            0.2
+           ],
+           [
+            "b",
+            0.35,
+            0
+           ],
+           [
+            "c",
+            0.7,
+            0.2
+           ],
+           [
+            "d",
+            0.7,
+            0.85
+           ],
+           [
+            "e",
+            0.35,
+            1
+           ],
+           [
+            "f",
+            0,
+            0.85
+           ]
+          ],
+          "edges": [
+           [
+            "a",
+            "b"
+           ],
+           [
+            "b",
+            "c"
+           ],
+           [
+            "c",
+            "d"
+           ],
+           [
+            "d",
+            "e"
+           ],
+           [
+            "e",
+            "f"
+           ],
+           [
+            "f",
+            "a"
+           ],
+           [
+            "b",
+            "e"
+           ]
+          ],
+          "algo": "bfs",
+          "src": "a",
+          "step": 0,
+          "caption": "degree sum 14 = 2 · 7"
+         }
+        },
+        {
+         "say": "Bipartite means two colours with every edge crossing. Breadth-first search colours by layer parity; an edge inside one layer is an odd cycle, and no two-colouring exists.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "a",
+            0,
+            0.2
+           ],
+           [
+            "b",
+            0.35,
+            0
+           ],
+           [
+            "c",
+            0.7,
+            0.2
+           ],
+           [
+            "d",
+            0.7,
+            0.85
+           ],
+           [
+            "e",
+            0.35,
+            1
+           ],
+           [
+            "f",
+            0,
+            0.85
+           ],
+           [
+            "g",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "a",
+            "b"
+           ],
+           [
+            "b",
+            "c"
+           ],
+           [
+            "c",
+            "g"
+           ],
+           [
+            "g",
+            "d"
+           ],
+           [
+            "d",
+            "e"
+           ],
+           [
+            "e",
+            "f"
+           ],
+           [
+            "f",
+            "a"
+           ]
+          ],
+          "algo": "bfs",
+          "src": "a",
+          "step": 1,
+          "caption": "a 7-cycle: odd",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 7,
+           "step": 1,
+           "label": "step"
+          }
+         },
+         "ask": {
+          "q": "A graph has degrees 3, 3, 3. How many edges?",
+          "opts": [
+           "none: the degree sum 9 is odd, so no such graph exists",
+           "4.5",
+           "3"
+          ],
+          "correct": 0,
+          "why": "The degree sum is always even; an odd sum means the sequence is impossible."
+         }
+        },
+        {
+         "say": "A tree on $n$ vertices has $n-1$ edges: connected, acyclic, and one fewer edge than vertices are any two of the three.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "a tree has a leaf (take a longest path)",
+           "remove it: a tree on n − 1 vertices",
+           "by induction it has n − 2 edges",
+           "put the leaf back: n − 1  ∎"
+          ],
+          "caption": "n − 1 edges"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Any two of 'connected', 'acyclic' and '$n-1$ edges' force the third.",
+         "ask": {
+          "q": "A connected graph has 10 vertices and 9 edges. It is",
+          "opts": [
+           "a tree",
+           "possibly cyclic",
+           "possibly disconnected"
+          ],
+          "correct": 0,
+          "why": "Connected with n − 1 edges: a cycle would leave a spanning tree with fewer than n − 1 edges."
+         }
+        }
        ]
       },
       {
@@ -42662,6 +43326,80 @@ const EMBEDDED={
          "src": "cs103/authored:pigeonhole",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Put 80 students into 26 boxes by initial. However they fall, some box holds at least ⌈80/26⌉ = 4: three in every box would hold only 78.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pigeon",
+          "n": 80,
+          "k": 26,
+          "caption": "the most even spread possible",
+          "control": {
+           "field": "n",
+           "min": 1,
+           "max": 110,
+           "step": 1,
+           "label": "students"
+          }
+         }
+        },
+        {
+         "say": "To force $r$ in one box among $k$ boxes, you need $k(r-1)+1$ items. Fill every box with $r-1$ and you have the worst case; one more breaks it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pigeon",
+          "n": 7,
+          "k": 3,
+          "caption": "3 boxes: 7 forces a box of 3",
+          "control": {
+           "field": "n",
+           "min": 1,
+           "max": 13,
+           "step": 1,
+           "label": "items"
+          }
+         },
+         "ask": {
+          "q": "How many cards from a standard deck guarantee three of one suit?",
+          "opts": [
+           "9",
+           "8",
+           "12"
+          ],
+          "correct": 0,
+          "why": "4 suits, r = 3: 4·2 + 1 = 9. Eight can be two of each."
+         }
+        },
+        {
+         "say": "The skill is choosing the boxes. Among any 5 points in a unit square two are within $\\sqrt2/2$: split the square into 4 quarters, the boxes, and two points share one.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "boxes: 4 squares of side 1/2",
+           "5 points, 4 boxes: two share",
+           "a box's diagonal is √2/2",
+           "so those two are within √2/2"
+          ],
+          "caption": "pigeonhole in geometry"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Friends at a party: among $n\\ge2$ people two have the same number of friends there. Counts run 0 to $n-1$, but 0 and $n-1$ cannot both occur, so $n$ people share $n-1$ boxes.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "boxes: friend counts 0, 1, …, n − 1",
+           "someone at 0 ⇒ nobody at n − 1",
+           "so at most n − 1 boxes are used",
+           "n people, n − 1 boxes: two share"
+          ],
+          "caption": "choosing the boxes"
+         },
+         "steps": 4
         }
        ]
       }
@@ -42774,6 +43512,255 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A DFA's state is everything it remembers. To spot '11' it needs three: no 1 just seen, one 1 just seen, '11' already found. Step through a string.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dfa",
+          "states": [
+           [
+            "A",
+            0,
+            0.55
+           ],
+           [
+            "B",
+            0.5,
+            0.55
+           ],
+           [
+            "C",
+            1,
+            0.55
+           ]
+          ],
+          "start": "A",
+          "accept": [
+           "C"
+          ],
+          "delta": [
+           [
+            "A",
+            "0",
+            "A"
+           ],
+           [
+            "A",
+            "1",
+            "B"
+           ],
+           [
+            "B",
+            "0",
+            "A"
+           ],
+           [
+            "B",
+            "1",
+            "C"
+           ],
+           [
+            "C",
+            "0",
+            "C"
+           ],
+           [
+            "C",
+            "1",
+            "C"
+           ]
+          ],
+          "input": "1010110",
+          "step": 0,
+          "caption": "accepts strings containing 11",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 7,
+           "step": 1,
+           "label": "symbols read"
+          }
+         }
+        },
+        {
+         "say": "An NFA may have several moves. 'The third symbol from the end is 1' guesses when that 1 arrives. It tracks a SET of states; the string is accepted if any reaches the end state.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dfa",
+          "states": [
+           [
+            "p",
+            0,
+            0.6
+           ],
+           [
+            "q",
+            0.33,
+            0.6
+           ],
+           [
+            "r",
+            0.66,
+            0.6
+           ],
+           [
+            "s",
+            1,
+            0.6
+           ]
+          ],
+          "start": "p",
+          "accept": [
+           "s"
+          ],
+          "delta": [
+           [
+            "p",
+            "0",
+            "p"
+           ],
+           [
+            "p",
+            "1",
+            "p"
+           ],
+           [
+            "p",
+            "1",
+            "q"
+           ],
+           [
+            "q",
+            "0",
+            "r"
+           ],
+           [
+            "q",
+            "1",
+            "r"
+           ],
+           [
+            "r",
+            "0",
+            "s"
+           ],
+           [
+            "r",
+            "1",
+            "s"
+           ]
+          ],
+          "input": "0110100",
+          "step": 0,
+          "caption": "the gold states are all alive at once",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 7,
+           "step": 1,
+           "label": "symbols read"
+          }
+         }
+        },
+        {
+         "say": "The subset construction makes each reachable set a DFA state. Here all 8 subsets containing p are reachable: the DFA must remember the last three symbols.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dfa",
+          "states": [
+           [
+            "p",
+            0,
+            0.6
+           ],
+           [
+            "q",
+            0.33,
+            0.6
+           ],
+           [
+            "r",
+            0.66,
+            0.6
+           ],
+           [
+            "s",
+            1,
+            0.6
+           ]
+          ],
+          "start": "p",
+          "accept": [
+           "s"
+          ],
+          "delta": [
+           [
+            "p",
+            "0",
+            "p"
+           ],
+           [
+            "p",
+            "1",
+            "p"
+           ],
+           [
+            "p",
+            "1",
+            "q"
+           ],
+           [
+            "q",
+            "0",
+            "r"
+           ],
+           [
+            "q",
+            "1",
+            "r"
+           ],
+           [
+            "r",
+            "0",
+            "s"
+           ],
+           [
+            "r",
+            "1",
+            "s"
+           ]
+          ],
+          "input": "0110100",
+          "subset": true,
+          "caption": "the determinised table"
+         },
+         "ask": {
+          "q": "An NFA has 4 states. Its subset-construction DFA has at most",
+          "opts": [
+           "16 states, and often far fewer",
+           "4 states",
+           "24 states"
+          ],
+          "correct": 0,
+          "why": "There are 2^4 subsets; only the reachable ones are built."
+         }
+        },
+        {
+         "say": "Why the blowup is real: any DFA for this language must tell apart every pair of different last-three-symbol windows, and there are 8 of them.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "w = abc, w′ = a′b′c′ differ at position i",
+           "append i − 1 symbols",
+           "now the differing symbol is third from the end",
+           "one is accepted, one is not: 8 states needed"
+          ],
+          "caption": "a lower bound"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -42872,6 +43859,185 @@ const EMBEDDED={
          "src": "cs103/authored:regular-expressions",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Minimise a DFA by marking state pairs that some string tells apart. Round 0 marks accepting against not; round 1 marks B against A and D, because reading 1 takes B to an accepting state and them to B.",
+         "fig": {
+          "kind": "algo",
+          "mode": "minimize",
+          "states": [
+           "A",
+           "B",
+           "C",
+           "D",
+           "E"
+          ],
+          "accept": [
+           "C",
+           "E"
+          ],
+          "delta": [
+           [
+            "A",
+            "0",
+            "D"
+           ],
+           [
+            "A",
+            "1",
+            "B"
+           ],
+           [
+            "B",
+            "0",
+            "A"
+           ],
+           [
+            "B",
+            "1",
+            "C"
+           ],
+           [
+            "C",
+            "0",
+            "D"
+           ],
+           [
+            "C",
+            "1",
+            "E"
+           ],
+           [
+            "D",
+            "0",
+            "A"
+           ],
+           [
+            "D",
+            "1",
+            "B"
+           ],
+           [
+            "E",
+            "0",
+            "A"
+           ],
+           [
+            "E",
+            "1",
+            "C"
+           ]
+          ],
+          "step": 0,
+          "caption": "the numbers say in which round a pair was marked",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 2,
+           "step": 1,
+           "label": "rounds"
+          }
+         }
+        },
+        {
+         "say": "When a round marks nothing, the unmarked pairs are equivalent and merge. Five states become three: ends in 11, ends in a single 1, or neither. Those classes are Myhill-Nerode's.",
+         "fig": {
+          "kind": "algo",
+          "mode": "minimize",
+          "states": [
+           "A",
+           "B",
+           "C",
+           "D",
+           "E"
+          ],
+          "accept": [
+           "C",
+           "E"
+          ],
+          "delta": [
+           [
+            "A",
+            "0",
+            "D"
+           ],
+           [
+            "A",
+            "1",
+            "B"
+           ],
+           [
+            "B",
+            "0",
+            "A"
+           ],
+           [
+            "B",
+            "1",
+            "C"
+           ],
+           [
+            "C",
+            "0",
+            "D"
+           ],
+           [
+            "C",
+            "1",
+            "E"
+           ],
+           [
+            "D",
+            "0",
+            "A"
+           ],
+           [
+            "D",
+            "1",
+            "B"
+           ],
+           [
+            "E",
+            "0",
+            "A"
+           ],
+           [
+            "E",
+            "1",
+            "C"
+           ]
+          ],
+          "caption": "5 states, 3 classes"
+         }
+        },
+        {
+         "say": "Star means zero or more WHOLE copies: $(01)^*$ is ε, 01, 0101, … — not every string of 0s and 1s.",
+         "ask": {
+          "q": "Which string is in $(0\\mid 1)^*1(0\\mid1)$?",
+          "opts": [
+           "0110",
+           "0101",
+           "1"
+          ],
+          "correct": 0,
+          "why": "The language is 'second symbol from the end is 1'; 0110 has 1 there, 0101 has 0."
+         }
+        },
+        {
+         "say": "The pumping lemma refutes regularity; it never confirms it.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "L = {0ⁿ1ⁿ}; suppose a DFA with p states",
+           "w = 0ᵖ1ᵖ: the first p symbols repeat a state",
+           "pump the loop: 0ᵖ⁺ᵏ1ᵖ is accepted too",
+           "but it is not in L: no DFA exists"
+          ],
+          "caption": "0ⁿ1ⁿ is not regular"
+         },
+         "steps": 4
         }
        ]
       }
@@ -42984,6 +44150,83 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Suppose someone lists infinite 0/1 sequences $f(0), f(1), \\ldots$. Flip the diagonal: digit $i$ of $d$ disagrees with digit $i$ of $f(i)$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "diag",
+          "rows": [
+           "01101",
+           "11000",
+           "10110",
+           "00011",
+           "10101"
+          ],
+          "step": 0,
+          "caption": "each flip is chosen against the row above it",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 5,
+           "step": 1,
+           "label": "digits flipped"
+          }
+         }
+        },
+        {
+         "say": "So $d$ differs from every row somewhere, and is on no row. No list holds every sequence: the set of sequences, equivalently of languages over $\\{0,1\\}$, is uncountable.",
+         "fig": {
+          "kind": "algo",
+          "mode": "diag",
+          "rows": [
+           "01101",
+           "11000",
+           "10110",
+           "00011",
+           "10101"
+          ],
+          "caption": "d = 10000…: not in the list"
+         },
+         "ask": {
+          "q": "Is the set of all finite binary strings countable?",
+          "opts": [
+           "yes: list them by length, then alphabetically",
+           "no: diagonalise it the same way"
+          ],
+          "correct": 0,
+          "why": "Every finite string appears at a finite position; the diagonal of finite strings is not a finite string."
+         }
+        },
+        {
+         "say": "Programs are finite strings, so they are countable. Languages are not. So most languages have no program, before any particular one is named.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "programs ⊆ Σ*: countable",
+           "languages = subsets of Σ*: uncountable",
+           "each program decides one language",
+           "so some language is decided by none"
+          ],
+          "caption": "counting beats construction"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Pairs of naturals are countable too: walk the diagonals $x+y=0, 1, 2, \\ldots$ and every pair appears at a finite position. So are the rationals, which are pairs.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "(0,0)",
+           "(0,1) (1,0)",
+           "(0,2) (1,1) (2,0)",
+           "(x, y) sits at (x+y)(x+y+1)/2 + x"
+          ],
+          "caption": "Cantor's pairing"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -43082,6 +44325,63 @@ const EMBEDDED={
          "src": "cs103/authored:undecidability",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "The halting problem. If a program H decided 'does M halt on input M?', build D: run H on D's input, then do the opposite. Feed D to itself.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "D(M): if H(M, M) says halts, loop",
+           "      else halt",
+           "D(D) halts ⇔ H(D, D) says loops",
+           "⇔ D(D) loops: contradiction"
+          ],
+          "caption": "the diagonal, again"
+         },
+         "steps": 4
+        },
+        {
+         "say": "It is the diagonal argument: list programs as rows, inputs as columns, and D disagrees with row M on column M.",
+         "fig": {
+          "kind": "algo",
+          "mode": "diag",
+          "rows": [
+           "10110",
+           "01000",
+           "11011",
+           "00110",
+           "10001"
+          ],
+          "caption": "1 = halts; D flips the diagonal"
+         }
+        },
+        {
+         "say": "Reductions transfer hardness. To show B undecidable, turn any HALT instance into a B instance: a decider for B would then decide HALT. The direction is FROM the hard problem.",
+         "ask": {
+          "q": "You reduce problem B to HALT. What have you shown?",
+          "opts": [
+           "nothing about B's undecidability: B is at most as hard as HALT",
+           "B is undecidable"
+          ],
+          "correct": 0,
+          "why": "Hardness flows along a reduction from the known-hard problem to the new one."
+         }
+        },
+        {
+         "say": "Rice's theorem: every non-trivial property of what a program COMPUTES is undecidable. 'Does it ever print 7?', 'Is its language empty?' — all reduce from halting.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "given M, w: build M′ that first runs M on w",
+           "if it halts, M′ copies a program that has it",
+           "so M′ has the property ⇔ M halts on w",
+           "a decider for the property decides HALT"
+          ],
+          "caption": "the reduction behind Rice"
+         },
+         "steps": 4
         }
        ]
       }
