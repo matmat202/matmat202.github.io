@@ -1706,6 +1706,141 @@ function tfCollin(s, t) {
     s.caption);
 }
 
+/* ---- fpower: the power of the one-way F test (LECTURES.md §9 lecture 21, beyond).
+   The central F(k-1, N-k) the cutoff comes from, and the NONCENTRAL F the statistic
+   actually follows once the means separate, with lambda = sum n_i (mu_i - mubar)^2 / sigma^2
+   built from the SAME evenly spread means as msq, so the ems slider and this one move one
+   quantity. c = F_{1-alpha} is fixed by the central curve alone; power is the noncentral
+   mass past it. Two independent computations are reported: the tails INTEGRATED from the
+   densities that draw them, and the series P(F' > c) = sum_j Pois(j; lambda/2) * (1 - I_y(d1/2 + j, d2/2)),
+   y = d1 c / (d1 c + d2), through a continued-fraction incomplete beta. teachfig_test holds
+   both to Python finite sums and a Monte Carlo of the F statistic itself. */
+function tfFpBetacf(a, b, x) {
+  let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap;
+  if (Math.abs(d) < 1e-300) d = 1e-300;
+  d = 1 / d; let h = d;
+  for (let m = 1; m <= 300; m++) {
+    const m2 = 2 * m;
+    let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = 1 + aa / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = 1 + aa / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d; const del = d * c; h *= del;
+    if (Math.abs(del - 1) < 1e-13) break;
+  }
+  return h;
+}
+function tfFpIbeta(a, b, x) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const bt = Math.exp(tfLgamma(a + b) - tfLgamma(a) - tfLgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? bt * tfFpBetacf(a, b, x) / a : 1 - bt * tfFpBetacf(b, a, 1 - x) / b;
+}
+/* Poisson(lambda/2) weights, summed until the remaining mass is negligible */
+function tfFpPois(lam) {
+  const h = lam / 2, w = [];
+  for (let j = 0; j < 400; j++) {
+    const p = h > 0 ? Math.exp(-h + j * Math.log(h) - tfLgamma(j + 1)) : (j ? 0 : 1);
+    w.push(p);
+    /* per-TERM stop: 1 - tot < eps never fires under roundoff and ran all 400 terms */
+    if (j > h && p < 1e-15) break;
+  }
+  return w;
+}
+function tfFpTail(c, d1, d2, lam) {
+  const y = d1 * c / (d1 * c + d2);
+  return tfFpPois(lam).reduce((a, p, j) => a + p * (1 - tfFpIbeta(d1 / 2 + j, d2 / 2, y)), 0);
+}
+/* The noncentral density as a FACTORY: the Poisson weights and each term's log-beta are
+   fixed by (d1, d2, lambda), so they are computed once per curve, not once per point -- the
+   first draft recomputed them per call and took 3.3 s per render at the slider's top. */
+function tfFpDens(d1, d2, lam) {
+  const terms = tfFpPois(lam).map((p, j) => {
+    const a = (d1 + 2 * j) / 2, b = d2 / 2, s = d1 / (d1 + 2 * j);
+    return { lw: Math.log(p) + Math.log(s) + a * Math.log(2 * a / d2) + tfLgamma(a + b) - tfLgamma(a) - tfLgamma(b),
+             a, s, ok: p > 0 };
+  }).filter(o => o.ok);
+  const b = d2 / 2;
+  return x => {
+    if (x <= 0) return 0;
+    let v = 0;
+    for (const o of terms) {
+      const u = x * o.s;
+      v += Math.exp(o.lw + (o.a - 1) * Math.log(u) - (o.a + b) * Math.log(1 + 2 * o.a * u / d2));
+    }
+    return v;
+  };
+}
+function tfFpPdf(x, d1, d2, lam) { return tfFpDens(d1, d2, lam)(x); }
+function tfFpower(s, t) {
+  const k = s.k || 3, r = s.r || 10, sig = s.sigma || 1;
+  const alpha = s.alpha === undefined ? 0.05 : s.alpha;
+  const sep = (s.sep === undefined ? 0 : s.sep) * tfE(t);
+  const d1 = k - 1, d2 = k * (r - 1);
+  /* the msq kind's means, exactly: evenly spread about their mean, total span sep */
+  const mu = [];
+  for (let i = 0; i < k; i++) mu.push((i - (k - 1) / 2) * sep / Math.max(1, k - 1));
+  const mbar = mu.reduce((a, b) => a + b, 0) / k;
+  const lam = mu.reduce((a, m) => a + r * (m - mbar) * (m - mbar), 0) / (sig * sig);
+  /* c from the CENTRAL tail alone, by bisection: nothing about the means is consulted */
+  let lo = 0, hi = 200;
+  for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (tfFpTail(m, d1, d2, 0) > alpha) lo = m; else hi = m; }
+  const c = (lo + hi) / 2;
+  /* a FIXED axis, so c never slides under the reader's finger */
+  const X0 = 0, X1 = 14, N = 280, top = 20, bot = TF_H - 30;
+  const xs = [];
+  for (let i = 0; i <= N; i++) xs.push(X0 + 1e-6 + (X1 - X0) * i / N);
+  const f0 = tfFpDens(d1, d2, 0), f1 = tfFpDens(d1, d2, lam);
+  const fd = L => (L === 0 ? f0 : f1);
+  /* A FIXED ceiling, below the central curve's spike (it is 1 at x = 0 for d1 = 2): scaled to
+     that spike, the noncentral curve lay flat on the baseline at the slider's top and its
+     power was invisible. The dashed curve is clipped at the top instead -- what matters of
+     it is its tail past c, which stays in view. */
+  const ymax = 0.4;
+  const yv = v => Math.max(top, tfY(v, ymax, top, bot));
+  const line = L => xs.map((x, i) => `${i ? "L" : "M"}${tfX(x, X0, X1).toFixed(1)},${yv(fd(L)(x)).toFixed(1)}`).join("");
+  /* tails integrated from the densities, past the edge of the drawing too (to x = 60),
+     by Simpson's rule: an integral of the drawn curve, not a second call to the series */
+  const integ = L => {
+    const M = 1600, b = 60, h = (b - c) / M;
+    let a = fd(L)(c) + fd(L)(b);
+    for (let i = 1; i < M; i++) a += (i % 2 ? 4 : 2) * fd(L)(c + i * h);
+    return a * h / 3;
+  };
+  const fill = (L, col, op) => {
+    const sel = xs.filter(x => x >= c);
+    if (sel.length < 2) return "";
+    const cx = tfX(c, X0, X1).toFixed(1);
+    const d = `M${cx},${bot}L${cx},${yv(fd(L)(c)).toFixed(1)}`
+      + sel.map(x => `L${tfX(x, X0, X1).toFixed(1)},${yv(fd(L)(x)).toFixed(1)}`).join("")
+      + `L${tfX(sel[sel.length - 1], X0, X1).toFixed(1)},${bot}Z`;
+    return `<path d="${d}" fill="${col}" opacity="${op}" stroke="none"/>`;
+  };
+  const aNull = integ(0), aAlt = integ(lam), series = tfFpTail(c, d1, d2, lam);
+  const cx = tfX(c, X0, X1);
+  return tfSvg(`${tfBaseline(bot)}
+    ${fill(lam, "var(--key-soft)", 1)}
+    ${fill(0, "var(--no)", 0.35)}
+    <path d="${line(0)}" fill="none" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <path d="${line(lam)}" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    <line x1="${cx.toFixed(1)}" y1="${top - 2}" x2="${cx.toFixed(1)}" y2="${bot}"
+      stroke="var(--no)" stroke-width="1.4"/>
+    <text x="${cx.toFixed(1)}" y="${top - 6}" text-anchor="middle" font-size="12"
+      fill="var(--no)" font-family="var(--f)">c = ${c.toFixed(2)}</text>
+    <text x="${TF_W - TF_PAD}" y="${top + 10}" text-anchor="end" font-size="12"
+      fill="var(--ink-3)" font-family="var(--fm)">F(${d1}, ${d2})</text>
+    <text x="${TF_PAD}" y="${TF_H - 10}" font-size="12" fill="var(--ink-3)"
+      font-family="var(--fm)">λ ${lam.toFixed(2)} · α ${aNull.toFixed(3)} · power ${aAlt.toFixed(3)}</text>`,
+    `data-kind="fpower" data-c="${c.toFixed(6)}" data-lambda="${lam.toFixed(6)}"
+     data-alpha="${aNull.toFixed(6)}" data-power="${aAlt.toFixed(6)}" data-series="${series.toFixed(6)}"
+     data-d1="${d1}" data-d2="${d2}" data-sep="${sep}"
+     aria-label="${tfEsc(s.caption || "central and noncentral F with the size-alpha cutoff")}"`,
+    s.caption);
+}
+
 function teachfig(spec, t) {
   if (!spec || !spec.kind) return "";
   const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
@@ -1730,6 +1865,7 @@ function teachfig(spec, t) {
     case "collin": return tfCollin(spec, tt);
     case "np": return tfNp(spec, tt);
     case "junk": return tfJunk(spec, tt);
+    case "fpower": return tfFpower(spec, tt);
     default: return "";
   }
 }
@@ -5831,6 +5967,119 @@ const EMBEDDED={
          }
         }
        ]
+      },
+      {
+       "id": "fpower",
+       "name": "The power of the $F$ test",
+       "beyond": true,
+       "idea": "Under the alternative $F$ is noncentral with $\\lambda=\\sum n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2$; $c$ comes from the central curve, power is the noncentral mass past it.",
+       "items": [
+        {
+         "id": "an-fpower-lambda",
+         "kind": "num",
+         "stem": "Three groups of $n=10$ with true means $4,5,6$ and $\\sigma=2$. What is the noncentrality $\\lambda$ of the one-way $F$ test?",
+         "answer": 5,
+         "tol": 0.01,
+         "src": "stats200/authored:fpower",
+         "tag": "compute",
+         "f": "$\\bar\\mu=5$, so $\\lambda=\\sum n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2=10(1+0+1)/4=5$. With $F(2,27)$ and $\\alpha=0.05$ that is a power of about $0.46$: a one-standard-deviation spread of the means is not easy to detect with ten per group.",
+         "unit": ""
+        },
+        {
+         "id": "an-fpower-alpha",
+         "kind": "mcq",
+         "stem": "All the true group means are equal. What is the power of the size-$\\alpha$ $F$ test?",
+         "src": "stats200/authored:fpower",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$\\alpha$",
+           "f": "Correct. Equal means make $\\lambda=0$, the noncentral $F$ collapses to the central one, and its mass past $c$ is exactly the size. Power at the null is $\\alpha$ for every test, which is why power curves start there."
+          },
+          {
+           "t": "$0$",
+           "f": "The test still rejects a fraction $\\alpha$ of the time when $H_0$ is true; that is what size means."
+          },
+          {
+           "t": "$1-\\alpha$",
+           "f": "That is the probability of NOT rejecting under $H_0$."
+          },
+          {
+           "t": "It depends on $n$",
+           "f": "$\\lambda=0$ whatever $n$ is, and the central $F$'s tail past its own $1-\\alpha$ quantile is $\\alpha$ for every df."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "This lecture goes past your review document. The expected-mean-squares lecture ended on a name, the noncentrality $\\lambda=\\sum_i n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2$. Here is what it buys: the probability that the $F$ test rejects."
+        },
+        {
+         "say": "Under the alternative, $SSW$ does not change at all. $SSB$ keeps its df but its chi-square is shifted by exactly the signal term, so the ratio follows a NONCENTRAL $F$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "SSW/σ² ~ χ²(N − k)          as under H₀",
+           "SSB/σ² ~ χ²(k − 1; λ)       shifted by λ",
+           "E[SSB]/σ² = (k − 1) + λ     the ems result",
+           "F = MSB/MSW ~ F(k − 1, N − k; λ)"
+          ],
+          "caption": "one parameter carries the whole alternative"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Three groups of ten, $\\sigma=1$. The cutoff $c=3.35$ is the 95th percentile of the DASHED curve, the central $F(2,27)$. Drag the spread of the means: the solid curve slides right, its shaded mass past the same $c$ is the power.",
+         "fig": {
+          "kind": "fpower",
+          "k": 3,
+          "r": 10,
+          "sep": 1.0,
+          "alpha": 0.05,
+          "caption": "central F(2, 27) dashed, noncentral solid; c never moves",
+          "control": {
+           "field": "sep",
+           "min": 0.0,
+           "max": 2.0,
+           "step": 0.1,
+           "label": "spread of the means (σ)"
+          }
+         }
+        },
+        {
+         "say": "Where the shape comes from: a noncentral chi-square is a Poisson mixture of central ones with extra degrees of freedom. So power is a weighted sum of ordinary $F$ tail areas, and with $\\lambda=0$ only the first term survives.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "J ~ Poisson(λ/2)",
+           "χ²(k − 1; λ) | J = j   ~   χ²(k − 1 + 2j)",
+           "power = sum over j of  P(J = j) · P(F′ > c | J = j)",
+           "λ = 0  ⇒  J = 0  ⇒  power = α"
+          ],
+          "caption": "each extra Poisson count adds two df of signal"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Read the slider back: spread $1\\sigma$ gives $\\lambda=5$ and power $0.46$; spread $1.5\\sigma$ gives $\\lambda=11.25$ and $0.82$. Power tracks $\\lambda$, and $\\lambda$ grows with the SQUARE of the separation.",
+         "ask": {
+          "q": "Same means (spread 1σ), but 20 per group instead of 10. λ becomes:",
+          "opts": [
+           "10",
+           "5",
+           "20"
+          ],
+          "correct": 0,
+          "why": "lambda = sum n_i (mu_i - mubar)^2 / sigma^2 is linear in n, so doubling every group doubles it, 5 to 10. Power rises from 0.46 to 0.79, helped a little by c falling from 3.35 to 3.16 as the error df grow from 27 to 57."
+         }
+        },
+        {
+         "say": "That is how a study is sized. Fix the smallest difference worth detecting, compute $\\lambda$ for a candidate $n$, and raise $n$ until power reaches $0.8$. Here that takes $21$ per group for a $1\\sigma$ spread — and the ems lecture's one-bar-climbs picture is the reason $n$ can buy it at all."
+        }
+       ]
       }
      ]
     },
@@ -8008,8 +8257,8 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
-   "item_count": 71,
-   "authored_items": 6
+   "item_count": 73,
+   "authored_items": 8
   },
   {
    "course": "Math 51",
