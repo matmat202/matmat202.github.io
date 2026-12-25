@@ -1904,6 +1904,130 @@ function tfGsq(s, t) {
     s.caption);
 }
 
+/* ---- contrasts: SSB split into single-df pieces (LECTURES.md §9 lecture 17, beyond).
+   k equal groups of r, group means `means` (the last one moved by `shift`, the slider).
+   A contrast c (Σc = 0) carries SS_c = (Σ cᵢȳᵢ)² / Σ(cᵢ²/r), one df. For an ORTHOGONAL
+   set of k−1 contrasts the pieces are the squared lengths of SSB's components along
+   orthogonal axes of V₁ ⊖ V₀, so they sum back to SSB exactly; for a non-orthogonal set
+   (each treatment against group 1) they do not, and the gap is drawn, not hidden.
+   Left: the group means against the grand mean. Right: the SSB bar, and beside it the
+   pieces stacked; at t = 0 the stack is one bar, on entry it splits. data-ssb, data-sum,
+   data-pieces and data-orth (max |cᵢ·cⱼ| over pairs) are what a gate can hold. */
+function tfContrastSet(set, k) {
+  const C = [];
+  if (Array.isArray(set)) return set;
+  if (set === "poly" && k === 4) return [[-3, -1, 1, 3], [1, -1, -1, 1], [-1, 3, -3, 1]];
+  if (set === "poly" && k === 3) return [[-1, 0, 1], [1, -2, 1]];
+  for (let j = 1; j < k; j++) {
+    const c = new Array(k).fill(0);
+    if (set === "control") { c[0] = -1; c[j] = 1; }
+    else { for (let i = 0; i < j; i++) c[i] = 1; c[j] = -j; }   /* helmert */
+    C.push(c);
+  }
+  return C;
+}
+function tfContrasts(s, t) {
+  const r = s.r || 5, base = s.means || [5, 8, 9], k = base.length;
+  const m = base.map((v, i) => v + (i === k - 1 ? (s.shift || 0) : 0));
+  const set = s.set || "helmert", C = tfContrastSet(set, k);
+  const gm = m.reduce((a, b) => a + b, 0) / k;
+  const ssb = r * m.reduce((a, v) => a + (v - gm) * (v - gm), 0);
+  const pieces = C.map(c => {
+    const est = c.reduce((a, ci, i) => a + ci * m[i], 0);
+    return est * est / c.reduce((a, ci) => a + ci * ci / r, 0);
+  });
+  const sum = pieces.reduce((a, b) => a + b, 0);
+  let orth = 0;
+  for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++)
+    orth = Math.max(orth, Math.abs(C[i].reduce((a, v, l) => a + v * C[j][l], 0)));
+  const kk = tfE(t), top = 22, bot = TF_H - 30;
+  /* left panel: means */
+  const lo = Math.min.apply(null, m) - 1, hi = Math.max.apply(null, m) + 1;
+  const L0 = TF_PAD, L1 = 150, my = v => bot - (v - lo) / (hi - lo) * (bot - top);
+  const gx = i => L0 + 14 + i * (L1 - L0 - 28) / Math.max(1, k - 1);
+  const dots = m.map((v, i) => `<line x1="${gx(i).toFixed(1)}" y1="${my(gm).toFixed(1)}" x2="${gx(i).toFixed(1)}" y2="${my(v).toFixed(1)}" stroke="var(--ink-3)" stroke-width="1"/>
+    <circle cx="${gx(i).toFixed(1)}" cy="${my(v).toFixed(1)}" r="4" fill="var(--key)"/>
+    <text x="${gx(i).toFixed(1)}" y="${bot + 14}" font-size="11" text-anchor="middle" fill="var(--ink-3)" font-family="var(--fm)">${i + 1}</text>`).join("");
+  /* right panel: SSB bar and the stack */
+  const top2 = Math.max(ssb, sum) * 1.08 || 1, by = v => (bot - top) * v / top2;
+  const cols = ["var(--key)", "var(--go)", "var(--gold)", "var(--no)", "var(--ink-2)"];
+  const X1 = 190, X2 = 262, W = 46;
+  let acc = 0;
+  const stack = pieces.map((p, i) => {
+    /* at t = 0 every piece sits at the stack's base as one undivided block, then the
+       seams open: each piece's top is lerped from the running total, so the TOTAL height
+       is the true sum at every t -- motion never shows a wrong total. */
+    const y0 = bot - by(acc), y1 = bot - by(acc + p);
+    acc += p;
+    const gap = 1.5 * kk;
+    return `<rect x="${X2}" y="${(y1 + gap).toFixed(1)}" width="${W}" height="${Math.max(0, y0 - y1 - gap).toFixed(1)}" fill="${cols[i % cols.length]}" opacity="${(0.55 + 0.35 * kk).toFixed(2)}" rx="1"/>
+      ${p > top2 * 0.08 ? `<text x="${X2 + W + 4}" y="${((y0 + y1) / 2 + 4).toFixed(1)}" font-size="10" fill="var(--ink-3)" font-family="var(--fm)">${p.toFixed(1)}</text>` : ""}`;
+  }).join("");
+  const ok = Math.abs(sum - ssb) < 1e-9 * Math.max(1, ssb);
+  return tfSvg(`<line x1="${L0}" y1="${my(gm).toFixed(1)}" x2="${L1}" y2="${my(gm).toFixed(1)}" stroke="var(--ink-3)" stroke-dasharray="3 3"/>
+    ${dots}
+    <text x="${L0}" y="${top - 6}" font-size="11" fill="var(--ink-3)" font-family="var(--f)">group means</text>
+    ${tfBaseline(bot).replace(`x1="${TF_PAD}"`, `x1="${X1 - 10}"`)}
+    <rect x="${X1}" y="${(bot - by(ssb)).toFixed(1)}" width="${W}" height="${by(ssb).toFixed(1)}" fill="var(--ink-3)" opacity="0.6" rx="1"/>
+    ${stack}
+    <line x1="${X1 - 6}" y1="${(bot - by(ssb)).toFixed(1)}" x2="${X2 + W + 2}" y2="${(bot - by(ssb)).toFixed(1)}" stroke="var(--ink)" stroke-dasharray="2 3" stroke-width="1"/>
+    <text x="${X1 + W / 2}" y="${bot + 14}" font-size="11" text-anchor="middle" fill="var(--ink-3)" font-family="var(--fm)">SSB</text>
+    <text x="${X2 + W / 2}" y="${bot + 14}" font-size="11" text-anchor="middle" fill="var(--ink-3)" font-family="var(--fm)">pieces</text>
+    <text x="${X1 - 6}" y="${top - 6}" font-size="12" fill="${ok ? "var(--go)" : "var(--no)"}" font-family="var(--fm)">${ssb.toFixed(2)} ${ok ? "=" : "≠"} ${sum.toFixed(2)}</text>`,
+    `data-kind="contrasts" data-ssb="${ssb.toFixed(6)}" data-sum="${sum.toFixed(6)}"
+     data-pieces="${pieces.length}" data-orth="${orth.toFixed(6)}" data-k="${k}" data-r="${r}"
+     aria-label="${tfEsc(s.caption || "SSB split into contrast pieces")}"`, s.caption);
+}
+
+/* ---- simplex: where k − 1 − d comes from (LECTURES.md §9 lecture 23, beyond).
+   For k = 3 cells every probability vector is a point of a triangle (2 free dimensions).
+   The Hardy–Weinberg null (θ², 2θ(1−θ), (1−θ)²) has d = 1 free parameter, so it is a
+   CURVE inside the triangle, and the df is what is left: 2 − 1 = 1. The observed
+   proportions are a point; the MLE θ̂ = (2n₁ + n₂)/(2N) is the point of the curve the
+   likelihood picks, and G²(θ) is smallest there. `theta` (the slider) is a candidate
+   point on the curve; G²(θ) and X²(θ) are printed for it, so dragging it shows the
+   minimum. At rest (t = 1) everything is drawn; on entry the curve traces out from θ = 0.
+   data-mle, data-g2 (at theta), data-g2min, data-x2min, data-df, data-hw (max deviation
+   of the drawn curve from p₂² = 4p₁p₃, the curve's implicit equation) are gateable. */
+function tfSimplex(s, t) {
+  const o = s.obs || [30, 50, 20], N = o[0] + o[1] + o[2];
+  const mle = (2 * o[0] + o[1]) / (2 * N);
+  const th = s.theta === undefined ? mle : Math.min(0.999, Math.max(0.001, s.theta));
+  const hw = q => [q * q, 2 * q * (1 - q), (1 - q) * (1 - q)];
+  const stat = q => { const E = hw(q).map(v => v * N); let G = 0, X = 0;
+    for (let i = 0; i < 3; i++) { X += (o[i] - E[i]) * (o[i] - E[i]) / E[i]; if (o[i]) G += 2 * o[i] * Math.log(o[i] / E[i]); }
+    return [G, X]; };
+  const [g2, x2] = stat(th), [g2min, x2min] = stat(mle);
+  const V = [[28, 162], [116, 12], [204, 162]];       /* cells 1, 2, 3 */
+  const P = p => [p[0] * V[0][0] + p[1] * V[1][0] + p[2] * V[2][0], p[0] * V[0][1] + p[1] * V[1][1] + p[2] * V[2][1]];
+  const kk = tfE(t);
+  const pts = [], M = 80; let dev = 0;
+  for (let i = 0; i <= M; i++) { const q = i / M * kk, p = hw(q);
+    dev = Math.max(dev, Math.abs(p[1] * p[1] - 4 * p[0] * p[2])); const xy = P(p);
+    pts.push(xy[0].toFixed(1) + "," + xy[1].toFixed(1)); }
+  const ob = P(o.map(v => v / N)), mp = P(hw(mle)), cp = P(hw(th));
+  const f = v => v.toFixed(1), tx = 222;
+  const lab = ["AA", "Aa", "aa"];
+  return tfSvg(`<polygon points="${V.map(v => v.join(",")).join(" ")}" fill="var(--key-soft)" fill-opacity="0.35" stroke="var(--line)"/>
+    ${V.map((v, i) => `<text x="${v[0] + (i === 0 ? -4 : i === 2 ? 4 : 0)}" y="${v[1] + (i === 1 ? -2 : 12)}" font-size="11" text-anchor="${i === 0 ? "end" : i === 2 ? "start" : "middle"}" fill="var(--ink-3)" font-family="var(--fm)">${lab[i]}</text>`).join("")}
+    <polyline points="${pts.join(" ")}" fill="none" stroke="var(--key)" stroke-width="2"/>
+    <line x1="${f(ob[0])}" y1="${f(ob[1])}" x2="${f(cp[0])}" y2="${f(cp[1])}" stroke="var(--gold)" stroke-dasharray="3 2" stroke-width="1.2"/>
+    <circle cx="${f(mp[0])}" cy="${f(mp[1])}" r="4.5" fill="none" stroke="var(--go)" stroke-width="1.6"/>
+    <circle cx="${f(cp[0])}" cy="${f(cp[1])}" r="3.2" fill="var(--gold)"/>
+    <circle cx="${f(ob[0])}" cy="${f(ob[1])}" r="3.6" fill="var(--no)"/>
+    <text x="${tx}" y="24" font-size="12" fill="var(--ink)" font-family="var(--fm)">counts ${o.join(", ")}</text>
+    <text x="${tx}" y="44" font-size="12" fill="var(--gold)" font-family="var(--fm)">θ = ${th.toFixed(3)}</text>
+    <text x="${tx}" y="62" font-size="12" fill="var(--ink-3)" font-family="var(--fm)">G²(θ) ${g2.toFixed(2)}</text>
+    <text x="${tx}" y="86" font-size="12" fill="var(--go)" font-family="var(--fm)">MLE θ = ${mle.toFixed(3)}</text>
+    <text x="${tx}" y="104" font-size="12" fill="var(--ink-3)" font-family="var(--fm)">G² at MLE ${g2min.toFixed(2)}</text>
+    <text x="${tx}" y="130" font-size="12" fill="var(--ink)" font-family="var(--fm)">df = 2 − 1 = 1</text>
+    <text x="${tx}" y="148" font-size="11" fill="var(--ink-3)" font-family="var(--f)">triangle − curve</text>`,
+    `data-kind="simplex" data-mle="${mle.toFixed(6)}" data-theta="${th.toFixed(6)}" data-g2="${g2.toFixed(6)}"
+     data-x2="${x2.toFixed(6)}" data-g2min="${g2min.toFixed(6)}" data-x2min="${x2min.toFixed(6)}"
+     data-df="1" data-hw="${dev.toFixed(9)}"
+     aria-label="${tfEsc(s.caption || "the probability triangle with the Hardy-Weinberg curve")}"`, s.caption);
+}
+
 function teachfig(spec, t) {
   if (!spec || !spec.kind) return "";
   const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
@@ -1930,6 +2054,8 @@ function teachfig(spec, t) {
     case "junk": return tfJunk(spec, tt);
     case "fpower": return tfFpower(spec, tt);
     case "gsq": return tfGsq(spec, tt);
+    case "contrasts": return tfContrasts(spec, tt);
+    case "simplex": return tfSimplex(spec, tt);
     default: return "";
   }
 }
@@ -5664,6 +5790,139 @@ const EMBEDDED={
        ]
       },
       {
+       "id": "contrasts",
+       "name": "A contrast is a direction",
+       "beyond": true,
+       "idea": "$SS_c=(\\sum c_i\\bar y_i)^2/\\sum(c_i^2/r)$ is one df; $k-1$ ORTHOGONAL contrasts share $SSB$ out exactly, nothing counted twice.",
+       "items": [
+        {
+         "id": "an-contrast-ss",
+         "kind": "num",
+         "stem": "Three groups of $r=4$ with means $5,8,9$. What is the sum of squares of the linear contrast $c=(-1,0,1)$?",
+         "answer": 32,
+         "tol": 0.01,
+         "src": "stats200/authored:contrasts",
+         "tag": "compute",
+         "f": "$\\hat\\psi=-5+9=4$ and $\\sum c_i^2/r=2/4$, so $SS_c=16/0.5=32$. $SSB$ is $34.67$; the orthogonal quadratic contrast $(1,-2,1)$ carries the other $2.67$, and the two add back exactly.",
+         "unit": ""
+        },
+        {
+         "id": "an-contrast-orth",
+         "kind": "mcq",
+         "stem": "Three equal groups, and the contrasts $(-1,1,0)$ and $(-1,0,1)$ (each group against group 1). Their two sums of squares add to:",
+         "src": "stats200/authored:contrasts",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "Not $SSB$ in general: the contrasts are not orthogonal",
+           "f": "Correct. $\\sum c_ic'_i=1\\neq0$: both lean on group 1, so they share a direction and count it twice. For means $5,8,9$ with $r=4$ they sum to $50$ against $SSB=34.67$."
+          },
+          {
+           "t": "$SSB$ exactly, since there are $k-1$ of them",
+           "f": "Having $k-1$ contrasts is not enough. The Pythagorean split needs them ORTHOGONAL, so the pieces are lengths along perpendicular axes."
+          },
+          {
+           "t": "$SSB$, because the groups have equal size",
+           "f": "Equal sizes make orthogonality the simple condition $\\sum c_ic'_i=0$; they do not make every pair orthogonal."
+          },
+          {
+           "t": "Zero, because each contrast sums to zero",
+           "f": "$\\sum c_i=0$ makes each contrast blind to the grand mean. It says nothing about the size of its sum of squares."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "This lecture goes past your review document. The $F$ test says the means differ; it does not say how. A contrast asks one question at a time: $\\psi=\\sum c_i\\mu_i$ with $\\sum c_i=0$, such as group 3 against group 1, or a linear trend."
+        },
+        {
+         "say": "Its estimate is a weighted sum of independent group means, so its variance and its one-df sum of squares follow straight from the weights.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "estimate  ψ = Σ cᵢ ȳᵢ,   Σ cᵢ = 0",
+           "Var(ψ) = σ² Σ cᵢ²/r",
+           "SS(c) = ψ² / Σ(cᵢ²/r)       one df",
+           "c ⊥ c′   ⇔   Σ cᵢc′ᵢ = 0     (equal r)"
+          ],
+          "caption": "one question, one degree of freedom"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Means $5,8,9$, four per group, $SSB=34.67$. The linear contrast $(-1,0,1)$ takes $32$ and the quadratic $(1,-2,1)$ takes $2.67$: two single-df pieces that add back to $SSB$ exactly. Nearly all the between-group signal is a trend.",
+         "fig": {
+          "kind": "contrasts",
+          "means": [
+           5.0,
+           8.0,
+           9.0
+          ],
+          "r": 4,
+          "set": "poly",
+          "shift": 0.0,
+          "caption": "linear and quadratic pieces; the total is SSB"
+         }
+        },
+        {
+         "say": "Why they add: $SSB=\\|(P_1-P_0)Y\\|^2$ lives in a $(k-1)$-dimensional space, and orthogonal contrasts are perpendicular axes of it. Squared lengths along perpendicular axes sum to the squared length. That is Pythagoras, for ANY orthogonal set, not only these."
+        },
+        {
+         "say": "Four groups and the cubic-polynomial set. Drag the last group's mean: the split moves between the linear, quadratic and cubic pieces, and the stack's total is $SSB$ at every position.",
+         "fig": {
+          "kind": "contrasts",
+          "means": [
+           4.0,
+           6.0,
+           7.0,
+           11.0
+          ],
+          "r": 5,
+          "set": "poly",
+          "shift": 0.0,
+          "caption": "three orthogonal pieces; drag and the total tracks SSB",
+          "control": {
+           "field": "shift",
+           "min": -6.0,
+           "max": 6.0,
+           "step": 0.5,
+           "label": "move group 4's mean"
+          }
+         }
+        },
+        {
+         "say": "Now compare every group to group 1: natural questions, but $(-1,1,0)$ and $(-1,0,1)$ both lean on group 1, so they are NOT orthogonal. Their pieces sum to $50$, not $34.67$: the shared direction is counted twice.",
+         "fig": {
+          "kind": "contrasts",
+          "means": [
+           5.0,
+           8.0,
+           9.0
+          ],
+          "r": 4,
+          "set": "control",
+          "shift": 0.0,
+          "caption": "each group against group 1: the stack overshoots SSB"
+         },
+         "ask": {
+          "q": "Contrasts (−1, 1, 0) and (−1, 0, 1), equal groups. Their SS add to SSB?",
+          "opts": [
+           "not in general",
+           "always, since there are k − 1 of them"
+          ],
+          "correct": 0,
+          "why": "Their dot product is 1, not 0, so they are not perpendicular axes and Pythagoras does not apply. With means 5, 8, 9 the pieces sum to 50 against SSB = 34.67."
+         }
+        },
+        {
+         "say": "So which means differ gets an answer with a mechanism: pick orthogonal contrasts BEFORE looking, and $SSB$ is shared out with nothing counted twice. Pick them after looking and it becomes a multiple-comparisons problem, which is the next lecture."
+        }
+       ]
+      },
+      {
        "id": "tukey",
        "name": "Why one bound covers every pair at once",
        "idea": "The errors' RANGE bounds every pairwise gap at once, so one studentised range handles all $k(k-1)/2$ comparisons.",
@@ -6489,6 +6748,127 @@ const EMBEDDED={
           },
           "caption": "a limit the small table has not reached"
          }
+        }
+       ]
+      },
+      {
+       "id": "simplex",
+       "name": "Where k − 1 − d comes from",
+       "beyond": true,
+       "idea": "Three cells make a triangle (2 free dimensions); a 1-parameter null is a curve inside it; the df is what is left, $2-1=1$.",
+       "items": [
+        {
+         "id": "ca-hw-mle",
+         "kind": "num",
+         "stem": "Genotype counts AA, Aa, aa $=30,50,20$. Under Hardy–Weinberg $(\\theta^2,2\\theta(1-\\theta),(1-\\theta)^2)$, what is the MLE of $\\theta$?",
+         "answer": 0.55,
+         "tol": 0.005,
+         "src": "stats200/authored:simplex",
+         "tag": "compute",
+         "f": "The log-likelihood is $(2n_1+n_2)\\log\\theta+(n_2+2n_3)\\log(1-\\theta)$ plus a constant, so $\\hat\\theta=(2n_1+n_2)/(2N)=110/200=0.55$: count the A alleles. $G^2$ at the fit is only $0.01$ — these data sit almost on the curve.",
+         "unit": ""
+        },
+        {
+         "id": "ca-simplex-df",
+         "kind": "mcq",
+         "stem": "Testing Hardy–Weinberg on three genotypes, with $\\theta$ estimated from the data. The df, and why:",
+         "src": "stats200/authored:simplex",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$1$: the triangle has 2 free dimensions and the null curve uses 1",
+           "f": "Correct. $(k-1)-d=(3-1)-1$. Simulated under the null, $G^2$ at the FITTED $\\theta$ averages about $1$; at the true $\\theta$, nothing fitted, about $2$."
+          },
+          {
+           "t": "$2$: three cells minus one",
+           "f": "That is the df when the null is a single fully specified POINT. Estimating $\\theta$ lets the null slide along a curve toward the data, which costs one df."
+          },
+          {
+           "t": "$0$: the fitted null matches the data",
+           "f": "The fitted point lies on the curve; the data need not. Only a null that filled the whole triangle would fit exactly."
+          },
+          {
+           "t": "$3$: one per genotype",
+           "f": "The three proportions sum to one, so they are never three free numbers."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "This lecture goes past your review document. The rule $k-1-d$ was arithmetic. Here it is a picture: with $k=3$ cells every probability vector is a point of a triangle, which has two free coordinates because the three sum to one."
+        },
+        {
+         "say": "Hardy–Weinberg says genotypes AA, Aa, aa have probabilities $(\\theta^2,\\,2\\theta(1-\\theta),\\,(1-\\theta)^2)$ for one allele frequency $\\theta$. One parameter traces a CURVE through the triangle, from the aa corner at $\\theta=0$ to AA at $\\theta=1$.",
+         "fig": {
+          "kind": "simplex",
+          "obs": [
+           30,
+           50,
+           20
+          ],
+          "caption": "the null is the curve, not the whole triangle"
+         }
+        },
+        {
+         "say": "Fitting the null means finding the point of the curve the likelihood picks. The log-likelihood collapses to two terms, and the MLE is allele counting.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "p = (θ², 2θ(1−θ), (1−θ)²)",
+           "log L = (2n₁+n₂) log θ + (n₂+2n₃) log(1−θ)",
+           "MLE:  θ = (2n₁ + n₂) / 2N",
+           "(30, 50, 20):  θ = 110/200 = 0.55"
+          ],
+          "caption": "the fitted point on the curve"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Counts $30,50,20$: the red point is the data, the ring is $\\hat\\theta=0.55$. Drag $\\theta$ along the curve: $G^2(\\theta)$ measures how far the data sit from that point, and it is smallest at the ring, $0.01$. These data sit almost on the null.",
+         "fig": {
+          "kind": "simplex",
+          "obs": [
+           30,
+           50,
+           20
+          ],
+          "theta": 0.3,
+          "caption": "red: the data; ring: the MLE; gold: your θ",
+          "control": {
+           "field": "theta",
+           "min": 0.05,
+           "max": 0.95,
+           "step": 0.01,
+           "label": "θ"
+          }
+         }
+        },
+        {
+         "say": "Now $45,10,45$: far too few heterozygotes. The best point of the curve is still $\\theta=0.5$, but the data are nowhere near it, $G^2=73.6$ on one df.",
+         "fig": {
+          "kind": "simplex",
+          "obs": [
+           45,
+           10,
+           45
+          ],
+          "caption": "a heterozygote deficit, off the curve"
+         },
+         "ask": {
+          "q": "Hardy–Weinberg on 3 genotypes, θ estimated. The df:",
+          "opts": [
+           "1",
+           "2"
+          ],
+          "correct": 0,
+          "why": "The triangle has 2 free dimensions and the curve uses 1, leaving (3 − 1) − 1 = 1. Simulated: G² at the fitted θ averages 0.99; at the true θ, nothing fitted, 2.00."
+         }
+        },
+        {
+         "say": "The df is the dimension of the gap between the data's space and the null's. Fitting slides the null point toward the data along the curve, so each fitted parameter removes one direction the statistic could have measured, and takes one df with it."
         }
        ]
       },
@@ -8436,8 +8816,8 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
-   "item_count": 75,
-   "authored_items": 10
+   "item_count": 79,
+   "authored_items": 14
   },
   {
    "course": "Math 51",
