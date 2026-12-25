@@ -1316,25 +1316,35 @@ function tfAlgebra(s, t) {
   const lines = s.lines || [];
   const shown = Math.max(1, Math.round(lines.length * tfE(t)));
   const lh = Math.min(30, (TF_H - 24) / Math.max(1, lines.length));
+  /* FIT THE LONGEST LINE. The first version advanced a fixed 7.4px per character at 14px,
+     but monospace advances ~0.6em = 8.4px, so every line past ~39 characters ran off the
+     right edge and every struck span overlapped its neighbour -- in eleven decks, with
+     every gate green, until a render looked. Combining accents (x̃, β̂, Ȳ) take no width. */
+  const cols = ln => String(ln).replace(/\[\[|\]\]/g, "").replace(/[\u0300-\u036f\u20d7]/g, "").length;
+  const maxc = Math.max(1, ...lines.map(cols));
+  const fs = Math.min(14, (TF_W - 2 * TF_PAD) / (maxc * 0.6));
   let body = "", cancels = 0;
   lines.forEach((ln, i) => {
     if (i >= shown) return;
     const y = 24 + i * lh;
-    let x = TF_PAD;
+    /* ONE <text> per line, its pieces as <tspan>s: the browser advances each piece by its
+       real glyph widths (subscripts fall back to another font), so a struck span can never
+       overlap its neighbour the way per-piece x guesses did. */
     const parts = String(ln).split(/(\[\[[^\]]*\]\])/);
+    let spans = "";
     for (const p of parts) {
       if (!p) continue;
       const gone = p.startsWith("[[");
       const txt = gone ? p.slice(2, -2) : p;
       if (gone) cancels++;
-      body += `<text x="${x.toFixed(1)}" y="${y}" font-size="14" font-family="var(--fm)"
-        fill="${gone ? "var(--ink-3)" : "var(--ink)"}"
-        ${gone ? 'text-decoration="line-through" opacity="0.6"' : ""}>${tfEsc(txt)}</text>`;
-      x += txt.length * 7.4;
+      spans += `<tspan fill="${gone ? "var(--ink-3)" : "var(--ink)"}"
+        ${gone ? 'text-decoration="line-through" opacity="0.6"' : ""}>${tfEsc(txt)}</tspan>`;
     }
+    body += `<text x="${TF_PAD}" y="${y}" font-size="${fs.toFixed(2)}" font-family="var(--fm)"
+      xml:space="preserve" style="white-space:pre">${spans}</text>`;
   });
   return tfSvg(body,
-    `data-kind="algebra" data-lines="${lines.length}" data-shown="${shown}"
+    `data-kind="algebra" data-lines="${lines.length}" data-shown="${shown}" data-fs="${fs.toFixed(3)}" data-cols="${maxc}"
      data-cancelled="${cancels}" aria-label="${tfEsc(s.caption || "a derivation, step by step")}"`,
     s.caption);
 }
@@ -3818,7 +3828,7 @@ const EMBEDDED={
           "kind": "algebra",
           "lines": [
            "take yᵢ → yᵢ − Ȳ , so Σᵢ yᵢ = 0",
-           "hence Σᵢ≠ⱼ yᵢyⱼ = (Σᵢ yᵢ)² − Σᵢ yᵢ² = [[(Σᵢ yᵢ)²]] − Σᵢ yᵢ²",
+           "so Σᵢ≠ⱼ yᵢyⱼ = (Σyᵢ)² − Σyᵢ² = [[(Σyᵢ)²]] − Σyᵢ²",
            "          = − Σᵢ yᵢ²"
           ],
           "caption": "the cross term is the diagonal, negated"
@@ -4492,8 +4502,8 @@ const EMBEDDED={
           "kind": "algebra",
           "lines": [
            "δ = 1{X₁ = 0}",
-           "E δ = P(X₁ = 0) = e^{−λ}      unbiased",
-           "Var δ = e^{−λ}(1 − e^{−λ})    and it uses one data point"
+           "E δ = P(X₁ = 0) = exp(−λ)      unbiased",
+           "Var δ = exp(−λ)(1 − exp(−λ)),  from ONE data point"
           ],
           "caption": "a crude unbiased estimator"
          },
@@ -4504,8 +4514,8 @@ const EMBEDDED={
          "fig": {
           "kind": "algebra",
           "lines": [
-           "L(λ) = Π e^{−λ} λ^{xᵢ} / xᵢ!",
-           "     = e^{−nλ} λ^{T} · [[1 / Π xᵢ!]]",
+           "L(λ) = Π exp(−λ) λ^xᵢ / xᵢ!",
+           "     = exp(−nλ) λᵀ · [[1 / Π xᵢ!]]",
            "⇒  T = Σ Xᵢ is sufficient"
           ],
           "caption": "factorisation"
@@ -4569,7 +4579,7 @@ const EMBEDDED={
          "fig": {
           "kind": "algebra",
           "lines": [
-           "E h(T) = Σₜ h(t) e^{−nλ} (nλ)ᵗ / t! = 0   for all λ > 0",
+           "E h(T) = Σₜ h(t) exp(−nλ)(nλ)ᵗ/t! = 0, all λ > 0",
            "⇒  Σₜ [h(t) nᵗ / t!] λᵗ ≡ 0",
            "⇒  every h(t) = 0"
           ],
@@ -5039,8 +5049,8 @@ const EMBEDDED={
          "fig": {
           "kind": "algebra",
           "lines": [
-           "c = p₀ + z₁₋α √(p₀(1 − p₀)/n)          the null's variance",
-           "power = 1 − Φ( (c − p₁) / √(p₁(1 − p₁)/n) )   the alternative's"
+           "c = p₀ + z₁₋α √(p₀(1−p₀)/n)          null's",
+           "power = 1 − Φ((c − p₁) / √(p₁(1−p₁)/n))   alt's"
           ],
           "caption": "two variances, one calculation"
          },
@@ -5122,7 +5132,7 @@ const EMBEDDED={
           "kind": "algebra",
           "lines": [
            "Σᵢⱼ (Yᵢⱼ − Ȳ..)² = Σᵢⱼ [ (Ȳᵢ. − Ȳ..) + (Yᵢⱼ − Ȳᵢ.) ]²",
-           "  = Σ (Ȳᵢ. − Ȳ..)² + 2Σ(Ȳᵢ.−Ȳ..)[[Σⱼ(Yᵢⱼ−Ȳᵢ.)]] + Σ (Yᵢⱼ − Ȳᵢ.)²",
+           "  = Σ(Ȳᵢ.−Ȳ..)² + 2Σ(Ȳᵢ.−Ȳ..)[[Σⱼ(Yᵢⱼ−Ȳᵢ.)]] + Σ(Yᵢⱼ−Ȳᵢ.)²",
            "  = SSB + SSW"
           ],
           "caption": "the cross term is zero, group by group"
@@ -5934,7 +5944,7 @@ const EMBEDDED={
           "kind": "algebra",
           "lines": [
            "free = rc − (constraints)",
-           "constraints = r + c − 1    (the two margin sets share n)",
+           "constraints = r + c − 1   (both margins share n)",
            "free = rc − r − c + 1 = (r−1)(c−1)",
            "here  = (2−1)(3−1) = 2"
           ],
@@ -5949,7 +5959,7 @@ const EMBEDDED={
           "lines": [
            "free = k − 1 − d",
            "  −1  for the total",
-           "  −d  for the parameters you FITTED, not the ones you assumed"
+           "  −d  for parameters FITTED, not ones assumed"
           ],
           "caption": "the same counting, one unit over"
          },
@@ -6063,7 +6073,7 @@ const EMBEDDED={
           "kind": "algebra",
           "lines": [
            "H₀:  P(row i, col j) = P(row i) · P(col j)",
-           "estimate each factor by its own margin:  Rᵢ/n  and  Cⱼ/n"
+           "each factor from its own margin:  Rᵢ/n,  Cⱼ/n"
           ],
           "caption": "two factors, two margins"
          }
@@ -7371,7 +7381,7 @@ const EMBEDDED={
           "lines": [
            "H = P_Z + x̃x̃ᵀ / (x̃ᵀx̃)",
            "β̂ₓ = x̃ᵀY / x̃ᵀx̃",
-           "add to x anything in Col(Z):  x̃ unchanged  ⇒  β̂ₓ unchanged"
+           "add to x anything in Col(Z):  x̃, β̂ₓ unchanged"
           ],
           "caption": "FWL: the coefficient sees only x̃"
          },
