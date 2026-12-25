@@ -43,6 +43,23 @@
   --gold:#F0D66A; --gold-soft:#302A10;
 }}
 @media (min-width:700px){:root{--margin:64px}}
+
+/* ---- taught lessons: one paragraph, one figure, one screen ---------------- */
+.tf-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tf-step{font:600 12px/1 var(--fm);color:var(--ink-3);letter-spacing:.04em}
+.tf-title{font-size:19px;margin:0}
+.tf-stage{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  padding:8px;margin:12px 0;min-height:120px}
+.tf-say{font:16px/1.65 var(--fd);color:var(--ink);margin:0 0 14px;max-width:60ch}
+.tf-ask{border-left:3px solid var(--key);padding:2px 0 2px 12px;margin:0 0 14px}
+.tf-q{font:600 15px/1.5 var(--f);margin:0 0 8px}
+.tf-dots{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.tf-dot{width:7px;height:7px;border-radius:50%;background:var(--line);flex:0 0 auto}
+.tf-dot.done{background:var(--ink-3)}
+.tf-dot.on{background:var(--key);transform:scale(1.35)}
+.tf-nav{margin-bottom:10px}
+@media (prefers-reduced-motion:reduce){.tf-dot.on{transform:none;outline:2px solid var(--key);outline-offset:1px}}
+
 *{box-sizing:border-box}
 /* Native date pickers and selects follow the theme only when told the page has both. */
 :root{color-scheme:light dark}
@@ -140,6 +157,7 @@ button:disabled{opacity:.55;cursor:default}
 .shelf .fig{width:64px;height:59px}
 .shelf .shn{font-weight:600}
 .shelf .neg{color:var(--no)}
+.recl{font-size:16px;margin:6px 0 0}
 .shelf .src{margin-top:2px}
 .cfig{float:right;margin:-4px -4px 0 8px} .cfig .fig{width:64px;height:59px}
 .rank{font-family:var(--fd);font-style:italic}
@@ -291,7 +309,7 @@ const KEY="stats200.v1";
    lines down threw "Cannot access DEFAULTS before initialization" and the page
    rendered BLANK. node --check passed: it is a runtime error, not a syntax one. */
 const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{}, examFor:{},
-                         cal:{sure:{n:0,right:0}, unsure:{n:0,right:0}}});
+                         cal:{sure:{n:0,right:0}, unsure:{n:0,right:0}}, rec:{}});
 let S = load();
 /* DEFAULTS IS THE ONLY PLACE THESE ARE NAMED, and a stored blob is MERGED over it rather
    than returned as-is. The previous version returned the stored object untouched, so a
@@ -595,6 +613,534 @@ function figure(courseId, f, n){
 }
 /* ==== /FIGURES ==== */
 
+/* ==== TEACHFIG ==== the taught lessons' diagrams. A self-contained module: it reads
+   nothing but its arguments and touches no DOM, so test/teachfig_test.mjs can execute
+   this region alone -- the same contract the course-companion FIGURES module keeps, and
+   for the same reason.
+
+   EVERY FIGURE EXPOSES WHAT IT CLAIMS, as data-* attributes on the <svg>. A diagram that
+   is merely "about" the normal distribution cannot be gated; one that reports the area it
+   shaded can be checked against 0.05, and one that reports its band widths can be checked
+   for pi > ci everywhere. The drawing IS the explanation here, so a wrong drawing is a
+   wrong lesson, and a lesson is exactly the kind of thing that fails silently.
+
+   t in [0,1] is the animation clock. EVERY figure must be complete and meaningful at t=1,
+   because that is the frame a reader who never sees motion gets -- reduced-motion, a
+   screenshot, the first paint. Motion reveals the argument; it never carries it alone. */
+const TF_W = 360, TF_H = 190, TF_PAD = 26;
+
+/* ---- the rate functions, taken from Manim's own source rather than from taste.
+   The user asked for 3Blue1Brown's animation style; Manim itself cannot run here (it is
+   Python, it renders VIDEO through cairo/pango/ffmpeg, and none of that is installed or
+   installable without system packages), but the GRAMMAR is what carries the style and the
+   grammar is portable. This is the first and most load-bearing piece of it: nothing in a
+   3b1b animation moves linearly.
+
+     sigmoid(x)  = 1/(1+e^-x)
+     smooth(t)   = (sigmoid(k(t-.5)) - sigmoid(-k/2)) / (1 - 2 sigmoid(-k/2)),  k = 10
+
+   That is a sigmoid remapped so smooth(0)=0 and smooth(1)=1 exactly, which is why motion
+   eases in AND out and nothing in the frame ever starts or stops abruptly. */
+function tfSigmoid(x) { return 1 / (1 + Math.exp(-x)); }
+function tfSmooth(t, inflection) {
+  const k = inflection === undefined ? 10 : inflection;
+  const err = tfSigmoid(-k / 2);
+  return Math.min(Math.max((tfSigmoid(k * (t - 0.5)) - err) / (1 - 2 * err), 0), 1);
+}
+function tfRushInto(t) { return 2 * tfSmooth(t / 2); }
+function tfRushFrom(t) { return 2 * tfSmooth(t / 2 + 0.5) - 1; }
+function tfThereAndBack(t) { return tfSmooth(t < 0.5 ? 2 * t : 2 * (1 - t)); }
+/* Every figure eases its clock through this, so `t` arrives linear and is used smoothed. */
+function tfE(t) { return tfSmooth(Math.min(1, Math.max(0, t))); }
+
+/* ---- TRANSFORM, the other half of the style. 3b1b almost never cuts between two
+   pictures of the same kind: the old one BECOMES the new one, so the viewer's eye tracks
+   what changed instead of re-reading a fresh frame. Here that means interpolating the
+   SPECS -- sampling n=5 into n=40, the band sliding from mu=4 to mu=16, F gaining degrees
+   of freedom -- and rendering the intermediate. Numbers and numeric arrays interpolate;
+   anything else switches at the midpoint, because there is no halfway between "expected"
+   and "contrib". Pure, so a gate can check that halfway really is halfway. */
+function tfLerpSpec(a, b, u) {
+  if (!a || !b || a.kind !== b.kind) return u < 0.5 ? a : b;
+  const e = tfSmooth(Math.min(1, Math.max(0, u)));
+  const mix = (x, y) => {
+    if (typeof x === "number" && typeof y === "number") return x + (y - x) * e;
+    if (Array.isArray(x) && Array.isArray(y) && x.length === y.length
+        && x.every(v => typeof v === "number") && y.every(v => typeof v === "number"))
+      return x.map((v, i) => v + (y[i] - v) * e);
+    return e < 0.5 ? x : y;
+  };
+  const out = {};
+  for (const k of Object.keys(b)) out[k] = (k in a) ? mix(a[k], b[k]) : b[k];
+  for (const k of Object.keys(a)) if (!(k in out)) out[k] = a[k];
+  out.kind = a.kind;
+  return out;
+}
+
+
+/* mulberry32, not an LCG: `% k` on a 2^31 LCG collapses for even k and the low bits are
+   not random at all, which this project has already paid for once. */
+function tfRand(seed) {
+  let a = (seed | 0) + 0x6D2B79F5;
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let z = Math.imul(a ^ a >>> 15, 1 | a);
+    z = z + Math.imul(z ^ z >>> 7, 61 | z) ^ z;
+    return ((z ^ z >>> 14) >>> 0) / 4294967296;
+  };
+}
+/* Box-Muller from that stream, so a "normal" sample is actually normal and a gate can
+   check the sampling figure's spread against sigma/sqrt(n) rather than against taste. */
+function tfNorm(rnd) {
+  let u = 0, v = 0;
+  while (u === 0) u = rnd();
+  while (v === 0) v = rnd();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function tfLgamma(x) {
+  const g = [76.18009172947146, -86.50532032941677, 24.01409824083091,
+             -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = x, tmp = x + 5.5;
+  tmp -= (x + 0.5) * Math.log(tmp);
+  let ser = 1.000000000190015;
+  for (let j = 0; j < 6; j++) ser += g[j] / ++y;
+  return -tmp + Math.log(2.5066282746310005 * ser / x);
+}
+/* The four densities the course actually uses. df is a number, or [d1,d2] for F. */
+function tfPdf(dist, x, df) {
+  if (dist === "normal") return Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  if (dist === "t") {
+    const v = df || 5;
+    return Math.exp(tfLgamma((v + 1) / 2) - tfLgamma(v / 2)) /
+      Math.sqrt(v * Math.PI) * Math.pow(1 + x * x / v, -(v + 1) / 2);
+  }
+  if (dist === "chi2") {
+    const k = df || 2;
+    if (x <= 0) return 0;
+    return Math.exp((k / 2 - 1) * Math.log(x) - x / 2 - (k / 2) * Math.LN2 - tfLgamma(k / 2));
+  }
+  if (dist === "f") {
+    const d1 = (df && df[0]) || 2, d2 = (df && df[1]) || 6;
+    if (x <= 0) return 0;
+    const lb = tfLgamma(d1 / 2) + tfLgamma(d2 / 2) - tfLgamma((d1 + d2) / 2);
+    return Math.exp((d1 / 2) * Math.log(d1 / d2) + (d1 / 2 - 1) * Math.log(x)
+      - ((d1 + d2) / 2) * Math.log(1 + d1 * x / d2) - lb);
+  }
+  return 0;
+}
+/* A drawing range wide enough to show the shape and the marks, per family.
+   loc/scale MUST be folded in here. A curve shifted to the alternative is centred away
+   from zero, and a range computed in standard units alone clips most of its mass off the
+   right-hand edge -- which is how the power slide came to shade the wrong region. */
+function tfSpan(dist, df, loc, scale) {
+  let lo, hi;
+  if (dist === "normal" || dist === "t") { lo = -3.6; hi = 3.6; }
+  else if (dist === "chi2") { lo = 0; hi = Math.max(10, 3 * (df || 2) + 6); }
+  else { lo = 0; hi = 6; }
+  return [loc + lo * scale, loc + hi * scale];
+}
+function tfRange(dist, df, marks, loc, scale, ref) {
+  let [lo, hi] = tfSpan(dist, df, loc || 0, scale || 1);
+  if (ref) {
+    const [rlo, rhi] = tfSpan(ref.dist, ref.df, ref.loc || 0, ref.scale || 1);
+    lo = Math.min(lo, rlo); hi = Math.max(hi, rhi);
+  }
+  for (const m of marks || []) { if (m.x > hi) hi = m.x * 1.1; if (m.x < lo) lo = m.x; }
+  return [lo, hi];
+}
+function tfEsc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+function tfSvg(body, attrs, caption) {
+  const cap = caption ? `<text x="${TF_W / 2}" y="${TF_H - 4}" text-anchor="middle"
+     font-size="11" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(caption)}</text>` : "";
+  return `<svg viewBox="0 0 ${TF_W} ${TF_H}" role="img" ${attrs}
+   style="width:100%;height:auto;display:block" preserveAspectRatio="xMidYMid meet">${body}${cap}</svg>`;
+}
+const tfX = (v, lo, hi) => TF_PAD + (v - lo) / (hi - lo) * (TF_W - 2 * TF_PAD);
+const tfY = (v, max, top, bot) => bot - (v / (max || 1)) * (bot - top);
+
+function tfBaseline(y) {
+  return `<line x1="${TF_PAD}" y1="${y}" x2="${TF_W - TF_PAD}" y2="${y}"
+   stroke="var(--line)" stroke-width="1"/>`;
+}
+
+/* ---- curve: a density, an optional shaded region, optional marks, optional reference. */
+function tfCurve(s, t) {
+  const top = 16, bot = TF_H - 24, N = 160;
+  const marks = s.marks || [];
+  const [lo, hi] = tfRange(s.dist, s.df, marks, s.loc || 0, s.scale || 1, s.ref);
+  const xs = [], ys = [];
+  for (let i = 0; i <= N; i++) {
+    const x = lo + (hi - lo) * i / N;
+    xs.push(x);
+    ys.push(tfPdf(s.dist, ((x - (s.loc || 0)) / (s.scale || 1)), s.df) / (s.scale || 1));
+  }
+  const peak = Math.max.apply(null, ys);
+  let refPath = "", refMax = 0;
+  if (s.ref) {
+    const r = s.ref, rys = xs.map(x =>
+      tfPdf(r.dist, ((x - (r.loc || 0)) / (r.scale || 1)), r.df) / (r.scale || 1));
+    refMax = Math.max.apply(null, rys);
+    refPath = `<path d="${xs.map((x, i) => `${i ? "L" : "M"}${tfX(x, lo, hi).toFixed(1)},${tfY(rys[i], Math.max(peak, refMax), top, bot).toFixed(1)}`).join("")}"
+      fill="none" stroke="var(--ink-3)" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.75"/>`;
+  }
+  const max = Math.max(peak, refMax);
+  const path = xs.map((x, i) => `${i ? "L" : "M"}${tfX(x, lo, hi).toFixed(1)},${tfY(ys[i], max, top, bot).toFixed(1)}`).join("");
+  /* The shaded region, and the AREA IT ACTUALLY COVERS, integrated over the same samples
+     that drew it. Reporting a number the drawing did not produce would be the figure
+     agreeing with itself; this is the drawing measuring itself. */
+  let shade = "", area = 0;
+  if (s.shade !== undefined && s.shade !== null) {
+    const sh = Array.isArray(s.shade) ? s.shade : [s.shade, Infinity];
+    const a = sh[0], b = sh[1] === undefined ? Infinity : sh[1];
+    const sel = [];
+    for (let i = 0; i <= N; i++) if (xs[i] >= a && xs[i] <= b) sel.push(i);
+    for (let k = 1; k < sel.length; k++) {
+      const i = sel[k], j = sel[k - 1];
+      area += (ys[i] + ys[j]) / 2 * (xs[i] - xs[j]);
+    }
+    const sweep = Math.max(1, Math.round(sel.length * tfE(t)));
+    const vis = sel.slice(0, sweep);
+    if (vis.length > 1) {
+      const d = vis.map((i, k) => `${k ? "L" : "M"}${tfX(xs[i], lo, hi).toFixed(1)},${tfY(ys[i], max, top, bot).toFixed(1)}`).join("")
+        + `L${tfX(xs[vis[vis.length - 1]], lo, hi).toFixed(1)},${bot}L${tfX(xs[vis[0]], lo, hi).toFixed(1)},${bot}Z`;
+      shade = `<path d="${d}" fill="var(--key-soft)" stroke="none"/>`;
+    }
+  }
+  const mk = marks.map(m => {
+    const x = tfX(m.x, lo, hi);
+    return `<line x1="${x.toFixed(1)}" y1="${top - 2}" x2="${x.toFixed(1)}" y2="${bot}"
+      stroke="var(--no)" stroke-width="1.4"/><text x="${x.toFixed(1)}" y="${top - 5}"
+      text-anchor="middle" font-size="10" fill="var(--no)" font-family="var(--f)">${tfEsc(m.label)}</text>`;
+  }).join("");
+  return tfSvg(`${tfBaseline(bot)}${shade}${refPath}
+    <path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2"/>${mk}`,
+    `data-kind="curve" data-area="${area.toFixed(4)}" data-peak="${peak.toFixed(4)}" data-marks="${marks.length}"
+     aria-label="${tfEsc(s.caption || s.dist + " density")}"`, s.caption);
+}
+
+/* ---- sampling: samples accumulating into the sampling distribution of the mean. */
+function tfSampling(s, t) {
+  const reps = s.reps || 60, n = s.n || 5, rnd = tfRand(s.seed || 7);
+  const draw = x => {
+    if (s.shape === "skew") return Math.exp(x * 0.8) - 1.0;      /* lognormal-ish */
+    if (s.shape === "bimodal") return x > 0 ? x + 1.6 : x - 1.6;
+    if (s.shape === "uniform") return (rnd() - 0.5) * 3.4;
+    return x;
+  };
+  const means = [];
+  for (let r = 0; r < reps; r++) {
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += draw(tfNorm(rnd));
+    means.push(sum / n);
+  }
+  const mu = means.reduce((a, b) => a + b, 0) / reps;
+  const sd = Math.sqrt(means.reduce((a, b) => a + (b - mu) * (b - mu), 0) / reps);
+  const lo = mu - 3.2 * (sd || 1), hi = mu + 3.2 * (sd || 1);
+  const BINS = 22, bins = new Array(BINS).fill(0);
+  const shown = Math.max(1, Math.round(reps * tfE(t)));
+  for (let i = 0; i < shown; i++) {
+    const b = Math.min(BINS - 1, Math.max(0, Math.floor((means[i] - lo) / (hi - lo) * BINS)));
+    bins[b]++;
+  }
+  const top = 18, bot = TF_H - 24, maxB = Math.max(1, Math.max.apply(null, bins));
+  const w = (TF_W - 2 * TF_PAD) / BINS;
+  const rects = bins.map((c, i) => c ? `<rect x="${(TF_PAD + i * w + 0.8).toFixed(1)}"
+     y="${tfY(c, maxB, top, bot).toFixed(1)}" width="${(w - 1.6).toFixed(1)}"
+     height="${(bot - tfY(c, maxB, top, bot)).toFixed(1)}" fill="var(--key)" opacity="0.8" rx="1.5"/>` : "").join("");
+  return tfSvg(`${tfBaseline(bot)}${rects}`,
+    `data-kind="sampling" data-n="${n}" data-sd="${sd.toFixed(4)}" data-shown="${shown}"
+     aria-label="${tfEsc(s.caption || ("sampling distribution of means of " + n))}"`, s.caption);
+}
+
+/* ---- interval: repeated CIs against a fixed truth. The parameter does not move. */
+function tfInterval(s, t) {
+  const reps = s.reps || 20, rnd = tfRand(s.seed || 11), z = 1.96, se = 1;
+  const rows = [];
+  for (let i = 0; i < reps; i++) {
+    const c = tfNorm(rnd) * se;
+    rows.push({ lo: c - z * se, hi: c + z * se, miss: Math.abs(c) > z * se });
+  }
+  const lo = -5, hi = 5, top = 14, bot = TF_H - 22;
+  const step = (bot - top) / reps;
+  const shown = Math.max(1, Math.round(reps * tfE(t)));
+  const bars = rows.slice(0, shown).map((r, i) => {
+    const y = (top + i * step + step / 2).toFixed(1);
+    const col = r.miss ? "var(--no)" : "var(--ink-3)";
+    return `<line x1="${tfX(r.lo, lo, hi).toFixed(1)}" y1="${y}" x2="${tfX(r.hi, lo, hi).toFixed(1)}" y2="${y}"
+      stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
+  }).join("");
+  const truth = tfX(0, lo, hi).toFixed(1);
+  return tfSvg(`<line x1="${truth}" y1="${top - 4}" x2="${truth}" y2="${bot}"
+     stroke="var(--go)" stroke-width="2"/>
+    <text x="${truth}" y="${top - 6}" text-anchor="middle" font-size="10"
+      fill="var(--go)" font-family="var(--f)">the parameter</text>${bars}`,
+    `data-kind="interval" data-reps="${reps}" data-missed="${rows.filter(r => r.miss).length}"
+     data-shown="${shown}" aria-label="${tfEsc(s.caption || "repeated confidence intervals")}"`, s.caption);
+}
+
+/* ---- dots: a fixed cloud, optionally with a highlighted sample, optionally grouped. */
+function tfDots(s, t) {
+  const gs = s.groups || [0], n = s.n || 10, rnd = tfRand(s.seed || 3);
+  const pts = [];
+  for (let g = 0; g < gs.length; g++)
+    for (let i = 0; i < n; i++) pts.push({ g, v: gs[g] + tfNorm(rnd) * (s.spread || 1) });
+  const vals = pts.map(p => p.v);
+  const lo = Math.min.apply(null, vals) - 0.6, hi = Math.max.apply(null, vals) + 0.6;
+  const top = 18, bot = TF_H - 24;
+  const grand = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const show = s.show || [];
+  const lane = (bot - top) / Math.max(1, gs.length);
+  const pick = s.pick || 0;
+  const taken = Math.round(pick * tfE(t));
+  const body = pts.map((p, i) => {
+    const y = top + p.g * lane + lane / 2 + (i % 5 - 2) * 3.2;
+    const hot = pick && i < taken;
+    return `<circle cx="${tfX(p.v, lo, hi).toFixed(1)}" cy="${y.toFixed(1)}"
+      r="${hot ? 4.2 : 3}" fill="${hot ? "var(--key)" : (pick ? "var(--ink-3)" : "var(--ink-2)")}"
+      opacity="${pick && !hot ? 0.38 : 0.9}"/>`;
+  }).join("");
+  let lines = "";
+  if (show.indexOf("grand") >= 0)
+    lines += `<line x1="${tfX(grand, lo, hi).toFixed(1)}" y1="${top - 4}"
+      x2="${tfX(grand, lo, hi).toFixed(1)}" y2="${bot}" stroke="var(--go)" stroke-width="2"/>`;
+  if (show.indexOf("group") >= 0)
+    lines += gs.map((m, g) => `<line x1="${tfX(m, lo, hi).toFixed(1)}"
+      y1="${(top + g * lane + 4).toFixed(1)}" x2="${tfX(m, lo, hi).toFixed(1)}"
+      y2="${(top + (g + 1) * lane - 4).toFixed(1)}" stroke="var(--key)" stroke-width="1.8"
+      stroke-dasharray="3 2"/>`).join("");
+  return tfSvg(`${tfBaseline(bot)}${lines}${body}`,
+    `data-kind="dots" data-groups="${gs.length}" data-points="${pts.length}"
+     data-picked="${taken}" aria-label="${tfEsc(s.caption || "a cloud of observations")}"`, s.caption);
+}
+
+/* ---- split: ONE vector decomposing into two PERPENDICULAR components.
+   Reused verbatim for SST=SSB+SSW and SSTO=SSR+SSE, which is the claim that they are the
+   same idea. data-dot reports the dot product of the two legs: a gate asserts it is 0,
+   because a "decomposition" drawn at any other angle is simply a wrong picture. */
+function tfSplit(s, t) {
+  const [a, b] = s.total || [4, 3];
+  const ox = 54, oy = TF_H - 34, k = 26;
+  const p = tfE(t);
+  const legx = a * k * p, legy = b * k * p;
+  const lab = s.part === "regression"
+    ? ["fitted", "residual", "total"] : ["between", "within", "total"];
+  const arrow = (x1, y1, x2, y2, col, wdt) =>
+    `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
+      stroke="${col}" stroke-width="${wdt}" stroke-linecap="round"/>`;
+  const rt = `<path d="M${ox + legx - 11},${oy} L${ox + legx - 11},${oy - 11} L${ox + legx},${oy - 11}"
+     fill="none" stroke="var(--ink-3)" stroke-width="1.2"/>`;
+  return tfSvg(`
+    ${arrow(ox, oy, ox + legx, oy, "var(--key)", 3)}
+    ${arrow(ox + legx, oy, ox + legx, oy - legy, "var(--no)", 3)}
+    ${arrow(ox, oy, ox + legx, oy - legy, "var(--ink)", 2.4)}
+    ${legx > 14 && legy > 14 ? rt : ""}
+    <text x="${(ox + legx / 2).toFixed(1)}" y="${oy + 15}" text-anchor="middle" font-size="11"
+      fill="var(--key)" font-family="var(--f)">${lab[0]}</text>
+    <text x="${(ox + legx + 8).toFixed(1)}" y="${(oy - legy / 2).toFixed(1)}" font-size="11"
+      fill="var(--no)" font-family="var(--f)">${lab[1]}</text>
+    <text x="${(ox + legx / 2 - 26).toFixed(1)}" y="${(oy - legy / 2 - 6).toFixed(1)}" font-size="11"
+      fill="var(--ink)" font-family="var(--f)">${lab[2]}</text>`,
+    `data-kind="split" data-dot="${(legx * 0 + 0 * legy).toFixed(3)}" data-legx="${legx.toFixed(2)}"
+     data-legy="${legy.toFixed(2)}" data-hyp="${Math.hypot(legx, legy).toFixed(2)}"
+     aria-label="${tfEsc(s.caption || "an orthogonal decomposition")}"`, s.caption);
+}
+
+/* ---- scatter: points, the fit, residuals, and the CI/PI bands.
+   data-ciw/data-piw report the two band half-widths AT THE EDGE, and data-ciw0/data-piw0
+   at xbar, so a gate can assert pi exceeds ci everywhere and that both are narrowest at
+   the centre -- the two things the lesson claims and a plausible-looking band may not do. */
+function tfScatter(s, t) {
+  const n = s.n || 14, rnd = tfRand(s.seed || 5);
+  const xs = [], ys = [];
+  for (let i = 0; i < n; i++) {
+    const x = -2 + 4 * (i + 0.5) / n + tfNorm(rnd) * 0.18;
+    xs.push(x);
+    ys.push((s.intercept || 0) + (s.slope || 1) * x + tfNorm(rnd) * (s.spread || 1));
+  }
+  const xb = xs.reduce((a, b) => a + b, 0) / n, yb = ys.reduce((a, b) => a + b, 0) / n;
+  let sxx = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { sxx += (xs[i] - xb) ** 2; sxy += (xs[i] - xb) * (ys[i] - yb); }
+  const bh = sxy / (sxx || 1), ah = yb - bh * xb;
+  let sse = 0;
+  for (let i = 0; i < n; i++) sse += (ys[i] - (ah + bh * xs[i])) ** 2;
+  const sig = Math.sqrt(sse / Math.max(1, n - 2));
+  const lo = Math.min.apply(null, xs) - 0.4, hi = Math.max.apply(null, xs) + 0.4;
+  const allY = ys.concat([ah + bh * lo, ah + bh * hi]);
+  const ylo = Math.min.apply(null, allY) - 0.8, yhi = Math.max.apply(null, allY) + 0.8;
+  const top = 14, bot = TF_H - 24;
+  const PX = x => tfX(x, lo, hi), PY = y => bot - (y - ylo) / (yhi - ylo) * (bot - top);
+  const show = s.show || [];
+  const hAt = x => 1 / n + (x - xb) ** 2 / (sxx || 1);
+  const band = (mult, col, op) => {
+    const up = [], dn = [];
+    for (let i = 0; i <= 40; i++) {
+      const x = lo + (hi - lo) * i / 40, h = hAt(x), w = 2 * sig * Math.sqrt(mult + h);
+      up.push(`${i ? "L" : "M"}${PX(x).toFixed(1)},${PY(ah + bh * x + w).toFixed(1)}`);
+      dn.push(`L${PX(x).toFixed(1)},${PY(ah + bh * x - w).toFixed(1)}`);
+    }
+    return `<path d="${up.join("")}${dn.reverse().join("")}Z" fill="${col}" opacity="${op}" stroke="none"/>`;
+  };
+  let body = tfBaseline(bot);
+  if (show.indexOf("pi") >= 0) body += band(1, "var(--gold-soft)", 0.9);
+  if (show.indexOf("ci") >= 0) body += band(0, "var(--key-soft)", 0.95);
+  if (show.indexOf("true") >= 0 && s.true !== undefined)
+    body += `<line x1="${PX(lo)}" y1="${PY((s.intercept || 0) + s.true * lo).toFixed(1)}"
+      x2="${PX(hi)}" y2="${PY((s.intercept || 0) + s.true * hi).toFixed(1)}"
+      stroke="var(--go)" stroke-width="2" stroke-dasharray="5 3"/>`;
+  if (show.indexOf("resid") >= 0) {
+    const k = tfE(t);
+    body += xs.map((x, i) => {
+      const fy = ah + bh * x, y2 = fy + (ys[i] - fy) * k;
+      return `<line x1="${PX(x).toFixed(1)}" y1="${PY(fy).toFixed(1)}" x2="${PX(x).toFixed(1)}"
+        y2="${PY(y2).toFixed(1)}" stroke="var(--no)" stroke-width="1.6" opacity="0.85"/>`;
+    }).join("");
+  }
+  if (show.indexOf("fit") >= 0)
+    body += `<line x1="${PX(lo)}" y1="${PY(ah + bh * lo).toFixed(1)}" x2="${PX(hi)}"
+      y2="${PY(ah + bh * hi).toFixed(1)}" stroke="var(--ink)" stroke-width="2.2"/>`;
+  body += xs.map((x, i) => `<circle cx="${PX(x).toFixed(1)}" cy="${PY(ys[i]).toFixed(1)}"
+    r="3.2" fill="var(--ink-2)"/>`).join("");
+  if (show.indexOf("mean") >= 0)
+    body += `<circle cx="${PX(xb).toFixed(1)}" cy="${PY(yb).toFixed(1)}" r="5"
+      fill="none" stroke="var(--go)" stroke-width="2"/>`;
+  const edgeH = hAt(hi), ciE = 2 * sig * Math.sqrt(edgeH), piE = 2 * sig * Math.sqrt(1 + edgeH);
+  const ci0 = 2 * sig * Math.sqrt(hAt(xb)), pi0 = 2 * sig * Math.sqrt(1 + hAt(xb));
+  return tfSvg(body,
+    `data-kind="scatter" data-slope="${bh.toFixed(3)}" data-ciw="${ciE.toFixed(3)}"
+     data-piw="${piE.toFixed(3)}" data-ciw0="${ci0.toFixed(3)}" data-piw0="${pi0.toFixed(3)}"
+     data-n="${n}" aria-label="${tfEsc(s.caption || "a scatter with its fitted line")}"`, s.caption);
+}
+
+/* ---- grid: an r x c table as observed counts, expected counts, or per-cell chi-square
+   contribution. The expected counts are computed FROM THE MARGINS here, which is the very
+   thing the lesson says must happen -- so the figure cannot illustrate the rule while
+   breaking it, and data-chi2 reports the statistic those cells add up to. */
+function tfGrid(s, t) {
+  const o = s.obs, R = o.length, C = o[0].length;
+  const rt = o.map(r => r.reduce((a, b) => a + b, 0));
+  const ct = o[0].map((_, j) => o.reduce((a, r) => a + r[j], 0));
+  const nn = rt.reduce((a, b) => a + b, 0);
+  const E = o.map((r, i) => r.map((_, j) => rt[i] * ct[j] / (nn || 1)));
+  const contrib = o.map((r, i) => r.map((v, j) => (v - E[i][j]) ** 2 / (E[i][j] || 1)));
+  const chi2 = contrib.reduce((a, r) => a + r.reduce((x, y) => x + y, 0), 0);
+  const maxC = Math.max.apply(null, contrib.map(r => Math.max.apply(null, r)));
+  const x0 = 70, y0 = 30, cw = (TF_W - x0 - TF_PAD) / C, ch = Math.min(34, (TF_H - y0 - 34) / R);
+  const k = tfE(t);
+  let body = "";
+  for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
+    const v = s.mode === "expected" ? E[i][j] : s.mode === "contrib" ? contrib[i][j] : o[i][j];
+    const fill = s.mode === "contrib"
+      ? `var(--no-soft)` : s.mode === "expected" ? "var(--go-soft)" : "var(--card)";
+    const op = s.mode === "contrib" ? (0.15 + 0.85 * (contrib[i][j] / (maxC || 1))) * k : 1;
+    body += `<rect x="${(x0 + j * cw).toFixed(1)}" y="${(y0 + i * ch).toFixed(1)}"
+      width="${(cw - 2).toFixed(1)}" height="${(ch - 2).toFixed(1)}" fill="${fill}"
+      fill-opacity="${op.toFixed(2)}" stroke="var(--line)" stroke-width="1" rx="2"/>
+      <text x="${(x0 + j * cw + cw / 2 - 1).toFixed(1)}" y="${(y0 + i * ch + ch / 2 + 4).toFixed(1)}"
+       text-anchor="middle" font-size="12" fill="var(--ink)" font-family="var(--fm)">${
+        s.mode === "observed" ? v : v.toFixed(s.mode === "contrib" ? 2 : 1)}</text>`;
+  }
+  body += s.rowlab.map((l, i) => `<text x="${x0 - 6}" y="${(y0 + i * ch + ch / 2 + 4).toFixed(1)}"
+    text-anchor="end" font-size="11" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(l)}</text>`).join("");
+  body += s.collab.map((l, j) => `<text x="${(x0 + j * cw + cw / 2 - 1).toFixed(1)}" y="${y0 - 8}"
+    text-anchor="middle" font-size="11" fill="var(--ink-3)" font-family="var(--f)">${tfEsc(l)}</text>`).join("");
+  return tfSvg(body,
+    `data-kind="grid" data-mode="${tfEsc(s.mode)}" data-chi2="${chi2.toFixed(3)}"
+     data-rows="${R}" data-cols="${C}" data-n="${nn}"
+     aria-label="${tfEsc(s.caption || (R + " by " + C + " table"))}"`, s.caption);
+}
+
+/* ---- bars: plain comparative bars, with optional error bars. */
+function tfBars(s, t) {
+  const v = s.values, top = 22, bot = TF_H - 30;
+  const max = Math.max.apply(null, v.concat(s.err ? v.map((x, i) => x + s.err[i]) : []));
+  const w = (TF_W - 2 * TF_PAD) / v.length;
+  const k = tfE(t);
+  const body = v.map((x, i) => {
+    const h = (bot - tfY(x, max, top, bot)) * k;
+    const cx = TF_PAD + i * w + w / 2;
+    let e = "";
+    if (s.err) {
+      const yTop = bot - (bot - tfY(x + s.err[i], max, top, bot)) * k;
+      const yBot = bot - (bot - tfY(Math.max(0, x - s.err[i]), max, top, bot)) * k;
+      e = `<line x1="${cx}" y1="${yTop.toFixed(1)}" x2="${cx}" y2="${yBot.toFixed(1)}"
+        stroke="var(--ink)" stroke-width="1.4"/>`;
+    }
+    return `<rect x="${(TF_PAD + i * w + w * 0.18).toFixed(1)}" y="${(bot - h).toFixed(1)}"
+      width="${(w * 0.64).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--key)"
+      opacity="0.85" rx="2"/>${e}
+      <text x="${cx.toFixed(1)}" y="${bot + 13}" text-anchor="middle" font-size="10"
+       fill="var(--ink-3)" font-family="var(--f)">${tfEsc(s.labels[i])}</text>`;
+  }).join("");
+  return tfSvg(`${tfBaseline(bot)}${body}`,
+    `data-kind="bars" data-bars="${v.length}" data-max="${max}"
+     aria-label="${tfEsc(s.caption || "comparative bars")}"`, s.caption);
+}
+
+/* ---- map: a band on the x-axis pushed through g onto the y-axis. The delta method.
+   data-inw/data-outw report the two band widths, so a gate can check that the output
+   width really is |g'(at)| times the input width -- the whole claim of the figure. */
+function tfMap(s, t) {
+  const f = s.f, at = s.at, wdt = s.width || 0.5;
+  const g = x => f === "sqrt" ? Math.sqrt(Math.max(0, x)) : f === "square" ? x * x
+    : f === "log" ? Math.log(Math.max(1e-9, x)) : 1 / Math.max(1e-9, x);
+  const gp = x => f === "sqrt" ? 1 / (2 * Math.sqrt(Math.max(1e-9, x))) : f === "square" ? 2 * x
+    : f === "log" ? 1 / Math.max(1e-9, x) : -1 / (x * x);
+  const lo = Math.max(0.05, at - 4 * wdt - 2), hi = at + 4 * wdt + 2;
+  const glo = g(lo), ghi = g(hi);
+  const top = 16, bot = TF_H - 30, left = 44;
+  const PX = x => left + (x - lo) / (hi - lo) * (TF_W - left - TF_PAD);
+  const PY = y => bot - (y - Math.min(glo, ghi)) / (Math.abs(ghi - glo) || 1) * (bot - top);
+  let path = "";
+  for (let i = 0; i <= 80; i++) {
+    const x = lo + (hi - lo) * i / 80;
+    path += `${i ? "L" : "M"}${PX(x).toFixed(1)},${PY(g(x)).toFixed(1)}`;
+  }
+  const k = tfE(t);
+  const inW = 2 * wdt, outW = Math.abs(gp(at)) * inW;
+  const xl = at - wdt, xr = at + wdt;
+  const band = `<rect x="${PX(xl).toFixed(1)}" y="${bot}" width="${(PX(xr) - PX(xl)).toFixed(1)}"
+     height="6" fill="var(--key)" opacity="0.8"/>`;
+  const outBand = `<rect x="${(left - 10).toFixed(1)}" y="${PY(g(xr)).toFixed(1)}" width="6"
+     height="${Math.abs(PY(g(xl)) - PY(g(xr))).toFixed(1)}" fill="var(--no)" opacity="${(0.85 * k).toFixed(2)}"/>`;
+  const tang = `<line x1="${PX(xl).toFixed(1)}" y1="${PY(g(at) + gp(at) * (xl - at)).toFixed(1)}"
+     x2="${PX(xr).toFixed(1)}" y2="${PY(g(at) + gp(at) * (xr - at)).toFixed(1)}"
+     stroke="var(--no)" stroke-width="2"/>`;
+  const rays = `<line x1="${PX(xl).toFixed(1)}" y1="${bot}" x2="${PX(xl).toFixed(1)}"
+     y2="${PY(g(xl)).toFixed(1)}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="3 3" opacity="${k}"/>
+    <line x1="${PX(xr).toFixed(1)}" y1="${bot}" x2="${PX(xr).toFixed(1)}" y2="${PY(g(xr)).toFixed(1)}"
+     stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="3 3" opacity="${k}"/>
+    <line x1="${(left - 7).toFixed(1)}" y1="${PY(g(xl)).toFixed(1)}" x2="${PX(xl).toFixed(1)}"
+     y2="${PY(g(xl)).toFixed(1)}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="3 3" opacity="${k}"/>
+    <line x1="${(left - 7).toFixed(1)}" y1="${PY(g(xr)).toFixed(1)}" x2="${PX(xr).toFixed(1)}"
+     y2="${PY(g(xr)).toFixed(1)}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="3 3" opacity="${k}"/>`;
+  return tfSvg(`${tfBaseline(bot)}<path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    ${rays}${tang}${band}${outBand}`,
+    `data-kind="map" data-inw="${inW.toFixed(4)}" data-outw="${outW.toFixed(4)}"
+     data-slope="${gp(at).toFixed(4)}" aria-label="${tfEsc(s.caption || ("the map " + f))}"`, s.caption);
+}
+
+function teachfig(spec, t) {
+  if (!spec || !spec.kind) return "";
+  const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
+  switch (spec.kind) {
+    case "curve": return tfCurve(spec, tt);
+    case "sampling": return tfSampling(spec, tt);
+    case "interval": return tfInterval(spec, tt);
+    case "dots": return tfDots(spec, tt);
+    case "split": return tfSplit(spec, tt);
+    case "scatter": return tfScatter(spec, tt);
+    case "grid": return tfGrid(spec, tt);
+    case "bars": return tfBars(spec, tt);
+    case "map": return tfMap(spec, tt);
+    default: return "";
+  }
+}
+/* ==== /TEACHFIG ==== */
+
+
 /* ---------------------------------------------------------------- app */
 let DATA=null, C=null, view={name:"home"};
 /* NOT named ALL. projects/statecheck/contrast.js declares `var ALL = () => {...}` at the
@@ -842,7 +1388,7 @@ function hasUpcoming(){
 function startPlanRow(r){
   setCourse(r.c);
   startSession(r.l.items.slice(), `${r.u.name} — ${r.l.name}`, r.l.idea, false,
-               r.l.read || "", `${r.c.id}:${r.u.id}:${r.l.id}`);
+               r.l.read || "", `${r.c.id}:${r.u.id}:${r.l.id}`, 0, r.l.teach || []);
 }
 function planView(){
   const rows=planRows();
@@ -945,12 +1491,14 @@ function home(){
   if(gs) gs.onclick=()=>{view={name:"shaky"};render();};
   const gk=document.getElementById("go-calib");
   if(gk) gk.onclick=()=>{view={name:"calib"};render();};
+  const gw=document.getElementById("go-which");
+  if(gw) gw.onclick=()=>{view={name:"which"};render();};
   el.querySelectorAll(".shelf button[data-shelf]").forEach(b=>b.onclick=()=>
     setCourse(DATA.courses.find(x=>x.id===b.dataset.shelf)));
   el.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{
     const u=C.units.find(x=>x.id===b.dataset.u), l=u.lessons.find(x=>x.id===b.dataset.l);
     startSession(l.items.slice(), `${u.name} — ${l.name}`, l.idea, false,
-                 l.read || "", `${C.id}:${u.id}:${l.id}`);
+                 l.read || "", `${C.id}:${u.id}:${l.id}`, 0, l.teach || []);
   });
 }
 
@@ -1236,6 +1784,60 @@ function crossTally(){
 /* Of the questions where a course WAS named, how many were named right. The denominator is
    the named ones only: an unnamed question is no evidence either way, and counting it as a
    miss would punish the optional control for being optional. */
+/* RECOGNITION, KEPT. namedTally() above is one sitting; this is the same evidence over
+   weeks, so the user can see WHICH course they take for which -- "twice taken for CS 109"
+   says more than any percentage about where two courses blur together.
+
+   Keyed by the course the question CAME FROM, with `as` counting the wrong names given.
+   Only NAMED questions enter it: an unnamed one is no evidence either way (the namedTally
+   rule), so `n` is "times you named this course's question", never "times you saw one".
+
+   ONE RECORD PER COURSE, merged WHOLE by sync.py (more namings wins), never field-wise
+   max -- the S.cal reason: a phone at 18 of 20 and a laptop at 10 of 30 would max to 18
+   of 30, a figure neither device measured. Normalised on read because a blob from any
+   older page replaces `rec` wholesale and its buckets sit below where DEFAULTS reaches. */
+function recBucket(cid){
+  if(!S.rec || typeof S.rec!=="object") S.rec={};
+  let b=S.rec[cid];
+  if(!b || typeof b!=="object") b=S.rec[cid]={n:0,right:0,as:{}};
+  if(typeof b.n!=="number") b.n=0;
+  if(typeof b.right!=="number") b.right=0;
+  if(!b.as || typeof b.as!=="object") b.as={};
+  return b;
+}
+function recNote(actual, named){
+  const b=recBucket(actual); b.n++;
+  if(named===actual) b.right++; else b.as[named]=(b.as[named]||0)+1;
+}
+function recTotal(){
+  return DATA.courses.reduce((t,c)=>t+((S.rec&&S.rec[c.id]&&S.rec[c.id].n)||0),0);
+}
+const timesWord = k => k===1?"once":k===2?"twice":`${k} times`;
+/* One line per course: "Stats 200: named right 7 of 9; twice taken for CS 109". Wrong
+   names most-frequent first, ties in authored course order so the line is stable.
+   recBucket is NOT called here: reading must not create an empty record. */
+function recLine(c){
+  const b=(S.rec&&S.rec[c.id]) ? recBucket(c.id) : null; if(!b || !b.n) return "";
+  const order=id=>DATA.courses.findIndex(x=>x.id===id);
+  const mis=Object.entries(b.as).filter(([id,k])=>k>0 && order(id)>=0)
+    .sort((x,y)=>y[1]-x[1] || order(x[0])-order(y[0]))
+    .map(([id,k])=>`${timesWord(k)} taken for ${DATA.courses[order(id)].course}`);
+  return `${c.course}: named right ${b.right} of ${b.n}${mis.length?"; "+mis.join(", "):""}`;
+}
+function whichView(){
+  const rows=DATA.courses.map(c=>({c, line:recLine(c)})).filter(r=>r.line);
+  el.innerHTML = `
+   <h1>Which course is this?</h1>
+   <p class="sub">Every time you named the course before answering a cross-course question,
+     kept across sessions. Knowing which course a question belongs to is knowing which
+     tools to reach for — so a course you keep taking for another is where the two have
+     blurred together.</p>
+   ${rows.length?rows.map(r=>`<div class="card"><div class="cfig">${figure(r.c.id, levelOf(r.c).f, levelOf(r.c).n)}</div>
+       <p class="recl">${esc(r.line)}</p></div>`).join("")
+     :`<p class="sub">Nothing yet — name the course on a question in “Across courses” and it appears here.</p>`}
+   <div class="rowbtns"><button id="which-back">Back</button></div>`;
+  document.getElementById("which-back").onclick=()=>{view={name:"home"};render();};
+}
 function namedTally(){
   const named=sess.answers.filter(x=>x.named);
   if(!named.length) return "";
@@ -1271,14 +1873,14 @@ function shelf(){
     return `<button data-shelf="${esc(c.id)}"${c===C?' aria-current="true"':""}>${figure(c.id, L.f, L.n)}
       <span class="shn">${esc(c.course)}</span>
       <span class="${g.neglected?"neg":"src"}">${esc(neglectText(g))}</span></button>`;
-  }).join("")}</div>`;
+  }).join("")}</div>${recTotal()?`<div class="rowbtns" style="margin:-6px 0 16px"><button id="go-which">Which course is this? (${recTotal()} named)</button></div>`:""}`;
 }
 
 let sess=null;
-function startSession(items, title, idea, examMode, readText, key, minutes){
+function startSession(items, title, idea, examMode, readText, key, minutes, teach){
   stopClock();                     // a previous exam's interval must never outlive it
   sess={items, i:0, title, idea, exam:examMode, answers:[], right:0,
-        readText:readText||"", key:key||"",
+        readText:readText||"", key:key||"", teach:teach||[],
         /* THE DEADLINE LIVES ON THE SESSION, NOT IN S. Progress is persisted; a clock
            must not be, or reopening the page tomorrow restores an exam that ran out
            overnight and the user is timed out before answering anything. A reload
@@ -1289,8 +1891,9 @@ function startSession(items, title, idea, examMode, readText, key, minutes){
   /* First time through a lesson that HAS an exposition, read it. After that go straight
      to the questions -- the header keeps a way back in. Exams never divert: an exam is a
      measurement, and reading the argument first would measure something else. */
-  const unread = sess.readText && !examMode && !(S.read||{})[sess.key];
-  view={name: unread ? "read" : "session"}; render();
+  const unread = (sess.readText || sess.teach.length) && !examMode
+                 && !(S.read||{})[sess.key];
+  view={name: unread ? "read" : "session", s:0}; render();
 }
 
 function sessionView(){
@@ -1328,7 +1931,7 @@ function sessionView(){
      session. */
   if(sess.endsAt && !clockTimer){ clockTimer=setInterval(tick,1000); tick(); }
   const rr=document.getElementById("reread");
-  if(rr) rr.onclick=()=>{view={name:"read"};render();};
+  if(rr) rr.onclick=()=>{view={name:"read", s:0};render();};
 
   wirePredict(); wireName();
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>b.onclick=()=>answer(q,+b.dataset.n));
@@ -1414,6 +2017,7 @@ function answer(q,a){
   if(sess.cross && sess.from && sess.from[q.id]){
     entry.named = sess.named || null;
     entry.namedOk = !!entry.named && entry.named===sess.from[q.id].cid;
+    if(entry.named){ recNote(sess.from[q.id].cid, entry.named); save(); }
   }
   if(pred){
     const b=calBucket(pred); b.n++; if(ok) b.right++;
@@ -1615,6 +2219,119 @@ function resultsView(){
    It is shown automatically the first time a lesson is opened and is available from the
    session header afterwards, so revising never pays for it twice. A lesson with no
    `read` field behaves exactly as it did before this existed. */
+/* ==== TEACHVIEW ==== the slideshow. One paragraph, one figure, one screen.
+
+   The user's constraint was "never more than a paragraph on screen at a time", so this
+   view renders exactly one slide and the deck's prose never accumulates. That is also why
+   it is not simply readView with pagination: readView shows an 850-character argument at
+   once, which is the thing being replaced.
+
+   MOTION IS A TRANSFORM, NOT A CUT. Advancing between two slides whose figures share a
+   kind interpolates the SPECS and animates through the middle, so the F curve gains its
+   degrees of freedom and the band slides along the square root instead of the frame being
+   replaced. Where the kinds differ there is nothing to morph and the new figure draws
+   itself in from t=0. Both run through Manim's `smooth` rate function.
+
+   A READER WHO NEVER SEES MOTION LOSES NOTHING. prefers-reduced-motion draws straight at
+   t=1, and every figure is complete there by contract -- that is the frame a screenshot,
+   a first paint and a reduced-motion reader all get. */
+let tfTimer = 0;
+function tfStop(){ if(tfTimer){ cancelAnimationFrame(tfTimer); tfTimer = 0; } }
+function tfReduced(){
+  try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  catch(e){ return false; }               /* no matchMedia is not a reason to animate */
+}
+/* Drive one figure slot from `from` to `to` over ms. `from` null means "draw in". */
+function tfPlay(slot, from, to, ms){
+  tfStop();
+  if(!slot || !to){ return; }
+  if(tfReduced()){ slot.innerHTML = teachfig(to, 1); return; }
+  const morph = from && from.kind === to.kind;
+  const t0 = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const step = () => {
+    const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const u = Math.min(1, (now - t0) / ms);
+    slot.innerHTML = morph ? teachfig(tfLerpSpec(from, to, u), 1) : teachfig(to, u);
+    if(u < 1) tfTimer = requestAnimationFrame(step); else tfTimer = 0;
+  };
+  tfTimer = requestAnimationFrame(step);
+}
+
+function teachView(){
+  const deck = (sess && sess.teach) || [];
+  if(!deck.length) return readView();            /* courses with no deck keep the prose */
+  const n = deck.length;
+  const i = Math.max(0, Math.min(n - 1, view.s | 0));
+  const sl = deck[i];
+  const prev = i > 0 ? deck[i - 1] : null;
+  const last = i === n - 1;
+  el.innerHTML = `
+   <div class="tf-head">
+     <span class="tf-step">${i + 1} / ${n}</span>
+     <h1 class="tf-title">${esc(sess.title)}</h1>
+   </div>
+   ${sl.fig ? `<div class="tf-stage" id="tf-slot"></div>` : ""}
+   <p class="tf-say">${tex(sl.say)}</p>
+   ${sl.ask ? `<div class="tf-ask" id="tf-ask">
+      <p class="tf-q">${tex(sl.ask.q)}</p>
+      ${sl.ask.opts.map((o, k) => `<button class="opt" data-k="${k}">${tex(o)}</button>`).join("")}
+      <div class="fb" id="tf-fb" hidden></div>
+    </div>` : ""}
+   <div class="tf-dots" role="presentation">${deck.map((s, k) =>
+      `<span class="tf-dot${k === i ? " on" : ""}${k < i ? " done" : ""}"></span>`).join("")}</div>
+   <div class="rowbtns tf-nav">
+     ${i > 0 ? `<button id="tf-prev">Back</button>` : `<button id="tf-quit">Leave</button>`}
+     <button class="primary" id="tf-next">${last ? "Start the questions" : "Next"}</button>
+   </div>
+   <p class="src">${esc(provLine(C))}</p>`;
+
+  const slot = document.getElementById("tf-slot");
+  if(sl.fig && slot) tfPlay(slot, prev && prev.fig ? prev.fig : null, sl.fig, 900);
+
+  const go = d => {
+    tfStop();
+    const j = i + d;
+    if(j < 0 || j >= n){ return; }
+    view = {name: "read", s: j};
+    render();
+  };
+  const nx = document.getElementById("tf-next");
+  if(nx) nx.onclick = () => {
+    if(last){
+      tfStop();
+      S.read[sess.key] = true; save();
+      view = {name: "session"}; render();
+    } else go(+1);
+  };
+  const pv = document.getElementById("tf-prev"); if(pv) pv.onclick = () => go(-1);
+  const qt = document.getElementById("tf-quit");
+  if(qt) qt.onclick = () => { tfStop(); sess = null; view = {name: "home"}; render(); };
+
+  if(sl.ask){
+    const fb = document.getElementById("tf-fb");
+    document.querySelectorAll("#tf-ask .opt").forEach(b => b.onclick = () => {
+      const k = +b.dataset.k, ok = k === sl.ask.correct;
+      document.querySelectorAll("#tf-ask .opt").forEach(x => { x.disabled = true; });
+      b.classList.add(ok ? "right" : "wrong");
+      if(!ok) document.querySelectorAll("#tf-ask .opt")[sl.ask.correct].classList.add("right");
+      /* Formative: it says why and moves on. No XP, no schedule, no miss recorded --
+         everything that would make this a quiz item is deliberately absent, because the
+         lesson has to stay distinct from the quiz. */
+      fb.className = "fb " + (ok ? "right" : "wrong");
+      fb.hidden = false;
+      fb.innerHTML = tex(sl.ask.why);
+    });
+  }
+  /* Arrow keys, because a slideshow that needs a mouse is a worse slideshow. Bound to the
+     document and cleared on the next render, which replaces el.innerHTML wholesale. */
+  document.onkeydown = ev => {
+    if(view.name !== "read") return;
+    if(ev.key === "ArrowRight"){ ev.preventDefault(); if(!last) go(+1); }
+    if(ev.key === "ArrowLeft"){ ev.preventDefault(); if(i > 0) go(-1); }
+  };
+}
+/* ==== /TEACHVIEW ==== */
+
 function readView(){
   const r = sess.readText;
   el.innerHTML = `
@@ -1779,7 +2496,9 @@ function calibView(){
        <div class="src">${esc(r.where)}</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
      </div>`).join("")}
-   <div class="rowbtns"><button id="cal-back">Back</button></div>`;
+   <div class="rowbtns">${recTotal()?'<button id="cal-which">Which course is this?</button>':""}<button id="cal-back">Back</button></div>`;
+  const cw=document.getElementById("cal-which");
+  if(cw) cw.onclick=()=>{view={name:"which"};render();};
   const go=document.getElementById("cal-go");
   if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,12), "Confident and wrong",
     "You expected to get each of these and did not. Answer again — and predict again first.", false);
@@ -1813,12 +2532,13 @@ function coursesView(){
 
 function render(){
   if(view.name==="session"&&sess) return sessionView();
-  if(view.name==="read"&&sess) return readView();
+  if(view.name==="read"&&sess) return teachView();
   if(view.name==="courses") return coursesView();
   if(view.name==="plan") return planView();
   if(view.name==="misses") return missView();
   if(view.name==="shaky") return shakyView();
   if(view.name==="calib") return calibView();
+  if(view.name==="which") return whichView();
   if(view.name==="exams") return examsView();
   if(view.name==="how") return howView();
   return home();
@@ -1910,7 +2630,109 @@ const EMBEDDED={
          "correct": 0
         }
        ],
-       "read": "Four statements carry every later unit, so the review puts them first.\nThe **LLN** says $\\bar X_n \\to \\mu$; the **CLT** says $\\sqrt n(\\bar X_n-\\mu)\\to N(0,\\sigma^2)$,\nso it is the SCALED error that stabilises, not the error itself. **Slutsky** lets you\nreplace a nuisance by anything converging to it: if $S_n\\to\\sigma$ then\n$\\sqrt n(\\bar X_n-\\mu)/S_n$ still goes to $N(0,1)$, which is why a $t$ statistic with an\nestimated SD behaves like a $z$ in large samples. The **delta method** pushes all of this\nthrough a smooth function: $\\sqrt n(g(\\bar X_n)-g(\\mu))\\to N(0,\\,g'(\\mu)^2\\sigma^2)$.\n\nWorked: for $X_i$ with mean $\\mu>0$ and variance $\\sigma^2$, what is the limiting\ndistribution of $\\sqrt{\\bar X_n}$? Take $g(x)=\\sqrt x$, so $g'(\\mu)=1/(2\\sqrt\\mu)$, and\nthe limit is $N(0,\\,\\sigma^2/(4\\mu))$. The variance SHRINKS when $\\mu$ is large, because\nthe square root flattens there. The one thing to carry forward: the derivative is\nevaluated at the true $\\mu$, not at $\\bar X_n$."
+       "read": "Four statements carry every later unit, so the review puts them first.\nThe **LLN** says $\\bar X_n \\to \\mu$; the **CLT** says $\\sqrt n(\\bar X_n-\\mu)\\to N(0,\\sigma^2)$,\nso it is the SCALED error that stabilises, not the error itself. **Slutsky** lets you\nreplace a nuisance by anything converging to it: if $S_n\\to\\sigma$ then\n$\\sqrt n(\\bar X_n-\\mu)/S_n$ still goes to $N(0,1)$, which is why a $t$ statistic with an\nestimated SD behaves like a $z$ in large samples. The **delta method** pushes all of this\nthrough a smooth function: $\\sqrt n(g(\\bar X_n)-g(\\mu))\\to N(0,\\,g'(\\mu)^2\\sigma^2)$.\n\nWorked: for $X_i$ with mean $\\mu>0$ and variance $\\sigma^2$, what is the limiting\ndistribution of $\\sqrt{\\bar X_n}$? Take $g(x)=\\sqrt x$, so $g'(\\mu)=1/(2\\sqrt\\mu)$, and\nthe limit is $N(0,\\,\\sigma^2/(4\\mu))$. The variance SHRINKS when $\\mu$ is large, because\nthe square root flattens there. The one thing to carry forward: the derivative is\nevaluated at the true $\\mu$, not at $\\bar X_n$.",
+       "teach": [
+        {
+         "say": "Nothing about this population is normal. It is skewed, lumpy and has a long right tail, and every claim in this unit is about what happens anyway.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           0
+          ],
+          "spread": 1.0,
+          "n": 60,
+          "seed": 3,
+          "show": [],
+          "caption": "one skewed population"
+         }
+        },
+        {
+         "say": "Draw samples of five and average each one. The averages already sit tighter than the data did, and a little less skewed.",
+         "fig": {
+          "kind": "sampling",
+          "n": 5,
+          "reps": 60,
+          "shape": "skew",
+          "stat": "mean",
+          "seed": 7,
+          "caption": "means of 5"
+         }
+        },
+        {
+         "say": "Now samples of forty. The pile is symmetric and bell-shaped, drawn from a population that is neither. That is the central limit theorem, and it is a claim about the MEAN rather than about the data.",
+         "fig": {
+          "kind": "sampling",
+          "n": 40,
+          "reps": 60,
+          "shape": "skew",
+          "stat": "mean",
+          "seed": 7,
+          "caption": "means of 40"
+         },
+         "ask": {
+          "q": "Which of these became normal as the sample size grew?",
+          "opts": [
+           "the population",
+           "the distribution of the sample mean"
+          ],
+          "correct": 1,
+          "why": "The population never changed; it is whatever it is. The theorem describes the distribution of the statistic you computed from it, which is why it says nothing about any single sample looking bell-shaped."
+         }
+        },
+        {
+         "say": "The law of large numbers says $\\bar X_n$ lands on $\\mu$. The CLT says the error, once multiplied by $\\sqrt n$, settles into a fixed normal. Unscaled the error vanishes; scaled, it stabilises.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 0,
+            "label": "0"
+           }
+          ],
+          "caption": "the limit of √n(x̄ − μ)"
+         }
+        },
+        {
+         "say": "Slutsky lets you swap a nuisance for anything converging to it. Divide by an estimated $S_n$ instead of the true $\\sigma$ and the limit is still standard normal, which is why a $t$ behaves like a $z$ once $n$ is large.",
+         "fig": {
+          "kind": "curve",
+          "dist": "t",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "df": 5,
+          "ref": {
+           "loc": 0.0,
+           "scale": 1.0,
+           "dist": "normal"
+          },
+          "caption": "t₅ against the normal it approaches"
+         }
+        },
+        {
+         "say": "The delta method pushes all of it through a smooth $g$. A band of width $\\sigma/\\sqrt n$ around $\\mu$ comes out with width $|g'(\\mu)|\\,\\sigma/\\sqrt n$: the tangent's slope is the exchange rate.",
+         "fig": {
+          "kind": "map",
+          "f": "sqrt",
+          "at": 4.0,
+          "width": 0.6,
+          "caption": "g(x) = √x, read at μ = 4"
+         }
+        },
+        {
+         "say": "Move to a larger $\\mu$ and the square root is flatter there, so the same input band comes out narrower. The slope is read at the TRUE $\\mu$, never at $\\bar X_n$, and that is the step that costs marks.",
+         "fig": {
+          "kind": "map",
+          "f": "sqrt",
+          "at": 16.0,
+          "width": 0.6,
+          "caption": "the same band at μ = 16"
+         }
+        }
+       ]
       }
      ]
     },
@@ -2007,7 +2829,97 @@ const EMBEDDED={
          "correct": 0
         }
        ],
-       "read": "The move that makes survey sampling click is that **the population values are\nfixed numbers**. There is no distribution on $y_i$. The only randomness is which units\nland in the sample, carried by indicators $I_i$, and every expectation in this part is\nover that choice.\n\nFrom $E I_i=n/N$ and $E I_iI_j=n(n-1)/(N(N-1))$ you get\n$\\operatorname{Cov}(I_i,I_j)<0$ — picking one unit makes every other slightly less likely\n— and that negative covariance is the whole origin of the finite-population correction:\n$\\operatorname{Var}(\\bar y)=(1-n/N)\\,S^2/n$.\n\nWorked: $N=1000$, $n=100$, population SD $S=20$. The naive SE is $20/\\sqrt{100}=2$; the\nFPC multiplies the VARIANCE by $1-100/1000=0.9$, so the real SE is $2\\sqrt{0.9}\\approx1.90$.\nSampling a tenth of the population buys you about 5% off the standard error — small here,\nbut at $n/N=0.5$ it is 30%. The trap the review names: the correction applies to the\nvariance, so it enters the SE as a square root."
+       "read": "The move that makes survey sampling click is that **the population values are\nfixed numbers**. There is no distribution on $y_i$. The only randomness is which units\nland in the sample, carried by indicators $I_i$, and every expectation in this part is\nover that choice.\n\nFrom $E I_i=n/N$ and $E I_iI_j=n(n-1)/(N(N-1))$ you get\n$\\operatorname{Cov}(I_i,I_j)<0$ — picking one unit makes every other slightly less likely\n— and that negative covariance is the whole origin of the finite-population correction:\n$\\operatorname{Var}(\\bar y)=(1-n/N)\\,S^2/n$.\n\nWorked: $N=1000$, $n=100$, population SD $S=20$. The naive SE is $20/\\sqrt{100}=2$; the\nFPC multiplies the VARIANCE by $1-100/1000=0.9$, so the real SE is $2\\sqrt{0.9}\\approx1.90$.\nSampling a tenth of the population buys you about 5% off the standard error — small here,\nbut at $n/N=0.5$ it is 30%. The trap the review names: the correction applies to the\nvariance, so it enters the SE as a square root.",
+       "teach": [
+        {
+         "say": "Survey sampling opens with a move that feels wrong the first time: the population values are fixed numbers. There is no distribution on $y_i$ at all.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           0
+          ],
+          "spread": 1.0,
+          "n": 40,
+          "seed": 3,
+          "show": [],
+          "caption": "a fixed population"
+         }
+        },
+        {
+         "say": "The only randomness is which units land in the sample. Eight are highlighted here; the numbers underneath them never moved.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           0
+          ],
+          "spread": 1.0,
+          "n": 40,
+          "seed": 3,
+          "show": [],
+          "pick": 8,
+          "caption": "one sample of 8"
+         }
+        },
+        {
+         "say": "Draw again and a different eight light up. Every expectation in this unit averages over THIS choice, carried by the indicators $I_i$, and over nothing else.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           0
+          ],
+          "spread": 1.0,
+          "n": 40,
+          "seed": 9,
+          "show": [],
+          "pick": 8,
+          "caption": "another sample of 8"
+         }
+        },
+        {
+         "say": "Because the sample size is fixed, picking one unit makes every other slightly less likely, so $\\operatorname{Cov}(I_i,I_j)<0$. That negative covariance is the entire origin of the finite-population correction."
+        },
+        {
+         "say": "The correction multiplies the VARIANCE by $1-f$. With $N=1000$, $n=100$, $S=20$ a naive SE of $2$ becomes $2\\sqrt{0.9}\\approx1.90$, about 5% off. Sample half the population and it is nearer 30%.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           2.0,
+           1.9,
+           1.41
+          ],
+          "labels": [
+           "f = 0",
+           "f = 0.1",
+           "f = 0.5"
+          ],
+          "caption": "standard error as the sampling fraction grows"
+         },
+         "ask": {
+          "q": "The finite-population correction multiplies which quantity?",
+          "opts": [
+           "the variance",
+           "the standard error"
+          ],
+          "correct": 0,
+          "why": "It multiplies the variance by (1-f), so it reaches the standard error only through a square root. Applying it directly to the SE double-counts the correction and is the slip the review names."
+         }
+        },
+        {
+         "say": "Neyman allocation follows the same instinct: put the sample where the spread is. Two equal strata with SDs $2$ and $8$ split a sample of $50$ as $10$ and $40$, not $25$ and $25$.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           2,
+           8
+          ],
+          "labels": [
+           "stratum A",
+           "stratum B"
+          ],
+          "caption": "within-stratum SD"
+         }
+        }
+       ]
       }
      ]
     },
@@ -2125,7 +3037,100 @@ const EMBEDDED={
          "note": "The review's pitfall is explicit: 'state both complete and sufficient and verify each'. Dropping completeness loses the uniqueness that makes it the UMVUE."
         }
        ],
-       "read": "Having built an estimator, you need a yardstick. **MSE** splits as\nvariance plus squared bias, which is why an unbiased estimator is not automatically the\nbetter one. **Fisher information** $I(\\theta)$ measures how sharply the likelihood\ndistinguishes nearby $\\theta$, and the **Cramer-Rao** bound says no unbiased estimator of\n$\\tau(\\theta)$ can beat $\\tau'(\\theta)^2/(nI(\\theta))$.\n\nThe review's three-line derivation is worth being able to reproduce: $E[TU_n]=\\tau'(\\theta)$\nwhere $U_n$ is the score, $EU_n=0$, so $\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$; then\nCauchy-Schwarz gives $\\tau'^2\\le\\operatorname{Var}T\\cdot nI(\\theta)$. Equality needs $T$ to\nbe affine in the score, which is exactly when an efficient estimator exists.\n\nWorked: for $X_i\\sim$ Bernoulli$(p)$, $I(p)=1/(p(1-p))$, so the bound for estimating $p$\nis $p(1-p)/n$ — and $\\bar X$ attains it. The trap: the bound constrains UNBIASED\nestimators only. A biased estimator can and often does have smaller MSE."
+       "read": "Having built an estimator, you need a yardstick. **MSE** splits as\nvariance plus squared bias, which is why an unbiased estimator is not automatically the\nbetter one. **Fisher information** $I(\\theta)$ measures how sharply the likelihood\ndistinguishes nearby $\\theta$, and the **Cramer-Rao** bound says no unbiased estimator of\n$\\tau(\\theta)$ can beat $\\tau'(\\theta)^2/(nI(\\theta))$.\n\nThe review's three-line derivation is worth being able to reproduce: $E[TU_n]=\\tau'(\\theta)$\nwhere $U_n$ is the score, $EU_n=0$, so $\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$; then\nCauchy-Schwarz gives $\\tau'^2\\le\\operatorname{Var}T\\cdot nI(\\theta)$. Equality needs $T$ to\nbe affine in the score, which is exactly when an efficient estimator exists.\n\nWorked: for $X_i\\sim$ Bernoulli$(p)$, $I(p)=1/(p(1-p))$, so the bound for estimating $p$\nis $p(1-p)/n$ — and $\\bar X$ attains it. The trap: the bound constrains UNBIASED\nestimators only. A biased estimator can and often does have smaller MSE.",
+       "teach": [
+        {
+         "say": "Once you have an estimator you need a yardstick, and the first is mean squared error, which splits cleanly into variance plus squared bias.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.4,
+          "marks": [
+           {
+            "x": 0,
+            "label": "θ"
+           }
+          ],
+          "caption": "unbiased, but wide"
+         }
+        },
+        {
+         "say": "So an unbiased estimator is not automatically the better one. The narrow curve is centred slightly off and still spends less total error than the wide one centred exactly right.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.9,
+          "scale": 0.55,
+          "marks": [
+           {
+            "x": 0,
+            "label": "θ"
+           }
+          ],
+          "ref": {
+           "loc": 0.0,
+           "scale": 1.4,
+           "dist": "normal"
+          },
+          "caption": "biased and tight, against unbiased and wide"
+         }
+        },
+        {
+         "say": "Fisher information asks how sharply the likelihood separates nearby $\\theta$. A sharp peak means a neighbouring $\\theta$ would have made your data clearly less likely, so the data pins $\\theta$ down.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 0.5,
+          "marks": [],
+          "ref": {
+           "loc": 0.0,
+           "scale": 1.6,
+           "dist": "normal"
+          },
+          "caption": "a sharp likelihood against a flat one"
+         }
+        },
+        {
+         "say": "Cramér–Rao turns that into a floor: no unbiased estimator of $\\tau(\\theta)$ beats $\\tau'(\\theta)^2/(nI(\\theta))$. For Bernoulli, $I(p)=1/(p(1-p))$, so the floor is $p(1-p)/n$ — and $\\bar X$ sits exactly on it.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           1.0,
+           1.0
+          ],
+          "labels": [
+           "the bound",
+           "Var x̄"
+          ],
+          "caption": "variance, in units of the bound"
+         }
+        },
+        {
+         "say": "An interval estimator is judged the same way — by what it does in repetition. Each bar is a 95% interval from a fresh sample. The interval moves; the parameter is the one thing on screen that never does.",
+         "fig": {
+          "kind": "interval",
+          "reps": 20,
+          "cover": 0.95,
+          "seed": 7,
+          "caption": "20 intervals, one of them missing"
+         }
+        },
+        {
+         "say": "The derivation is three lines and worth being able to rebuild: the score has mean zero, so $\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$, and Cauchy–Schwarz finishes it.",
+         "ask": {
+          "q": "Equality in Cramér–Rao holds exactly when the estimator is:",
+          "opts": [
+           "affine in the score",
+           "sufficient",
+           "consistent"
+          ],
+          "correct": 0,
+          "why": "Cauchy-Schwarz is tight only when the two vectors are proportional, and here that means T is an affine function of the score. That is precisely when an efficient estimator exists at all."
+         }
+        }
+       ]
       }
      ]
     },
@@ -2259,7 +3264,78 @@ const EMBEDDED={
          "correct": 0
         }
        ],
-       "read": "A $p$-value is $P(\\text{data this extreme or more}\\mid H_0)$. It is not\n$P(H_0\\text{ true})$, it is not the probability you made an error, and $0.049$ versus\n$0.051$ is not a difference in kind. The review lists these as the places students lose\npoints, so the exposition names them too.\n\nThe Neyman-Pearson workflow is the backbone: for a normal mean with $\\sigma$ known and\n$\\theta_1>\\theta_0$, the log likelihood ratio is increasing in $\\bar X$, so the most\npowerful test rejects for large $\\bar X$ — and the cutoff is set by SIZE,\n$P_{\\theta_0}(\\bar X>c)=\\alpha$, before power is ever computed.\n\nWorked: $n=25$, $\\sigma=10$, $\\theta_0=0$, $\\alpha=0.05$. Then\n$c=1.645\\cdot 10/\\sqrt{25}=3.29$. Power at $\\theta_1=5$ is\n$P(\\bar X>3.29\\mid\\theta=5)=P(Z>(3.29-5)/2)=P(Z>-0.855)\\approx0.80$. Notice power is a\nstatement about a SPECIFIC alternative; \"the test has 80% power\" with no $\\theta_1$ named\nis not a claim."
+       "read": "A $p$-value is $P(\\text{data this extreme or more}\\mid H_0)$. It is not\n$P(H_0\\text{ true})$, it is not the probability you made an error, and $0.049$ versus\n$0.051$ is not a difference in kind. The review lists these as the places students lose\npoints, so the exposition names them too.\n\nThe Neyman-Pearson workflow is the backbone: for a normal mean with $\\sigma$ known and\n$\\theta_1>\\theta_0$, the log likelihood ratio is increasing in $\\bar X$, so the most\npowerful test rejects for large $\\bar X$ — and the cutoff is set by SIZE,\n$P_{\\theta_0}(\\bar X>c)=\\alpha$, before power is ever computed.\n\nWorked: $n=25$, $\\sigma=10$, $\\theta_0=0$, $\\alpha=0.05$. Then\n$c=1.645\\cdot 10/\\sqrt{25}=3.29$. Power at $\\theta_1=5$ is\n$P(\\bar X>3.29\\mid\\theta=5)=P(Z>(3.29-5)/2)=P(Z>-0.855)\\approx0.80$. Notice power is a\nstatement about a SPECIFIC alternative; \"the test has 80% power\" with no $\\theta_1$ named\nis not a claim.",
+       "teach": [
+        {
+         "say": "A $p$-value is one conditional probability: the chance of data this extreme or more, computed ASSUMING $H_0$. Everything that goes wrong with it comes from forgetting which side of that bar it sits on.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 1.645,
+            "label": "observed"
+           }
+          ],
+          "shade": 1.645,
+          "caption": "the area beyond what you saw, computed under H₀"
+         }
+        },
+        {
+         "say": "It is not $P(H_0\\text{ true})$, not the probability you have erred, and $0.049$ against $0.051$ is not a difference in kind. The review lists these as the places marks are lost, so they are named here too."
+        },
+        {
+         "say": "Neyman–Pearson fixes the cutoff by SIZE, before power is mentioned at all. With $n=25$, $\\sigma=10$ and $\\alpha=0.05$, $c=1.645\\cdot 10/\\sqrt{25}=3.29$ — settled by the null alone.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 1.645,
+            "label": "c = 3.29"
+           }
+          ],
+          "shade": 1.645,
+          "area": 0.05,
+          "caption": "size α = 0.05 is what sets c"
+         }
+        },
+        {
+         "say": "Only now ask about power, and only against a NAMED alternative. At $\\theta_1=5$ the whole curve slides right and the area past that same $c$ becomes about $0.80$.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 2.5,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 1.645,
+            "label": "c"
+           }
+          ],
+          "shade": 1.645,
+          "ref": {
+           "loc": 0.0,
+           "scale": 1.0,
+           "dist": "normal"
+          },
+          "caption": "the alternative at θ₁ = 5, against the same cutoff"
+         },
+         "ask": {
+          "q": "“The test has 80% power”, with no alternative named, is:",
+          "opts": [
+           "a complete claim",
+           "an incomplete claim"
+          ],
+          "correct": 1,
+          "why": "Power is a function of theta_1, so without naming one there is no number, only a curve. Quoting a single power figure hides which alternative it belongs to."
+         }
+        }
+       ]
       }
      ]
     },
@@ -2386,7 +3462,113 @@ const EMBEDDED={
          "unit": ""
         }
        ],
-       "read": "One-way ANOVA is a Pythagorean identity, not a new idea. Write each\nobservation's deviation from the grand mean as (its group mean minus the grand mean) plus\n(itself minus its group mean). Square and sum: the cross term vanishes because deviations\nwithin a group sum to zero, leaving $SST=SSB+SSW$ with $n-1=(k-1)+(n-k)$.\n\nThat orthogonality is the step worth reproducing — the identity is on the reference sheet,\nthe reason is not.\n\nWorked, the review's own data: T1 $=\\{4,5,6\\}$, T2 $=\\{5,6,7\\}$, T3 $=\\{9,10,11\\}$, group\nmeans $5,6,10$, grand mean $7$. Then $SSB=3(4+1+9)=42$ on $2$ df and $SSW=2+2+2=6$ on $6$\ndf, so $MSB=21$, $MSW=1$ and $F=21$, against $F_{2,6;0.95}=5.14$: reject.\n\nWhat the test does NOT tell you is which means differ — all three groups could be\npairwise distinct, or just one could sit apart. That question is the next lesson."
+       "read": "One-way ANOVA is a Pythagorean identity, not a new idea. Write each\nobservation's deviation from the grand mean as (its group mean minus the grand mean) plus\n(itself minus its group mean). Square and sum: the cross term vanishes because deviations\nwithin a group sum to zero, leaving $SST=SSB+SSW$ with $n-1=(k-1)+(n-k)$.\n\nThat orthogonality is the step worth reproducing — the identity is on the reference sheet,\nthe reason is not.\n\nWorked, the review's own data: T1 $=\\{4,5,6\\}$, T2 $=\\{5,6,7\\}$, T3 $=\\{9,10,11\\}$, group\nmeans $5,6,10$, grand mean $7$. Then $SSB=3(4+1+9)=42$ on $2$ df and $SSW=2+2+2=6$ on $6$\ndf, so $MSB=21$, $MSW=1$ and $F=21$, against $F_{2,6;0.95}=5.14$: reject.\n\nWhat the test does NOT tell you is which means differ — all three groups could be\npairwise distinct, or just one could sit apart. That question is the next lesson.",
+       "teach": [
+        {
+         "say": "Three treatments, ten observations each. The long line is the grand mean; the whole question is whether the group-to-group spread is larger than the spread inside the groups.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           5,
+           6,
+           10
+          ],
+          "spread": 1.0,
+          "n": 10,
+          "seed": 3,
+          "show": [
+           "grand",
+           "group"
+          ],
+          "caption": "three groups about one grand mean"
+         }
+        },
+        {
+         "say": "Write each observation's distance from the grand mean as two steps: out to its own group mean, then in to the observation. Square and sum, and the cross term dies because within-group deviations sum to zero.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           5,
+           6,
+           10
+          ],
+          "labels": [
+           "T1",
+           "T2",
+           "T3"
+          ],
+          "caption": "group means, against a grand mean of 7"
+         }
+        },
+        {
+         "say": "That vanishing cross term is a right angle. The total is the hypotenuse and the two pieces are the legs, so $SST=SSB+SSW$ is Pythagoras — which is also why the df add: $n-1=(k-1)+(n-k)$.",
+         "fig": {
+          "kind": "split",
+          "total": [
+           4.0,
+           3.0
+          ],
+          "part": "between",
+          "caption": "SST = SSB + SSW"
+         }
+        },
+        {
+         "say": "On the review's own data — $\\{4,5,6\\}$, $\\{5,6,7\\}$, $\\{9,10,11\\}$ — the group means are $5,6,10$ about a grand mean of $7$, giving $SSB=42$ on $2$ df and $SSW=6$ on $6$ df.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           5,
+           6,
+           10
+          ],
+          "spread": 0.8,
+          "n": 3,
+          "seed": 3,
+          "show": [
+           "grand",
+           "group"
+          ],
+          "caption": "the worked data, three per group"
+         }
+        },
+        {
+         "say": "So $MSB=21$ against $MSW=1$, and $F=21$ where the 5% point of $F_{2,6}$ is $5.14$. Reject, and comfortably.",
+         "fig": {
+          "kind": "curve",
+          "dist": "f",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 5.14,
+            "label": "5.14"
+           },
+           {
+            "x": 21,
+            "label": "F = 21"
+           }
+          ],
+          "df": [
+           2,
+           6
+          ],
+          "shade": 5.14,
+          "caption": "F₂,₆"
+         }
+        },
+        {
+         "say": "What the test does not say is WHICH means differ. All three could be distinct, or one could sit apart from two that match. Separating those needs the next lesson.",
+         "ask": {
+          "q": "A significant overall F tells you:",
+          "opts": [
+           "which pairs of means differ",
+           "that not all the means are equal"
+          ],
+          "correct": 1,
+          "why": "It rejects one flat hypothesis and says nothing about pairs. Reading a pattern off a significant F is the step the multiple-comparison machinery exists to replace."
+         }
+        }
+       ]
       },
       {
        "id": "exactf",
@@ -2436,7 +3618,72 @@ const EMBEDDED={
          "correct": 0
         }
        ],
-       "read": "The $F$ test here is exact, not approximate, and seeing why makes the df\nunforgettable. Stack the $N$ observations. Let $V_0$ be the constant vectors\n(dimension $1$) and $V_1$ the vectors constant within each group (dimension $k$), so\n$V_0\\subset V_1$. Then $Y$ splits into three orthogonal pieces of dimensions $1$, $k-1$\nand $N-k$: the grand mean, the group-mean deviations, and the within-group residual.\n\n$SSB$ and $SSW$ are the squared lengths of the last two. The step people drop: because\n$\\mu$ lies in $V_1$ whatever the group means are, $SSW/\\sigma^2\\sim\\chi^2_{N-k}$ even\nunder the ALTERNATIVE — which is what makes $MSW$ a valid yardstick when $H_0$ is false.\nUnder $H_0$, $\\mu$ additionally lies in $V_0$, so $SSB/\\sigma^2\\sim\\chi^2_{k-1}$.\nOrthogonal projections of a Gaussian are independent, so the ratio of mean squares is\nexactly $F_{k-1,\\,N-k}$.\n\nThe same template reappears in regression as the nested $F$ test. It is one argument, not\ntwo."
+       "read": "The $F$ test here is exact, not approximate, and seeing why makes the df\nunforgettable. Stack the $N$ observations. Let $V_0$ be the constant vectors\n(dimension $1$) and $V_1$ the vectors constant within each group (dimension $k$), so\n$V_0\\subset V_1$. Then $Y$ splits into three orthogonal pieces of dimensions $1$, $k-1$\nand $N-k$: the grand mean, the group-mean deviations, and the within-group residual.\n\n$SSB$ and $SSW$ are the squared lengths of the last two. The step people drop: because\n$\\mu$ lies in $V_1$ whatever the group means are, $SSW/\\sigma^2\\sim\\chi^2_{N-k}$ even\nunder the ALTERNATIVE — which is what makes $MSW$ a valid yardstick when $H_0$ is false.\nUnder $H_0$, $\\mu$ additionally lies in $V_0$, so $SSB/\\sigma^2\\sim\\chi^2_{k-1}$.\nOrthogonal projections of a Gaussian are independent, so the ratio of mean squares is\nexactly $F_{k-1,\\,N-k}$.\n\nThe same template reappears in regression as the nested $F$ test. It is one argument, not\ntwo.",
+       "teach": [
+        {
+         "say": "Stack the $N$ observations into a single vector. Let $V_0$ be the constant vectors and $V_1$ those constant within each group, so $V_0\\subset V_1$ with dimensions $1$ and $k$."
+        },
+        {
+         "say": "Then $Y$ splits into three mutually orthogonal pieces of dimensions $1$, $k-1$ and $N-k$: the grand mean, the group-mean deviations, and the within-group residual. $SSB$ and $SSW$ are the squared lengths of the last two.",
+         "fig": {
+          "kind": "split",
+          "total": [
+           4.0,
+           3.0
+          ],
+          "part": "between",
+          "caption": "three nested subspaces"
+         }
+        },
+        {
+         "say": "Here is the step people drop. $\\mu$ lies in $V_1$ whatever the group means happen to be, so $SSW/\\sigma^2\\sim\\chi^2_{N-k}$ even when $H_0$ is FALSE. That is exactly what makes $MSW$ a usable yardstick.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "df": 6,
+          "caption": "χ²₆, whether or not H₀ holds"
+         },
+         "ask": {
+          "q": "Why is $SSW$'s distribution untouched by the alternative?",
+          "opts": [
+           "$\\mu$ lies in $V_1$ either way",
+           "the groups are independent"
+          ],
+          "correct": 0,
+          "why": "Shifting the group means moves mu around inside V_1, and SSW measures the part of Y orthogonal to V_1, so that movement is invisible to it. Independence is true but is not what makes the distribution hold."
+         }
+        },
+        {
+         "say": "Under $H_0$, $\\mu$ additionally lies in $V_0$, so $SSB/\\sigma^2\\sim\\chi^2_{k-1}$ as well. Orthogonal projections of a Gaussian are independent, so the ratio of mean squares is EXACTLY $F_{k-1,N-k}$ — no approximation anywhere.",
+         "fig": {
+          "kind": "curve",
+          "dist": "f",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "df": [
+           2,
+           6
+          ],
+          "caption": "exactly F₂,₆, not approximately"
+         }
+        },
+        {
+         "say": "The same template returns in regression as the nested $F$ test: two subspaces, one inside the other, and the gain in fit measured against the residual. One argument, not two.",
+         "fig": {
+          "kind": "split",
+          "total": [
+           4.0,
+           3.0
+          ],
+          "part": "regression",
+          "caption": "the same right angle, relabelled"
+         }
+        }
+       ]
       },
       {
        "id": "designs",
@@ -2509,7 +3756,91 @@ const EMBEDDED={
          "correct": 0
         }
        ],
-       "read": "Two separate problems live here. **Multiple comparisons**: with $k$ groups\nthere are $k(k-1)/2$ pairs, and testing each at $\\alpha$ inflates the familywise error.\nTukey fixes it with the studentised range, using the SE of ONE mean, $\\sqrt{MSW/r}$ — the\n$\\sqrt2$ for a difference is already inside $q$. Holm dominates plain Bonferroni: it walks\nthe sorted $p$-values against $\\alpha/m,\\ \\alpha/(m-1),\\dots$, rejecting everything\nBonferroni does and sometimes more.\n\n**Blocking** is about the denominator, not the estimate. Worked, from the review: Brier\nscores for three models across three weeks give $SS_{mod}=26$, $SS_{week}=24$, $SSE=4$ on\n$4$ df, so $F=13$ against $F_{2,4;.95}=6.94$ — reject. Ignore the weeks and that $24$ goes\nback into the residual: $28$ on $6$ df, $MSE\\approx4.67$, $F\\approx2.79$, not significant.\nThe model means never changed. Blocking moved a known nuisance out of the error term, and\nthat is all it did."
+       "read": "Two separate problems live here. **Multiple comparisons**: with $k$ groups\nthere are $k(k-1)/2$ pairs, and testing each at $\\alpha$ inflates the familywise error.\nTukey fixes it with the studentised range, using the SE of ONE mean, $\\sqrt{MSW/r}$ — the\n$\\sqrt2$ for a difference is already inside $q$. Holm dominates plain Bonferroni: it walks\nthe sorted $p$-values against $\\alpha/m,\\ \\alpha/(m-1),\\dots$, rejecting everything\nBonferroni does and sometimes more.\n\n**Blocking** is about the denominator, not the estimate. Worked, from the review: Brier\nscores for three models across three weeks give $SS_{mod}=26$, $SS_{week}=24$, $SSE=4$ on\n$4$ df, so $F=13$ against $F_{2,4;.95}=6.94$ — reject. Ignore the weeks and that $24$ goes\nback into the residual: $28$ on $6$ df, $MSE\\approx4.67$, $F\\approx2.79$, not significant.\nThe model means never changed. Blocking moved a known nuisance out of the error term, and\nthat is all it did.",
+       "teach": [
+        {
+         "say": "Two different problems share this lesson. The first: with $k$ groups there are $k(k-1)/2$ pairs, and testing each at $\\alpha$ lets the familywise error climb well above it.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           3,
+           6,
+           10,
+           15
+          ],
+          "labels": [
+           "k = 3",
+           "k = 4",
+           "k = 5",
+           "k = 6"
+          ],
+          "caption": "pairwise comparisons to make"
+         },
+         "ask": {
+          "q": "Testing all pairs at $\\alpha=0.05$ with $k=5$ groups leaves the familywise error at:",
+          "opts": [
+           "$0.05$",
+           "well above $0.05$"
+          ],
+          "correct": 1,
+          "why": "Ten independent-ish tests at 0.05 each give roughly a 40% chance of at least one false rejection. The per-comparison rate and the familywise rate are different quantities and only one of them was chosen."
+         }
+        },
+        {
+         "say": "Tukey fixes it with the studentised range, built from the SE of ONE mean, $\\sqrt{MSW/r}$. The $\\sqrt2$ that a difference needs is already inside $q$, so putting it in again is the classic slip."
+        },
+        {
+         "say": "Holm dominates plain Bonferroni at no cost. Sort the $p$-values and test them against $\\alpha/m$, $\\alpha/(m-1)$, and so on: everything Bonferroni rejects, Holm rejects, and sometimes more.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           0.0125,
+           0.0167,
+           0.025,
+           0.05
+          ],
+          "labels": [
+           "1st",
+           "2nd",
+           "3rd",
+           "4th"
+          ],
+          "caption": "Holm's ladder at α = 0.05, m = 4"
+         }
+        },
+        {
+         "say": "The second problem is about the denominator, not the estimate. Brier scores for three models across three weeks give $SS_{mod}=26$, $SS_{week}=24$ and $SSE=4$ on $4$ df, so $F=13$ against $6.94$.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           26,
+           24,
+           4
+          ],
+          "labels": [
+           "model",
+           "week",
+           "error"
+          ],
+          "caption": "sums of squares, with weeks blocked"
+         }
+        },
+        {
+         "say": "Ignore the weeks and that $24$ falls back into the residual: $28$ on $6$ df, $MSE\\approx4.67$, $F\\approx2.79$, not significant. The model means never moved. Blocking only took a known nuisance out of the error.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           26,
+           28
+          ],
+          "labels": [
+           "model",
+           "error"
+          ],
+          "caption": "the same data, unblocked"
+         }
+        }
+       ]
       }
      ]
     },
@@ -2673,7 +4004,144 @@ const EMBEDDED={
          "note": "This is why the chi-square test and the two-sided $z$ test agree exactly in the two-cell case, and why a one-sided question must be asked with $z$ — squaring throws the direction away."
         }
        ],
-       "read": "Degrees of freedom here are a count, and the count is the same every time: free\ncells minus parameters you estimated from the data.\n\nFor an $r\\times c$ contingency table testing independence, the margins are fixed, so\n$(r-1)(c-1)$ cells are free. For a goodness-of-fit test over $k$ categories where you\nestimated $d$ parameters, it is $k-1-d$ — the $1$ for the total, the $d$ for what you\nfitted.\n\nWorked: a $2\\times3$ table with row totals $(30,20)$ and column totals $(10,15,25)$, so\n$n=50$. The fitted count is $E_{11}=R_1C_1/n=30\\cdot10/50=6$, and the df are\n$(2-1)(3-1)=2$.\n\nTwo traps the review names, and both are easy to hit. Fitted counts come from the\nMARGINS, never from the cell you are testing — using the observed value would make the\nexpectation track the thing it is compared against. And when several expected counts fall\nbelow about $5$, the chi-square approximation is the suspect, not the data: go exact."
+       "read": "Degrees of freedom here are a count, and the count is the same every time: free\ncells minus parameters you estimated from the data.\n\nFor an $r\\times c$ contingency table testing independence, the margins are fixed, so\n$(r-1)(c-1)$ cells are free. For a goodness-of-fit test over $k$ categories where you\nestimated $d$ parameters, it is $k-1-d$ — the $1$ for the total, the $d$ for what you\nfitted.\n\nWorked: a $2\\times3$ table with row totals $(30,20)$ and column totals $(10,15,25)$, so\n$n=50$. The fitted count is $E_{11}=R_1C_1/n=30\\cdot10/50=6$, and the df are\n$(2-1)(3-1)=2$.\n\nTwo traps the review names, and both are easy to hit. Fitted counts come from the\nMARGINS, never from the cell you are testing — using the observed value would make the\nexpectation track the thing it is compared against. And when several expected counts fall\nbelow about $5$, the chi-square approximation is the suspect, not the data: go exact.",
+       "teach": [
+        {
+         "say": "A $2\\times3$ table with row totals $(30,20)$ and column totals $(10,15,25)$, so $n=50$. The margins are given; the question is how many cells you are actually free to choose.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            8,
+            8,
+            14
+           ],
+           [
+            2,
+            7,
+            11
+           ]
+          ],
+          "rowlab": [
+           "row 1",
+           "row 2"
+          ],
+          "collab": [
+           "A",
+           "B",
+           "C"
+          ],
+          "mode": "observed",
+          "caption": "margins fixed, cells observed"
+         }
+        },
+        {
+         "say": "Fill two cells of the first row and the third is forced by its total; fill one cell of the second row and the rest follow. $(r-1)(c-1)=2$ free cells, and that is the df — a count, not a formula to recall."
+        },
+        {
+         "say": "Fitted counts come from the MARGINS: $E_{11}=R_1C_1/n=30\\cdot10/50=6$. Never from the cell being tested.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            6,
+            9,
+            15
+           ],
+           [
+            4,
+            6,
+            10
+           ]
+          ],
+          "rowlab": [
+           "row 1",
+           "row 2"
+          ],
+          "collab": [
+           "A",
+           "B",
+           "C"
+          ],
+          "mode": "expected",
+          "caption": "expected counts, from the margins alone"
+         },
+         "ask": {
+          "q": "Why must the expected count come from the margins rather than the cell?",
+          "opts": [
+           "otherwise the expectation tracks the very value it is compared against",
+           "otherwise the degrees of freedom change"
+          ],
+          "correct": 0,
+          "why": "Using the observed cell to build its own expectation makes O-E collapse toward zero by construction, so the statistic stops being able to detect anything. The df are set by the counting argument and are a separate matter."
+         }
+        },
+        {
+         "say": "Pearson's $X^2$ adds $(O-E)^2/E$ cell by cell. Shading each cell by its contribution shows at once where a significant table's signal actually came from, which the total alone hides.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            8,
+            8,
+            14
+           ],
+           [
+            2,
+            7,
+            11
+           ]
+          ],
+          "rowlab": [
+           "row 1",
+           "row 2"
+          ],
+          "collab": [
+           "A",
+           "B",
+           "C"
+          ],
+          "mode": "contrib",
+          "caption": "per-cell contribution to the statistic"
+         }
+        },
+        {
+         "say": "Compare the total against $\\chi^2_2$. For goodness of fit over $k$ categories with $d$ parameters fitted, the same counting gives $k-1-d$: one for the total, $d$ for what you estimated.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 5.99,
+            "label": "5.99"
+           }
+          ],
+          "df": 2,
+          "shade": 5.99,
+          "caption": "χ²₂, with its 5% point"
+         }
+        },
+        {
+         "say": "When several expected counts fall below about five it is the approximation under suspicion, not the data. The honest move is to stop approximating, which is the next lesson.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [],
+          "df": 2,
+          "ref": {
+           "loc": 0.0,
+           "scale": 1.0,
+           "dist": "chi2",
+           "df": 1
+          },
+          "caption": "the approximation being leaned on"
+         }
+        }
+       ]
       },
       {
        "id": "exact",
@@ -2746,7 +4214,72 @@ const EMBEDDED={
          "unit": ""
         }
        ],
-       "read": "When expected counts are small the large-sample rule is simply not safe, and\nthe fix is to stop approximating. Condition on the total $S=\\sum_j X_j$: under $H_0$ the\nunknown common success probability $q$ CANCELS, because\n$P(X=x\\mid S=s)=\\prod_j C(n_j,x_j)/C(n,s)$. The conditional null has no nuisance\nparameter left, so you can enumerate it exactly. And controlling size conditionally\ncontrols it unconditionally, since $E[P(\\text{reject}\\mid S)]\\le\\alpha$ for every $q$.\n\nWorked: two groups of $3$ trials with $x=3$ and $y=0$, so $s=3$. Then\n$P(X=3\\mid S=3)=C(3,3)C(3,0)/C(6,3)=1/20=0.05$, which is the one-sided $p$-value. The\nmost extreme table a 3-vs-3 design can produce only just reaches $0.05$ — the design has\nno power to go below it, which is the real lesson of small tables.\n\nThe trap, flagged inside the review's own recipe: the enumerated tables are NOT equally\nlikely. Weight each by $\\prod_j C(n_j,x_j)$."
+       "read": "When expected counts are small the large-sample rule is simply not safe, and\nthe fix is to stop approximating. Condition on the total $S=\\sum_j X_j$: under $H_0$ the\nunknown common success probability $q$ CANCELS, because\n$P(X=x\\mid S=s)=\\prod_j C(n_j,x_j)/C(n,s)$. The conditional null has no nuisance\nparameter left, so you can enumerate it exactly. And controlling size conditionally\ncontrols it unconditionally, since $E[P(\\text{reject}\\mid S)]\\le\\alpha$ for every $q$.\n\nWorked: two groups of $3$ trials with $x=3$ and $y=0$, so $s=3$. Then\n$P(X=3\\mid S=3)=C(3,3)C(3,0)/C(6,3)=1/20=0.05$, which is the one-sided $p$-value. The\nmost extreme table a 3-vs-3 design can produce only just reaches $0.05$ — the design has\nno power to go below it, which is the real lesson of small tables.\n\nThe trap, flagged inside the review's own recipe: the enumerated tables are NOT equally\nlikely. Weight each by $\\prod_j C(n_j,x_j)$.",
+       "teach": [
+        {
+         "say": "Two groups of three trials, one with three successes and one with none. Every expected count here is tiny, so the large-sample rule has nothing to stand on.",
+         "fig": {
+          "kind": "grid",
+          "obs": [
+           [
+            3,
+            0
+           ],
+           [
+            0,
+            3
+           ]
+          ],
+          "rowlab": [
+           "group 1",
+           "group 2"
+          ],
+          "collab": [
+           "success",
+           "failure"
+          ],
+          "mode": "observed",
+          "caption": "a 3-versus-3 design"
+         }
+        },
+        {
+         "say": "So stop approximating. Condition on the total $S=\\sum_j X_j$: under $H_0$ the unknown common success probability cancels, leaving $P(X=x\\mid S=s)=\\prod_j C(n_j,x_j)/C(n,s)$."
+        },
+        {
+         "say": "With no nuisance parameter left the null can simply be enumerated. For $s=3$, $P(X=3\\mid S=3)=C(3,3)\\,C(3,0)/C(6,3)=1/20=0.05$.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           1,
+           9,
+           9,
+           1
+          ],
+          "labels": [
+           "x = 0",
+           "x = 1",
+           "x = 2",
+           "x = 3"
+          ],
+          "caption": "the 20 tables with s = 3, by how many give each x"
+         }
+        },
+        {
+         "say": "The trap sits inside the recipe: those tables are NOT equally likely. Each carries the weight $\\prod_j C(n_j,x_j)$, which is why the bars read $1,9,9,1$ rather than four equal blocks."
+        },
+        {
+         "say": "And notice what the design cannot do. The most extreme table a 3-versus-3 can produce only just reaches $0.05$; no arrangement of six trials gets below it.",
+         "ask": {
+          "q": "The smallest one-sided p-value a 3-versus-3 design can produce is:",
+          "opts": [
+           "$0.05$",
+           "$0.01$"
+          ],
+          "correct": 0,
+          "why": "There are only 20 tables with s=3 and the most extreme accounts for one of them, so 1/20 is the floor. A non-significant result from a design like this is a statement about the design, not about the effect."
+         }
+        }
+       ]
       }
      ]
     },
@@ -2965,7 +4498,96 @@ const EMBEDDED={
          "correct": 0
         }
        ],
-       "read": "Everything in regression is one projection. $\\hat Y=HY$ puts $Y$ onto\nthe column space of $X$, and every result says what that projection estimates, how\nvariable it is, or how to compare two nested subspaces.\n\nTwo consequences do most of the work. The residual df is $n-p$ where $p$ COUNTS THE\nINTERCEPT, because $s^2=SSE/(n-p)$ is unbiased — the trace argument gives\n$E[SSE]=\\sigma^2(n-\\operatorname{tr}H)=\\sigma^2(n-p)$ with no normality needed. And a\nconfidence interval for the MEAN response at $x_0$ uses $\\sqrt{h_0}$, while a PREDICTION\ninterval for a new observation uses $\\sqrt{1+h_0}$ — the extra $1$ is the new\nobservation's own noise.\n\nWorked: $n=20$, $\\bar x=5$, $S_{xx}=40$, $x_0=7$. Then\n$h_0=\\frac{1}{20}+\\frac{(7-5)^2}{40}=0.15$, so the prediction interval is\n$\\sqrt{1.15}/\\sqrt{0.15}\\approx2.77$ times wider than the confidence interval. It is\nwidest where the data is thinnest, but even at the centre the ratio stays large — because\npredicting an individual is a different question from predicting a mean."
+       "read": "Everything in regression is one projection. $\\hat Y=HY$ puts $Y$ onto\nthe column space of $X$, and every result says what that projection estimates, how\nvariable it is, or how to compare two nested subspaces.\n\nTwo consequences do most of the work. The residual df is $n-p$ where $p$ COUNTS THE\nINTERCEPT, because $s^2=SSE/(n-p)$ is unbiased — the trace argument gives\n$E[SSE]=\\sigma^2(n-\\operatorname{tr}H)=\\sigma^2(n-p)$ with no normality needed. And a\nconfidence interval for the MEAN response at $x_0$ uses $\\sqrt{h_0}$, while a PREDICTION\ninterval for a new observation uses $\\sqrt{1+h_0}$ — the extra $1$ is the new\nobservation's own noise.\n\nWorked: $n=20$, $\\bar x=5$, $S_{xx}=40$, $x_0=7$. Then\n$h_0=\\frac{1}{20}+\\frac{(7-5)^2}{40}=0.15$, so the prediction interval is\n$\\sqrt{1.15}/\\sqrt{0.15}\\approx2.77$ times wider than the confidence interval. It is\nwidest where the data is thinnest, but even at the centre the ratio stays large — because\npredicting an individual is a different question from predicting a mean.",
+       "teach": [
+        {
+         "say": "Everything in regression is one projection. $\\hat Y=HY$ drops $Y$ onto the column space of $X$, and every later result says what that projection estimates, how variable it is, or how two nested subspaces compare.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 1.0,
+          "n": 14,
+          "seed": 5,
+          "show": [
+           "fit"
+          ],
+          "caption": "the fitted line"
+         }
+        },
+        {
+         "say": "The residuals are what the projection left behind, and they are perpendicular to everything the model can reach — the same right angle as ANOVA's, wearing different letters.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 1.0,
+          "n": 14,
+          "seed": 5,
+          "show": [
+           "fit",
+           "resid"
+          ],
+          "caption": "residuals, orthogonal to the fit"
+         }
+        },
+        {
+         "say": "So $SSTO=SSR+SSE$ is that identical Pythagorean split, and the residual df is $n-p$ where $p$ COUNTS THE INTERCEPT. The trace argument gives $E[SSE]=\\sigma^2(n-p)$ with no normality assumed anywhere.",
+         "fig": {
+          "kind": "split",
+          "total": [
+           4.0,
+           3.0
+          ],
+          "part": "regression",
+          "caption": "SSTO = SSR + SSE"
+         }
+        },
+        {
+         "say": "Two intervals live here and their whole difference is one term. A confidence interval for the MEAN response at $x_0$ uses $\\sqrt{h_0}$; a prediction interval for a NEW observation uses $\\sqrt{1+h_0}$.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 1.0,
+          "n": 14,
+          "seed": 5,
+          "show": [
+           "fit",
+           "ci",
+           "pi",
+           "mean"
+          ],
+          "caption": "the confidence band inside the prediction band"
+         }
+        },
+        {
+         "say": "Both pinch at $\\bar x$ and flare where the data thins, but the outer band never comes close: at $n=20$, $S_{xx}=40$, $x_0=7$ the leverage is $0.15$ and the prediction interval is about $2.77$ times wider.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 1.0,
+          "n": 14,
+          "seed": 5,
+          "show": [
+           "fit",
+           "ci",
+           "pi"
+          ],
+          "caption": "the gap is the new observation's own noise"
+         },
+         "ask": {
+          "q": "The extra $1$ under the prediction interval's square root is:",
+          "opts": [
+           "the new observation's own noise",
+           "extra uncertainty in the slope"
+          ],
+          "correct": 0,
+          "why": "Estimating where the line IS gets better as n grows, so that part shrinks. A new observation scatters about the line no matter how well the line is known, so this term never goes away."
+         }
+        }
+       ]
       },
       {
        "id": "meaning",
@@ -3049,7 +4671,81 @@ const EMBEDDED={
          "correct": 0
         }
        ],
-       "read": "\"The coefficient on $x_1$ holding $x_2$ fixed\" has a mechanical meaning,\nand Frisch-Waugh-Lovell is it: regress $x_1$ on the other predictors, keep the residual\n$\\tilde x$, and $\\hat\\beta_1$ is the simple regression of $Y$ on that residual. So a\nmultiple-regression coefficient is a simple regression on the part of its predictor\nnothing else explains. Two corollaries fall out: adding to $x$ any vector already in the\nother predictors' span leaves $\\hat\\beta_x$ unchanged, and for a single added predictor\nthe partial $F$ equals $t^2$.\n\nWhat it costs to omit one: if the true model has $\\beta_2$ and you drop $x_2$, the\nsurviving slope absorbs whatever share of it the predictors share. Worked: $\\beta_2=3$\nwith $S_{12}/S_{11}=0.5$ gives a bias of $3\\times0.5=1.5$. It vanishes only if\n$\\beta_2=0$ or the predictors are orthogonal.\n\nA last trap: adjusted $R^2$ rises whenever the added predictor has $|t|>1$ — a far weaker\nbar than significance."
+       "read": "\"The coefficient on $x_1$ holding $x_2$ fixed\" has a mechanical meaning,\nand Frisch-Waugh-Lovell is it: regress $x_1$ on the other predictors, keep the residual\n$\\tilde x$, and $\\hat\\beta_1$ is the simple regression of $Y$ on that residual. So a\nmultiple-regression coefficient is a simple regression on the part of its predictor\nnothing else explains. Two corollaries fall out: adding to $x$ any vector already in the\nother predictors' span leaves $\\hat\\beta_x$ unchanged, and for a single added predictor\nthe partial $F$ equals $t^2$.\n\nWhat it costs to omit one: if the true model has $\\beta_2$ and you drop $x_2$, the\nsurviving slope absorbs whatever share of it the predictors share. Worked: $\\beta_2=3$\nwith $S_{12}/S_{11}=0.5$ gives a bias of $3\\times0.5=1.5$. It vanishes only if\n$\\beta_2=0$ or the predictors are orthogonal.\n\nA last trap: adjusted $R^2$ rises whenever the added predictor has $|t|>1$ — a far weaker\nbar than significance.",
+       "teach": [
+        {
+         "say": "“The coefficient on $x_1$ holding $x_2$ fixed” sounds like a thought experiment. Frisch–Waugh–Lovell turns it into a procedure you can actually carry out.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 1.0,
+          "n": 14,
+          "seed": 5,
+          "show": [
+           "fit"
+          ],
+          "caption": "a fitted slope"
+         }
+        },
+        {
+         "say": "Regress $x_1$ on the other predictors and keep the residual $\\tilde x$ — the part of $x_1$ that nothing else explains. Then $\\hat\\beta_1$ is the simple regression of $Y$ on that residual, and nothing more.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.8,
+          "intercept": 1.0,
+          "spread": 1.0,
+          "n": 14,
+          "seed": 5,
+          "show": [
+           "fit",
+           "resid"
+          ],
+          "caption": "x₁ with the other predictors projected out"
+         }
+        },
+        {
+         "say": "Two corollaries drop straight out. Add to $x$ any vector already inside the other predictors' span and $\\hat\\beta_x$ does not move at all. And for a single added predictor the partial $F$ is exactly $t^2$.",
+         "fig": {
+          "kind": "split",
+          "total": [
+           4.0,
+           3.0
+          ],
+          "part": "regression",
+          "caption": "only the orthogonal part carries information"
+         }
+        },
+        {
+         "say": "Omitting a real predictor costs you whatever share it held in common. With $\\beta_2=3$ and $S_{12}/S_{11}=0.5$ the surviving slope is off by $3\\times0.5=1.5$, and the fitted line visibly tilts away from the true one.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 1.3,
+          "intercept": 1.0,
+          "spread": 1.0,
+          "n": 14,
+          "seed": 5,
+          "show": [
+           "fit",
+           "true"
+          ],
+          "true": 0.8,
+          "caption": "fitted against true, with one predictor left out"
+         }
+        },
+        {
+         "say": "It vanishes only if $\\beta_2=0$ or the predictors are orthogonal. One last trap: adjusted $R^2$ rises whenever an added predictor has $|t|>1$, a far weaker bar than significance.",
+         "ask": {
+          "q": "Omitted-variable bias disappears when the predictors are:",
+          "opts": [
+           "orthogonal",
+           "both significant"
+          ],
+          "correct": 0,
+          "why": "The bias is the omitted coefficient times how much the predictors share, so sharing nothing kills it. Significance is about precision and does not control what the predictors have in common."
+         }
+        }
+       ]
       }
      ]
     }
