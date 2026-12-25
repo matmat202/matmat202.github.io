@@ -2899,16 +2899,16 @@ function tfAlgoDp(s) {
     for (let i = R - 1; i > 0; i--) { path.push([i, c]); if (T[i][c] !== T[i - 1][c]) c -= it[i - 1][0]; }
     return { kind, T, R, C, rows: ["–", ...it.map(x => `${x[0]},${x[1]}`)], cols: Array.from({ length: C }, (_, j) => String(j)), path, ans: T[R - 1][C - 1] };
   }
-  const a = s.a || "", b = s.b || "", R = a.length + 1, C = b.length + 1;
+  const a = s.a || "", b = s.b || "", R = a.length + 1, C = b.length + 1, sub = typeof s.sub === "number" ? s.sub : 1;
   const T = Array.from({ length: R }, () => new Array(C).fill(0));
   for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
-    if (kind === "edit") T[i][j] = !i ? j : !j ? i : Math.min(T[i - 1][j] + 1, T[i][j - 1] + 1, T[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (kind === "edit") T[i][j] = !i ? j : !j ? i : Math.min(T[i - 1][j] + 1, T[i][j - 1] + 1, T[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : sub));
     else T[i][j] = !i || !j ? 0 : a[i - 1] === b[j - 1] ? T[i - 1][j - 1] + 1 : Math.max(T[i - 1][j], T[i][j - 1]);
   }
   const path = []; let i = R - 1, j = C - 1;
   while (i > 0 && j > 0) {
     path.push([i, j]);
-    if (kind === "edit") { const d = T[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+    if (kind === "edit") { const d = T[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : sub);
       if (T[i][j] === d) { i--; j--; } else if (T[i][j] === T[i - 1][j] + 1) i--; else j--; }
     else if (a[i - 1] === b[j - 1]) { i--; j--; } else if (T[i - 1][j] >= T[i][j - 1]) i--; else j--;
   }
@@ -3182,7 +3182,7 @@ function tfAlgo(s, t) {
     if (lastCell && !full) g += `<rect x="${f(ox + lastCell[1] * cw)}" y="${f(oy + lastCell[0] * ch)}" width="${f(cw)}" height="${f(ch)}" fill="none" stroke="var(--gold)" stroke-width="2"/>`;
     const tx = ox + D.C * cw + 12, nm = { lcs: "LCS", edit: "edit distance", knap: "best value" }[D.kind];
     data.push(`data-ans="${D.ans}" data-last="${D.T[D.R - 1].join(",")}" data-path="${D.path.length}"`);
-    const rec = { lcs: ["match: ↖ + 1", "else: max(↑, ←)"], edit: ["min(↑ + 1, ← + 1,", "↖ + (a ≠ b))"], knap: ["max(↑, v + ↑ at c − w)", ""] }[D.kind];
+    const rec = { lcs: ["match: ↖ + 1", "else: max(↑, ←)"], edit: ["min(↑ + 1, ← + 1,", (s.sub ?? 1) === 1 ? "↖ + (a ≠ b))" : `↖ + ${s.sub}·(a ≠ b))`], knap: ["max(↑, v + ↑ at c − w)", ""] }[D.kind];
     read.push([`${sh} of ${cells} cells`, "var(--ink-3)"], [rec[0], "var(--ink)"], [rec[1], "var(--ink)"],
               [full ? `${nm} = ${D.ans}` : lastCell ? `cell (${lastCell[0]}, ${lastCell[1]}) = ${D.T[lastCell[0]][lastCell[1]]}` : "", full ? "var(--gold)" : "var(--key)"]);
     g += `<!--side:${f(tx)}-->`;
@@ -3665,6 +3665,99 @@ function tfAlgo(s, t) {
     data.push(`data-mle="${mle.map(v => isFinite(v) ? v.toFixed(9) : "none").join(",")}" data-smooth="${sm.map(v => v.toFixed(9)).join(",")}" data-ll="${ll(mle).toFixed(9)}"`);
     read.push([`α = ${r3(al)}: (n₁ + α)/(n + 2α); hollow = MLE n₁/n`, "var(--ink)"],
               [`${al ? "smoothed" : "MLE"}: ${sm.map(r3).join(", ")}`, "var(--key)"]);
+  } else if (mode === "bigram") {
+    /* bigram model from padded sentences. A row P(w | hist) over the vocabulary (⟨/s⟩ counts,
+       ⟨s⟩ does not), add-k in the numerator AND k·V in the denominator, optionally interpolated
+       with the unigram: lam·bigram + (1 − lam)·unigram. test: a sentence scored with perplexity. */
+    const toks = x => ["<s>", ...String(x).trim().split(/\s+/).filter(Boolean), "</s>"];
+    const sents = (s.sents || []).map(toks), kk = Math.max(0, num(s.k, 0)), lam = Math.min(1, Math.max(0, num(s.lam, 1)));
+    const voc = []; sents.forEach(t => t.slice(1).forEach(w => { if (!voc.includes(w)) voc.push(w); }));
+    if (voc.includes("</s>")) { voc.splice(voc.indexOf("</s>"), 1); voc.push("</s>"); }
+    const V = voc.length, c1 = {}, c2 = {}; let Ntok = 0;
+    sents.forEach(t => { t.forEach((w, i) => { if (i < t.length - 1) c1[w] = (c1[w] || 0) + 1; if (i > 0) { c2[t[i - 1] + " " + w] = (c2[t[i - 1] + " " + w] || 0) + 1; Ntok++; } }); });
+    const uni = {}; sents.forEach(t => t.slice(1).forEach(w => { uni[w] = (uni[w] || 0) + 1; }));
+    const P = (h, w) => { const den = (c1[h] || 0) + kk * V, bi = den > 0 ? ((c2[h + " " + w] || 0) + kk) / den : 0;
+      return lam * bi + (1 - lam) * (uni[w] || 0) / (Ntok || 1); };
+    const hist = s.hist || "<s>", row = voc.map(w => P(hist, w)), lab = w => w === "</s>" ? "⟨/s⟩" : w === "<s>" ? "⟨s⟩" : w;
+    const pb = bot - 14, bw = (Rr - L) / Math.max(1, V), mx = Math.max(...row, 1e-9);
+    row.forEach((p, i) => { const h = (pb - top - 12) * p / mx * k, x = L + i * bw, zero = p === 0;
+      g += `<rect x="${f(x + 2)}" y="${f(pb - h)}" width="${f(bw - 4)}" height="${f(h)}" fill="${zero ? "var(--no)" : "var(--key)"}" fill-opacity="0.8"/>`
+        + T9(x + bw / 2, pb - h - 3, zero ? "0" : r3(p), zero ? "var(--no)" : "var(--ink-2)", "middle", 8.5) + T9(x + bw / 2, pb + 11, lab(voc[i]), "var(--ink-3)", "middle", 9); });
+    g += `<line x1="${L}" y1="${pb}" x2="${Rr}" y2="${pb}" stroke="var(--line)"/>`;
+    const how = `${kk ? `add-${r3(kk)}` : "MLE"}${lam < 1 ? `, λ = ${r3(lam)}` : ""}`;
+    data.push(`data-row="${row.map(v => v.toFixed(9)).join(",")}" data-V="${V}" data-vocab="${voc.join(" ")}"`);
+    if (s.test) { const t = toks(s.test), ps = t.slice(1).map((w, i) => P(t[i], w)), lp = ps.reduce((a, p) => a + Math.log(p), 0), n = ps.length;
+      const pp = Math.exp(-lp / n);
+      data.push(`data-p="${Math.exp(lp).toExponential(9)}" data-pp="${isFinite(pp) ? pp.toFixed(9) : "inf"}" data-n="${n}"`);
+      read.push([`P(w | ${lab(hist)}), ${how}: the row sums to ${r3(row.reduce((a, b) => a + b, 0))}`, "var(--ink)"],
+                [ps.some(p => p === 0) ? `"${s.test}": a zero bigram, P = 0, perplexity ∞` : `"${s.test}": P = ${Math.exp(lp).toExponential(2)}, perplexity ${r3(pp)} (${n} tokens)`, ps.some(p => p === 0) ? "var(--no)" : "var(--key)"]);
+    } else read.push([`P(w | ${lab(hist)}), ${how}; V = ${V}`, "var(--ink)"], [`the row sums to ${r3(row.reduce((a, b) => a + b, 0))}${row.some(p => p === 0) ? `; ${row.filter(p => p === 0).length} continuations get 0` : ""}`, row.some(p => p === 0) ? "var(--no)" : "var(--key)"]);
+  } else if (mode === "tfidf") {
+    /* term × document weights, tf × log_base(N / df) (or raw counts), shaded by size; the
+       cosine of one pair of documents. */
+    const docs = (s.docs || []).map(d => String(d).trim().split(/\s+/).filter(Boolean)), N = docs.length, base = num(s.base, 10), raw = !!s.raw;
+    const terms = s.terms || [...new Set(docs.flat())].slice(0, 9);
+    const df = t => docs.filter(d => d.includes(t)).length, idf = t => df(t) ? Math.log(N / df(t)) / Math.log(base) : 0;
+    const Wt = terms.map(t => docs.map(d => { const tf = d.filter(x => x === t).length; return raw ? tf : tf * idf(t); }));
+    const allT = [...new Set(docs.flat())], vec = j => allT.map(t => { const tf = docs[j].filter(x => x === t).length; return raw ? tf : tf * idf(t); });
+    const [pi, pj] = s.pair || [0, 1], u = vec(pi), v = vec(pj), dot = u.reduce((a, x, i) => a + x * v[i], 0), nu = Math.hypot(...u), nv = Math.hypot(...v), cs = nu && nv ? dot / (nu * nv) : 0;
+    const rh = Math.min(15, (bot - top - 4) / (terms.length + 1)), cw = Math.min(58, (Rr + 14 - (L + 44)) / Math.max(1, N)), x0 = L + 44, mx = Math.max(...Wt.flat(), 1e-9);
+    docs.forEach((_, j) => { g += T9(x0 + (j + 0.5) * cw, top + rh - 3, `d${j + 1}`, j === pi || j === pj ? "var(--key)" : "var(--ink-3)", "middle", 9.5); });
+    terms.forEach((t, i) => { const y = top + (i + 1) * rh;
+      g += T9(x0 - 4, y + rh - 3.5, t, idf(t) === 0 && !raw ? "var(--no)" : "var(--ink-2)", "end", 9.5);
+      Wt[i].forEach((w, j) => { g += `<rect x="${f(x0 + j * cw + 1)}" y="${f(y + 1)}" width="${f(cw - 2)}" height="${f(rh - 2)}" fill="var(--key)" fill-opacity="${(0.08 + 0.6 * w / mx * k).toFixed(3)}"/>`
+        + T9(x0 + (j + 0.5) * cw, y + rh - 3.5, w ? r3(w) : "·", "var(--ink)", "middle", 9); }); });
+    data.push(`data-w="${Wt.map(r => r.map(x => x.toFixed(9)).join(",")).join(";")}" data-idf="${terms.map(t => idf(t).toFixed(9)).join(",")}" data-cos="${cs.toFixed(9)}"`);
+    const zero = terms.filter(t => idf(t) === 0);
+    read.push([`cos(d${pi + 1}, d${pj + 1}) = ${r3(cs)} on ${raw ? "raw counts" : "tf-idf weights"}`, "var(--key)"],
+              [raw ? `raw tf: every shared word counts, common ones most` : zero.length ? `idf = log(N/df) = 0 for ${zero.join(", ")}: in all ${N} documents` : `idf = log${base === 10 ? "₁₀" : ""}(N/df), N = ${N}`, "var(--ink)"]);
+  } else if (mode === "nb") {
+    /* multinomial naive Bayes, add-alpha over the training vocabulary, scored in logs. One
+       row per test word (unseen words dropped), a column per class, the winner in blue. */
+    const tr = (s.train || []).map(([c, d]) => [c, String(d).trim().split(/\s+/).filter(Boolean)]), al = num(s.alpha, 1);
+    const cls = [...new Set(tr.map(x => x[0]))], voc = [...new Set(tr.flatMap(x => x[1]))], V = voc.length;
+    const test = String(s.test || "").trim().split(/\s+/).filter(Boolean), kept = test.filter(w => voc.includes(w));
+    const prior = c => tr.filter(x => x[0] === c).length / tr.length, words = c => tr.filter(x => x[0] === c).flatMap(x => x[1]);
+    const pw = (w, c) => (words(c).filter(x => x === w).length + al) / (words(c).length + al * V);
+    const lp = cls.map(c => Math.log(prior(c)) + kept.reduce((a, w) => a + Math.log(pw(w, c)), 0));
+    const m = Math.max(...lp), pz = lp.map(v => Math.exp(v - m)), Zs = pz.reduce((a, b) => a + b, 0), post = pz.map(v => v / Zs), win = lp.indexOf(m);
+    const rowsN = kept.length + 2, rh = Math.min(16, (bot - top) / (rowsN + 1)), cw = Math.min(90, (Rr - (L + 50)) / Math.max(1, cls.length)), x0 = L + 50;
+    cls.forEach((c, j) => { g += T9(x0 + (j + 0.5) * cw, top + rh - 3, c, j === win ? "var(--key)" : "var(--ink-3)", "middle", 10); });
+    const cell = (i, j, txt, strong) => { const y = top + (i + 1) * rh;
+      g += `<rect x="${f(x0 + j * cw + 1)}" y="${f(y + 1)}" width="${f(cw - 2)}" height="${f(rh - 2)}" fill="${j === win ? "var(--key-soft)" : "none"}" stroke="var(--line)"/>` + T9(x0 + (j + 0.5) * cw, y + rh - 4, txt, strong ? "var(--ink)" : "var(--ink-2)", "middle", 9.5); };
+    const nmR = (r, txt) => { g += T9(x0 - 4, top + (r + 2) * rh - 4, txt, "var(--ink-3)", "end", 9.5); };
+    nmR(0, "P(c)"); cls.forEach((c, j) => cell(0, j, r3(prior(c))));
+    kept.forEach((w, i) => { nmR(i + 1, w); cls.forEach((c, j) => { const a = words(c).filter(x => x === w).length + al, b = words(c).length + al * V;
+      cell(i + 1, j, Number.isInteger(a) && Number.isInteger(b) ? `${a}/${b}` : r3(a / b)); }); });
+    nmR(kept.length + 1, "log sum"); cls.forEach((c, j) => cell(kept.length + 1, j, r3(lp[j]), true));
+    const drop = test.filter(w => !voc.includes(w));
+    data.push(`data-lp="${lp.map(v => v.toFixed(9)).join(",")}" data-post="${post.map(v => v.toFixed(9)).join(",")}" data-cls="${cls[win]}" data-V="${V}"`);
+    read.push([`"${test.join(" ")}" → ${cls[win]} (posterior ${r3(post[win])})`, "var(--key)"],
+              [drop.length ? `${drop.join(", ")}: not in the vocabulary, dropped` : `add-${r3(al)}: (count + ${r3(al)}) / (words in class + ${r3(al)}·${V})`, "var(--ink)"]);
+  } else if (mode === "cky") {
+    /* CKY over a grammar in Chomsky normal form. rules: [lhs, [rhs...], p?]; a one-element rhs
+       is a word. Cells by span, shortest at the bottom; step = longest span filled so far. Each
+       label shows how many subtrees it has; with probabilities, the best is kept. */
+    const W = s.words || [], n = W.length, rules = s.rules || [], stp = Math.max(1, Math.min(n, Math.round(num(s.step, n))));
+    const lex = rules.filter(r => r[1].length === 1), bin = rules.filter(r => r[1].length === 2), hasP = rules.every(r => typeof r[2] === "number");
+    const C = [], B = [];
+    for (let i = 0; i < n; i++) { C[i] = []; B[i] = []; }
+    for (let len = 1; len <= n; len++) for (let i = 0; i + len <= n; i++) { const j = i + len, cnt = {}, best = {};
+      if (len === 1) lex.forEach(([A, [w], p]) => { if (w === W[i]) { cnt[A] = (cnt[A] || 0) + 1; best[A] = Math.max(best[A] || 0, hasP ? p : 1); } });
+      else for (let m = i + 1; m < j; m++) bin.forEach(([A, [X, Y], p]) => { const a = C[i][m][X], b = C[m][j][Y];
+        if (a && b) { cnt[A] = (cnt[A] || 0) + a * b; best[A] = Math.max(best[A] || 0, (hasP ? p : 1) * B[i][m][X] * B[m][j][Y]); } });
+      C[i][j] = cnt; B[i][j] = best; }
+    const cb = bot - 12, cw = (Rr + 14 - (L - 14)) / Math.max(1, n), ch = Math.min(17, (cb - top) / n), x0 = L - 14, root = s.root || "S";
+    for (let len = 1; len <= n; len++) for (let i = 0; i + len <= n; i++) { const j = i + len, y = cb - len * ch, x = x0 + (i + (len - 1) / 2) * cw, vis = len <= stp;
+      const labs = Object.keys(C[i][j]), txt = !vis ? "" : labs.map(A => C[i][j][A] > 1 ? `${A}·${C[i][j][A]}` : A).join(" ");
+      const isTop = len === n && C[i][j][root];
+      g += `<rect x="${f(x + 1)}" y="${f(y + 1)}" width="${f(cw - 2)}" height="${f(ch - 2)}" rx="3" fill="${vis && isTop ? "var(--gold-soft)" : vis && labs.length ? "var(--key-soft)" : "none"}" stroke="${len === stp && stp < n ? "var(--gold)" : "var(--line)"}"/>`;
+      if (txt) g += T9(x + cw / 2, y + ch - 5, txt, "var(--ink)", "middle", Math.min(9, (cw - 4) / (0.62 * Math.max(1, txt.length)))); }
+    W.forEach((w, i) => { g += T9(x0 + (i + 0.5) * cw, cb + 10, w, "var(--ink-3)", "middle", 9); });
+    const top0 = n ? C[0][n] : {}, cS = top0[root] || 0, bS = n ? (B[0][n][root] || 0) : 0;
+    data.push(`data-count="${cS}" data-best="${bS.toExponential(9)}" data-filled="${[].concat(...C.map(r => r.filter(c => c && Object.keys(c).length))).length}"`);
+    read.push([stp < n ? `spans of length ≤ ${stp} filled; every split tried` : `${cS} parse${cS === 1 ? "" : "s"} for ${root} over all ${n} words`, stp < n ? "var(--ink)" : cS ? "var(--go)" : "var(--no)"],
+              [hasP && stp === n && cS ? `best parse probability ${bS.toExponential(3)}` : `${n}·(${n}+1)/2 = ${n * (n + 1) / 2} cells; O(n³) splits`, hasP && stp === n && cS ? "var(--key)" : "var(--ink-3)"]);
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -31545,6 +31638,81 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A bigram model predicts each word from the one before: $P(w_i\\mid w_{i-1})=\\frac{c(w_{i-1}w_i)}{c(w_{i-1})}$. Five padded sentences about tea; the row for 'we' counts what followed it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bigram",
+          "sents": [
+           "we like tea",
+           "we drink tea",
+           "they like tea",
+           "tea we like",
+           "we like coffee"
+          ],
+          "hist": "we",
+          "caption": "what follows 'we': 3 of 4 times 'like'"
+         }
+        },
+        {
+         "say": "A sentence's probability is the product of its bigrams, padding included. For 'we like tea' that is four factors, the last for ending the sentence.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(we|⟨s⟩) P(like|we) P(tea|like) P(⟨/s⟩|tea)",
+           "0.6 × 0.75 × 0.5 × 0.75",
+           "= 0.16875",
+           "4 predicted tokens, ⟨/s⟩ counted"
+          ],
+          "caption": "scoring one sentence"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Perplexity is the inverse probability per predicted token, $P^{-1/N}$: here 0.16875$^{-1/4}$ = 1.560. Lower is better — the model is as unsure as a uniform choice among that many words.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bigram",
+          "sents": [
+           "we like tea",
+           "we drink tea",
+           "they like tea",
+           "tea we like",
+           "we like coffee"
+          ],
+          "hist": "like",
+          "test": "we like tea",
+          "caption": "the row for 'like', and the sentence's score"
+         },
+         "ask": {
+          "q": "Model A has perplexity 60 on held-out text, model B 85. Which predicts it better?",
+          "opts": [
+           "A",
+           "B"
+          ],
+          "correct": 0,
+          "why": "Perplexity is inverse probability per token: lower means more probability on what actually came next."
+         }
+        },
+        {
+         "say": "One unseen bigram zeroes the whole sentence: 'they drink coffee' never had 'they drink', so its probability is 0 and its perplexity infinite — the problem smoothing solves.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bigram",
+          "sents": [
+           "we like tea",
+           "we drink tea",
+           "they like tea",
+           "tea we like",
+           "we like coffee"
+          ],
+          "hist": "they",
+          "test": "they drink coffee",
+          "caption": "'they' was only ever followed by 'like'"
+         }
+        }
        ]
       },
       {
@@ -31643,6 +31811,93 @@ const EMBEDDED={
          "src": "cs124/authored:smoothing",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Add-one adds 1 to every continuation's count AND $V$ to the denominator, one pseudo-count per word, so the row still sums to 1. Drag $k$: the zeros rise and 'like' gives some up (3/4 becomes 0.364 at $k=1$).",
+         "fig": {
+          "kind": "algo",
+          "mode": "bigram",
+          "sents": [
+           "we like tea",
+           "we drink tea",
+           "they like tea",
+           "tea we like",
+           "we like coffee"
+          ],
+          "hist": "we",
+          "k": 0,
+          "caption": "add-k over V = 7 continuations",
+          "control": {
+           "field": "k",
+           "min": 0,
+           "max": 3,
+           "step": 0.25,
+           "label": "k"
+          }
+         }
+        },
+        {
+         "say": "With $V=7$, 'they drink' goes from 0 to (0 + 1)/(1 + 7) = 0.125. Forgetting the $V$ in the denominator would make the row sum to more than 1.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(w | h) = (c(h w) + 1) / (c(h) + V)",
+           "P(drink | they) = (0 + 1)/(1 + 7) = 0.125",
+           "P(like | we) = (3 + 1)/(4 + 7) = 0.364",
+           "V terms of +1 need + V below"
+          ],
+          "caption": "add-one"
+         },
+         "ask": {
+          "q": "Why must add-one put $V$ in the denominator?",
+          "opts": [
+           "so the row still sums to 1",
+           "so common words get more mass"
+          ],
+          "correct": 0,
+          "why": "Adding 1 to each of V numerators adds V to their total; the denominator must grow by the same V."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Add-one moves a lot of mass to things never seen. Interpolation instead mixes the bigram with the unigram: an unseen continuation gets a share in proportion to how common the word is. Drag $\\lambda$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bigram",
+          "sents": [
+           "we like tea",
+           "we drink tea",
+           "they like tea",
+           "tea we like",
+           "we like coffee"
+          ],
+          "hist": "they",
+          "lam": 1,
+          "caption": "λ·bigram + (1 − λ)·unigram",
+          "control": {
+           "field": "lam",
+           "min": 0,
+           "max": 1,
+           "step": 0.05,
+           "label": "λ"
+          }
+         }
+        },
+        {
+         "say": "Interpolation's fallback knows that 'tea' is common and 'drink' rare; add-one treats them the same. $\\lambda$ is tuned on held-out data, never on the training text.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P = λ P_bigram + (1 − λ) P_unigram",
+           "unseen bigram: (1 − λ) P_unigram(w)",
+           "λ chosen on held-out data",
+           "every row still sums to 1"
+          ],
+          "caption": "interpolation"
+         },
+         "steps": 4
         }
        ]
       }
@@ -31755,6 +32010,92 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "TF-IDF weighs a term by how often it occurs in this document times how rare it is across documents: $\\text{tf}\\times\\log\\frac{N}{\\text{df}}$. 'the' is in all four documents, so its weight is exactly 0 (red).",
+         "fig": {
+          "kind": "algo",
+          "mode": "tfidf",
+          "docs": [
+           "the sun is hot",
+           "the sea is cold",
+           "the sun and the sea",
+           "the hot sun"
+          ],
+          "terms": [
+           "the",
+           "sun",
+           "sea",
+           "is",
+           "hot",
+           "cold",
+           "and"
+          ],
+          "caption": "weights, log₁₀, raw tf"
+         }
+        },
+        {
+         "say": "Document frequency, not term frequency, is what makes a term rare. 'sea' is in 2 of 4 documents: idf = log₁₀(4/2) = 0.301, so its one occurrence in d3 weighs 0.301.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "idf(t) = log₁₀(N / df(t))",
+           "idf(the) = log₁₀(4/4) = 0",
+           "idf(sea) = log₁₀(4/2) = 0.301",
+           "idf(cold) = log₁₀(4/1) = 0.602"
+          ],
+          "caption": "N = 4 documents"
+         },
+         "ask": {
+          "q": "A term occurs 50 times, all in one document out of 500. As idf sees it, it is",
+          "opts": [
+           "rare",
+           "common"
+          ],
+          "correct": 0,
+          "why": "idf counts documents: df = 1 of 500 gives the largest idf, however many times it repeats there."
+         },
+         "steps": 4
+        },
+        {
+         "say": "So stop words weigh themselves down: a word in nearly every document has idf near 0, and no list was needed. Compare the raw counts, where 'the' dominates.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tfidf",
+          "docs": [
+           "the sun is hot",
+           "the sea is cold",
+           "the sun and the sea",
+           "the hot sun"
+          ],
+          "terms": [
+           "the",
+           "sun",
+           "sea",
+           "is",
+           "hot",
+           "cold",
+           "and"
+          ],
+          "raw": true,
+          "caption": "raw counts, for comparison"
+         }
+        },
+        {
+         "say": "The recipe, per term and document.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "tf = count of t in d",
+           "df = documents containing t",
+           "idf = log(N / df)",
+           "weight = tf × idf"
+          ],
+          "caption": "one TF-IDF weight"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -31853,6 +32194,113 @@ const EMBEDDED={
          "src": "cs124/authored:cosine",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Cosine compares direction: $\\frac{u\\cdot v}{\\|u\\|\\|v\\|}$, so a long document cannot win by length. On TF-IDF, d1 and d2 share only 'the' and 'is'; 'the' weighs 0, and cosine is 0.277.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tfidf",
+          "docs": [
+           "the sun is hot",
+           "the sea is cold",
+           "the sun and the sea",
+           "the hot sun"
+          ],
+          "terms": [
+           "the",
+           "sun",
+           "sea",
+           "is",
+           "hot",
+           "cold",
+           "and"
+          ],
+          "pair": [
+           0,
+           1
+          ],
+          "caption": "d1 and d2"
+         }
+        },
+        {
+         "say": "On raw counts the same pair scores 0.500: the shared 'the' counts as much as any content word. Common words make unrelated documents look alike.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tfidf",
+          "docs": [
+           "the sun is hot",
+           "the sea is cold",
+           "the sun and the sea",
+           "the hot sun"
+          ],
+          "terms": [
+           "the",
+           "sun",
+           "sea",
+           "is",
+           "hot",
+           "cold",
+           "and"
+          ],
+          "pair": [
+           0,
+           1
+          ],
+          "raw": true,
+          "caption": "the same pair on raw counts"
+         },
+         "ask": {
+          "q": "Two documents share only the word 'the', which is in every document. Their TF-IDF cosine is",
+          "opts": [
+           "exactly 0",
+           "small but positive"
+          ],
+          "correct": 0,
+          "why": "The only shared term has idf 0, so the dot product is 0; that is the weighting working, not a bug."
+         }
+        },
+        {
+         "say": "d3 ('the sun and the sea') and d4 ('the hot sun') share 'sun' and 'the': 0.070 on TF-IDF, 0.655 raw, where the repeated 'the' inflates it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "tfidf",
+          "docs": [
+           "the sun is hot",
+           "the sea is cold",
+           "the sun and the sea",
+           "the hot sun"
+          ],
+          "terms": [
+           "the",
+           "sun",
+           "sea",
+           "is",
+           "hot",
+           "cold",
+           "and"
+          ],
+          "pair": [
+           2,
+           3
+          ],
+          "caption": "d3 and d4"
+         }
+        },
+        {
+         "say": "Dividing by both norms is what makes it a comparison of direction: doubling a document (pasting it twice) doubles its vector and leaves every cosine unchanged.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "cos(u, v) = u·v / (‖u‖ ‖v‖)",
+           "cos(2u, v) = 2 u·v / (2‖u‖ ‖v‖)",
+           "= cos(u, v)",
+           "raw dot products favour long documents"
+          ],
+          "caption": "why normalize"
+         },
+         "steps": 4
         }
        ]
       }
@@ -31965,6 +32413,99 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Naive Bayes picks $\\arg\\max_c P(c)\\prod_i P(w_i\\mid c)$, assuming the words independent given the class. Two spam and two ham messages; classify 'win lunch now'. Each cell is an add-one word probability.",
+         "fig": {
+          "kind": "algo",
+          "mode": "nb",
+          "train": [
+           [
+            "spam",
+            "win cash now"
+           ],
+           [
+            "spam",
+            "cash prize now"
+           ],
+           [
+            "ham",
+            "lunch at noon"
+           ],
+           [
+            "ham",
+            "meeting at noon now"
+           ]
+          ],
+          "test": "win lunch now",
+          "caption": "add-1 over the 8 training words; logs summed"
+         }
+        },
+        {
+         "say": "Add-one over the vocabulary: 'win' appears once in spam's 6 words, so $P(\\text{win}\\mid\\text{spam})$ = (1 + 1)/(6 + 8) = 2/14. Scores are sums of logs: spam -6.819, ham -7.431.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "score(c) = log P(c) + Σ log P(wᵢ | c)",
+           "P(win | spam) = (1 + 1)/(6 + 8) = 2/14",
+           "spam: -6.819   ham: -7.431",
+           "argmax: spam"
+          ],
+          "caption": "logs, so nothing underflows"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Why logs: a product of hundreds of small probabilities underflows to 0 in floating point, while the sum of their logs is an ordinary number, and argmax is unchanged.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "0.01²⁰⁰ = 10⁻⁴⁰⁰ → 0 in a double",
+           "200 × log 0.01 = −921",
+           "log is increasing:",
+           "argmax of the sum = argmax of the product"
+          ],
+          "caption": "underflow"
+         },
+         "ask": {
+          "q": "The independence assumption is plainly false for language. Naive Bayes still classifies well because",
+          "opts": [
+           "only the argmax must be right, not the probabilities",
+           "the words are nearly independent"
+          ],
+          "correct": 0,
+          "why": "Its probability estimates are badly calibrated, but the ranking of classes is often still correct."
+         },
+         "steps": 4
+        },
+        {
+         "say": "A word never seen in training is dropped; a word seen only in the other class still gets an add-one share, so one word cannot veto a class.",
+         "fig": {
+          "kind": "algo",
+          "mode": "nb",
+          "train": [
+           [
+            "spam",
+            "win cash now"
+           ],
+           [
+            "spam",
+            "cash prize now"
+           ],
+           [
+            "ham",
+            "lunch at noon"
+           ],
+           [
+            "ham",
+            "meeting at noon now"
+           ]
+          ],
+          "test": "cash at noon",
+          "caption": "'cash at noon': both classes' words appear"
+         }
+        }
        ]
       },
       {
@@ -32063,6 +32604,73 @@ const EMBEDDED={
          "src": "cs124/authored:edit-distance",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Minimum edit distance fills a table: each cell is the cheapest way to turn one prefix into the other, from the cell above (delete), left (insert) or diagonal (substitute, free only on a match). Drag the cells.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "edit",
+          "a": "kitten",
+          "b": "sitting",
+          "step": 0,
+          "caption": "kitten → sitting",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 42,
+           "step": 1,
+           "label": "cells filled"
+          }
+         }
+        },
+        {
+         "say": "Filled: 3. Two substitutions (k→s, e→i) and one insertion (g). The blue cells trace one cheapest alignment back from the corner.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "edit",
+          "a": "kitten",
+          "b": "sitting",
+          "caption": "the alignment, traced back"
+         }
+        },
+        {
+         "say": "Charge 2 for a substitution (as in Levenshtein's variant) and the answer becomes 5: a substitution now costs the same as a deletion plus an insertion.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "edit",
+          "a": "kitten",
+          "b": "sitting",
+          "sub": 2,
+          "caption": "substitution costs 2"
+         },
+         "ask": {
+          "q": "An implementation always takes the diagonal with no added cost. It will",
+          "opts": [
+           "treat every substitution as free",
+           "fail only on empty strings"
+          ],
+          "correct": 0,
+          "why": "The diagonal must add the substitution cost unless the two letters match."
+         }
+        },
+        {
+         "say": "The table makes it polynomial: each of $(m+1)(n+1)$ cells reads three neighbours, while the number of alignments grows exponentially.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "D[i][0] = i,  D[0][j] = j",
+           "D[i][j] = min(D[i−1][j] + 1,",
+           "              D[i][j−1] + 1,",
+           "              D[i−1][j−1] + cost)"
+          ],
+          "caption": "O(mn) time"
+         },
+         "steps": 4
         }
        ]
       }
@@ -32175,6 +32783,74 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Most word types have one tag, but the ambiguous ones are the frequent ones. 'book' is a noun 7 times and a verb 3 in a training set, so a most-frequent-tag baseline always says NN.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           7,
+           3
+          ],
+          "labels": [
+           "book/NN",
+           "book/VB"
+          ],
+          "caption": "training counts for 'book'"
+         }
+        },
+        {
+         "say": "Accuracy is per TOKEN. A baseline that gets 37 of 40 tokens right scores 92.5%, and its errors sit exactly where context decides: 'book a table'.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "40 tokens, 3 wrong",
+           "accuracy = 37/40 = 0.925",
+           "errors: 'book' after 'to', 'please'",
+           "the baseline ignores the neighbours"
+          ],
+          "caption": "most-frequent-tag"
+         },
+         "ask": {
+          "q": "A new tagger reports 93% token accuracy. First ask",
+          "opts": [
+           "what the most-frequent-tag baseline scores on the same data",
+           "how many tags it uses"
+          ],
+          "correct": 0,
+          "why": "Baselines already reach about 90% on English; the gain over the baseline is the real result."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Most tokens are unambiguous, so the baseline scores high without any context. The remaining few percent are the hard part, and they need the neighbouring tags.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "count (word, tag) pairs in training",
+           "tag each word with its commonest tag",
+           "unseen word: the commonest tag overall",
+           "score per token on held-out text"
+          ],
+          "caption": "building the baseline"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Words never seen in training still need a tag. Their spelling is the evidence: suffixes and capitals narrow the choice before any context is used.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "-ing, -ed → VB(G/D)",
+           "-ly → RB,  -tion → NN",
+           "Capitalized mid-sentence → NNP",
+           "digits → CD"
+          ],
+          "caption": "unknown words"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -32273,6 +32949,109 @@ const EMBEDDED={
          "src": "cs124/authored:viterbi",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "An HMM tagger treats tags as hidden states and words as emissions. A toy language with two words, 'watch' and 'play', and two tags, N and V. Filled bars: P(V) per word given the whole sentence.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fb",
+          "init": 0.4,
+          "trans": [
+           0.3,
+           0.7
+          ],
+          "emit": [
+           0.6,
+           0.3
+          ],
+          "obs": [
+           0,
+           1,
+           1,
+           0
+          ],
+          "names": [
+           "N",
+           "V"
+          ],
+          "onames": [
+           "watch",
+           "play"
+          ],
+          "show": "smooth",
+          "caption": "P(V) for each word; V→N likely, N→V likely"
+         }
+        },
+        {
+         "say": "Viterbi keeps, for each word and tag, the best path ending there: the forward recursion with max in place of sum, and back-pointers. The gold path is the best tag sequence.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fb",
+          "init": 0.4,
+          "trans": [
+           0.3,
+           0.7
+          ],
+          "emit": [
+           0.6,
+           0.3
+          ],
+          "obs": [
+           0,
+           1,
+           1,
+           0
+          ],
+          "names": [
+           "N",
+           "V"
+          ],
+          "onames": [
+           "watch",
+           "play"
+          ],
+          "show": "viterbi",
+          "caption": "gold: the Viterbi tags"
+         }
+        },
+        {
+         "say": "With a sum instead of the max, the same trellis gives $P(\\text{words})$. Taking the biggest forward value per column is neither: it ignores how the columns connect.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "v₁(t) = P(t) P(w₁ | t)",
+           "vᵢ(t) = maxₛ vᵢ₋₁(s) P(t | s) P(wᵢ | t)",
+           "back-pointer: the argmax s",
+           "sum instead of max: P(words)"
+          ],
+          "caption": "Viterbi"
+         },
+         "ask": {
+          "q": "Reading off the largest forward value $\\alpha$ in each column gives",
+          "opts": [
+           "per-word guesses that may not form the best sequence",
+           "the Viterbi path"
+          ],
+          "correct": 0,
+          "why": "α sums over all paths into each cell; the best whole sequence needs max and back-pointers."
+         },
+         "steps": 4
+        },
+        {
+         "say": "The trellis is what makes it fast: each word costs one pass over pairs of tags, so the work is linear in the sentence where listing tag sequences is exponential.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "n words, T tags",
+           "sequences: Tⁿ",
+           "Viterbi: n · T² products",
+           "45 tags, 20 words: 40,500 vs 10³³"
+          ],
+          "caption": "cost"
+         },
+         "steps": 4
         }
        ]
       }
@@ -32385,6 +33164,266 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A grammar in Chomsky normal form: every rule makes two nonterminals or one word. 'she fed the cat with the spoon' has 2 parse trees: the spoon goes with the feeding, or with the cat.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cky",
+          "words": [
+           "she",
+           "fed",
+           "the",
+           "cat",
+           "with",
+           "the",
+           "spoon"
+          ],
+          "rules": [
+           [
+            "S",
+            [
+             "NP",
+             "VP"
+            ]
+           ],
+           [
+            "VP",
+            [
+             "V",
+             "NP"
+            ]
+           ],
+           [
+            "VP",
+            [
+             "VP",
+             "PP"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "NP",
+             "PP"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "Det",
+             "N"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "she"
+            ]
+           ],
+           [
+            "PP",
+            [
+             "P",
+             "NP"
+            ]
+           ],
+           [
+            "V",
+            [
+             "fed"
+            ]
+           ],
+           [
+            "Det",
+            [
+             "the"
+            ]
+           ],
+           [
+            "N",
+            [
+             "cat"
+            ]
+           ],
+           [
+            "N",
+            [
+             "spoon"
+            ]
+           ],
+           [
+            "P",
+            [
+             "with"
+            ]
+           ]
+          ],
+          "caption": "each label shows its subtree count; gold: S"
+         }
+        },
+        {
+         "say": "Ambiguity compounds. Coordination is the cleanest case: 'tea and milk and honey' can group two ways. Each extra item multiplies the bracketings by more than a constant.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cky",
+          "words": [
+           "tea",
+           "and",
+           "milk",
+           "and",
+           "honey"
+          ],
+          "rules": [
+           [
+            "NP",
+            [
+             "NP",
+             "CP"
+            ]
+           ],
+           [
+            "CP",
+            [
+             "Cj",
+             "NP"
+            ]
+           ],
+           [
+            "Cj",
+            [
+             "and"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "tea"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "milk"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "honey"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "lemon"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "rum"
+            ]
+           ]
+          ],
+          "root": "NP",
+          "caption": "NP → NP CP, CP → and NP"
+         }
+        },
+        {
+         "say": "Four items: 5 bracketings; five: 14. These are the Catalan numbers, not a product of independent choices, because choosing one grouping constrains the rest.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cky",
+          "words": [
+           "tea",
+           "and",
+           "milk",
+           "and",
+           "honey",
+           "and",
+           "lemon"
+          ],
+          "rules": [
+           [
+            "NP",
+            [
+             "NP",
+             "CP"
+            ]
+           ],
+           [
+            "CP",
+            [
+             "Cj",
+             "NP"
+            ]
+           ],
+           [
+            "Cj",
+            [
+             "and"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "tea"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "milk"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "honey"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "lemon"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "rum"
+            ]
+           ]
+          ],
+          "root": "NP",
+          "caption": "four items"
+         },
+         "ask": {
+          "q": "Why do attachment counts grow as Catalan numbers rather than as a product of each phrase's options?",
+          "opts": [
+           "the choices constrain each other (trees cannot cross)",
+           "some trees are ungrammatical"
+          ],
+          "correct": 0,
+          "why": "Once one phrase attaches high, the phrases inside it can no longer attach outside it; the options are not independent."
+         }
+        },
+        {
+         "say": "A derivation rewrites one nonterminal at a time, leftmost first, until only words remain.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "1: NP VP      (S → NP VP)",
+           "2: she VP     (NP → she)",
+           "3: she V NP   (VP → V NP)",
+           "4: she fed the cat"
+          ],
+          "caption": "S rewritten, leftmost nonterminal first"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -32483,6 +33522,259 @@ const EMBEDDED={
          "src": "cs124/authored:cky",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "CKY fills one cell per span, shortest spans first, trying every split point and every binary rule. Drag the span length: each row is built only from rows below it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cky",
+          "words": [
+           "she",
+           "fed",
+           "the",
+           "cat",
+           "with",
+           "the",
+           "spoon"
+          ],
+          "rules": [
+           [
+            "S",
+            [
+             "NP",
+             "VP"
+            ]
+           ],
+           [
+            "VP",
+            [
+             "V",
+             "NP"
+            ]
+           ],
+           [
+            "VP",
+            [
+             "VP",
+             "PP"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "NP",
+             "PP"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "Det",
+             "N"
+            ]
+           ],
+           [
+            "NP",
+            [
+             "she"
+            ]
+           ],
+           [
+            "PP",
+            [
+             "P",
+             "NP"
+            ]
+           ],
+           [
+            "V",
+            [
+             "fed"
+            ]
+           ],
+           [
+            "Det",
+            [
+             "the"
+            ]
+           ],
+           [
+            "N",
+            [
+             "cat"
+            ]
+           ],
+           [
+            "N",
+            [
+             "spoon"
+            ]
+           ],
+           [
+            "P",
+            [
+             "with"
+            ]
+           ]
+          ],
+          "step": 1,
+          "caption": "spans of length 1 first",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 7,
+           "step": 1,
+           "label": "span length"
+          }
+         }
+        },
+        {
+         "say": "Why shortest first: a span's labels come from pairs of shorter spans, so those must be complete before it is visited. That is the whole dependency order.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "for len = 1 … n:",
+           "  for each span (i, i + len):",
+           "    for each split m, rule A → B C:",
+           "      add A if B ∈ (i, m), C ∈ (m, j)"
+          ],
+          "caption": "O(n³ · rules)"
+         },
+         "ask": {
+          "q": "CKY visits spans of length 2 before length 3 because",
+          "opts": [
+           "a length-3 span is built from shorter ones",
+           "short spans are more likely"
+          ],
+          "correct": 0,
+          "why": "Every split of a span produces two strictly shorter spans, which must already be filled."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Probabilistic CKY keeps, per label, the BEST subtree: Viterbi on trees. With rule probabilities, the better parse here has probability 0.00324; its score includes the word rules too.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cky",
+          "words": [
+           "she",
+           "fed",
+           "the",
+           "cat",
+           "with",
+           "the",
+           "spoon"
+          ],
+          "rules": [
+           [
+            "S",
+            [
+             "NP",
+             "VP"
+            ],
+            1.0
+           ],
+           [
+            "VP",
+            [
+             "V",
+             "NP"
+            ],
+            0.6
+           ],
+           [
+            "VP",
+            [
+             "VP",
+             "PP"
+            ],
+            0.4
+           ],
+           [
+            "NP",
+            [
+             "NP",
+             "PP"
+            ],
+            0.25
+           ],
+           [
+            "NP",
+            [
+             "Det",
+             "N"
+            ],
+            0.6
+           ],
+           [
+            "NP",
+            [
+             "she"
+            ],
+            0.15
+           ],
+           [
+            "PP",
+            [
+             "P",
+             "NP"
+            ],
+            1.0
+           ],
+           [
+            "V",
+            [
+             "fed"
+            ],
+            1.0
+           ],
+           [
+            "Det",
+            [
+             "the"
+            ],
+            1.0
+           ],
+           [
+            "N",
+            [
+             "cat"
+            ],
+            0.5
+           ],
+           [
+            "N",
+            [
+             "spoon"
+            ],
+            0.5
+           ],
+           [
+            "P",
+            [
+             "with"
+            ],
+            1.0
+           ]
+          ],
+          "caption": "a PCFG: the best parse is kept per cell"
+         }
+        },
+        {
+         "say": "A parse's probability multiplies EVERY rule used, lexical ones included; dropping N → 'cat' would favour parses with rare words.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(tree) = Π P(rule) over all rules used",
+           "S → NP VP, VP → V NP, …",
+           "and N → cat, P → with, …",
+           "max over trees: best per cell"
+          ],
+          "caption": "scoring a parse"
+         },
+         "steps": 4
         }
        ]
       }
