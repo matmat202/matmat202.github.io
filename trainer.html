@@ -1280,6 +1280,23 @@ function tfRangeFig(s, t) {
    that because CANCELLATION is a thing prose cannot show: "the q divides out" is a sentence,
    whereas watching q^s(1-q)^(n-s) sit above and below and vanish is the argument.
    Text wrapped in [[ ]] is struck through and greyed -- the part that goes away. */
+/* A combining accent on a GREEK base (β̂, μ̄, θ̃) draws detached in DejaVu Sans Mono: the
+   font attaches marks to Latin bases only, so the hat landed a cell to the right, over
+   the next character (render, 2026-12-25: 'β̂ =' read 'βˆ=', '(μᵢ − μ̄)' put the bar on the
+   ')'). Rather than trust each platform's mark attachment, such a cluster is drawn as the
+   base and then a SPACING accent pulled back one monospace cell (0.6em), which centres it
+   on the base in any monospace font and keeps the line's width what cols() counted.
+   Latin clusters (X̄, x̃) attach correctly and are left to the font. */
+const TF_SPACING = { "\u0302": "\u02c6", "\u0303": "\u02dc", "\u0304": "\u00af" };
+/* A TALL base (β θ δ λ ξ ζ: ascenders) would swallow an accent drawn at x-height, so its
+   accent is raised 0.3em, and a zero-width space carries the baseline back down --
+   a dy moves the text position for everything after it, struck spans included. */
+function tfAccents(txt) {
+  return tfEsc(txt).replace(/([\u0370-\u03ff])([\u0302-\u0304])/g, (m, base, mark) =>
+    /[βθδλξζ]/.test(base)
+      ? `${base}<tspan dx="-0.6em" dy="-0.3em">${TF_SPACING[mark]}</tspan><tspan dy="0.3em">\u200b</tspan>`
+      : `${base}<tspan dx="-0.6em">${TF_SPACING[mark]}</tspan>`);
+}
 function tfAlgebra(s, t) {
   const lines = s.lines || [];
   const shown = Math.max(1, Math.round(lines.length * tfE(t)));
@@ -1306,7 +1323,7 @@ function tfAlgebra(s, t) {
       const txt = gone ? p.slice(2, -2) : p;
       if (gone) cancels++;
       spans += `<tspan fill="${gone ? "var(--ink-3)" : "var(--ink)"}"
-        ${gone ? 'text-decoration="line-through" opacity="0.6"' : ""}>${tfEsc(txt)}</tspan>`;
+        ${gone ? 'text-decoration="line-through" opacity="0.6"' : ""}>${tfAccents(txt)}</tspan>`;
     }
     body += `<text x="${TF_PAD}" y="${y}" font-size="${fs.toFixed(2)}" font-family="var(--fm)"
       xml:space="preserve" style="white-space:pre">${spans}</text>`;
