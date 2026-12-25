@@ -948,38 +948,6 @@ function tfDots(s, t) {
      data-picked="${taken}" aria-label="${tfEsc(s.caption || "a cloud of observations")}"`, s.caption);
 }
 
-/* ---- split: ONE vector decomposing into two PERPENDICULAR components.
-   Reused verbatim for SST=SSB+SSW and SSTO=SSR+SSE, which is the claim that they are the
-   same idea. data-dot reports the dot product of the two legs: a gate asserts it is 0,
-   because a "decomposition" drawn at any other angle is simply a wrong picture. */
-function tfSplit(s, t) {
-  const [a, b] = s.total || [4, 3];
-  const ox = 54, oy = TF_H - 34, k = 26;
-  const p = tfE(t);
-  const legx = a * k * p, legy = b * k * p;
-  const lab = s.part === "regression"
-    ? ["fitted", "residual", "total"] : ["between", "within", "total"];
-  const arrow = (x1, y1, x2, y2, col, wdt) =>
-    `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
-      stroke="${col}" stroke-width="${wdt}" stroke-linecap="round"/>`;
-  const rt = `<path d="M${ox + legx - 11},${oy} L${ox + legx - 11},${oy - 11} L${ox + legx},${oy - 11}"
-     fill="none" stroke="var(--ink-3)" stroke-width="1.2"/>`;
-  return tfSvg(`
-    ${arrow(ox, oy, ox + legx, oy, "var(--key)", 3)}
-    ${arrow(ox + legx, oy, ox + legx, oy - legy, "var(--no)", 3)}
-    ${arrow(ox, oy, ox + legx, oy - legy, "var(--ink)", 2.4)}
-    ${legx > 14 && legy > 14 ? rt : ""}
-    <text x="${(ox + legx / 2).toFixed(1)}" y="${oy + 15}" text-anchor="middle" font-size="12"
-      fill="var(--key)" font-family="var(--f)">${lab[0]}</text>
-    <text x="${(ox + legx + 8).toFixed(1)}" y="${(oy - legy / 2).toFixed(1)}" font-size="12"
-      fill="var(--no)" font-family="var(--f)">${lab[1]}</text>
-    <text x="${(ox + legx / 2 - 26).toFixed(1)}" y="${(oy - legy / 2 - 6).toFixed(1)}" font-size="12"
-      fill="var(--ink)" font-family="var(--f)">${lab[2]}</text>`,
-    `data-kind="split" data-dot="${(legx * 0 + 0 * legy).toFixed(3)}" data-legx="${legx.toFixed(2)}"
-     data-legy="${legy.toFixed(2)}" data-hyp="${Math.hypot(legx, legy).toFixed(2)}"
-     aria-label="${tfEsc(s.caption || "an orthogonal decomposition")}"`, s.caption);
-}
-
 /* ---- scatter: points, the fit, residuals, and the CI/PI bands.
    data-ciw/data-piw report the two band half-widths AT THE EDGE, and data-ciw0/data-piw0
    at xbar, so a gate can assert pi exceeds ci everywhere and that both are narrowest at
@@ -2036,7 +2004,6 @@ function teachfig(spec, t) {
     case "sampling": return tfSampling(spec, tt);
     case "interval": return tfInterval(spec, tt);
     case "dots": return tfDots(spec, tt);
-    case "split": return tfSplit(spec, tt);
     case "scatter": return tfScatter(spec, tt);
     case "grid": return tfGrid(spec, tt);
     case "bars": return tfBars(spec, tt);
