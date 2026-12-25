@@ -1221,7 +1221,8 @@ function startCross(){
   startSession(rows.map(r=>r.q), "Across courses",
     `From ${names.join(", ")}. Not a practice exam for any one of them: the course is hidden until you answer, because knowing WHICH tool applies is the skill.`, false);
   sess.cross=true;
-  sess.from={}; for(const r of rows) sess.from[r.q.id]={course:r.c.course, where:r.where};
+  sess.from={}; for(const r of rows) sess.from[r.q.id]={cid:r.c.id, course:r.c.course, where:r.where};
+  sess.offer=crossCourses().map(c=>({id:c.id, course:c.course}));
 }
 /* Per-course tally for a cross-course session, in the order the courses were met. */
 function crossTally(){
@@ -1231,6 +1232,14 @@ function crossTally(){
     const v=t.get(c)||{n:0,right:0}; v.n++; if(x.ok) v.right++; t.set(c,v);
   }
   return [...t].map(([c,v])=>`${c} ${v.right}/${v.n}`).join(" · ");
+}
+/* Of the questions where a course WAS named, how many were named right. The denominator is
+   the named ones only: an unnamed question is no evidence either way, and counting it as a
+   miss would punish the optional control for being optional. */
+function namedTally(){
+  const named=sess.answers.filter(x=>x.named);
+  if(!named.length) return "";
+  return `Course named right: ${named.filter(x=>x.namedOk).length} of ${named.length} you named.`;
 }
 
 /* NEGLECT, READ FROM THE SCHEDULE. Nothing stores when a course was last opened, and
@@ -1310,7 +1319,7 @@ function sessionView(){
     ${sess.i===0&&sess.idea?`<div class="note">${tex(sess.idea)}</div>`:""}
     ${sess.readText?`<div class="rowbtns"><button id="reread">Read the argument</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
-      ${predictRow()}${body}
+      ${nameRow()}${predictRow()}${body}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button></div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -1321,7 +1330,7 @@ function sessionView(){
   const rr=document.getElementById("reread");
   if(rr) rr.onclick=()=>{view={name:"read"};render();};
 
-  wirePredict();
+  wirePredict(); wireName();
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>b.onclick=()=>answer(q,+b.dataset.n));
   if(q.kind==="num"){
     const go=()=>answer(q, parseFloat(document.getElementById("numin").value));
@@ -1402,6 +1411,10 @@ function answer(q,a){
      "I guessed" toggle. */
   const pred = sess.pred || null;
   entry.pred = pred;
+  if(sess.cross && sess.from && sess.from[q.id]){
+    entry.named = sess.named || null;
+    entry.namedOk = !!entry.named && entry.named===sess.from[q.id].cid;
+  }
   if(pred){
     const b=calBucket(pred); b.n++; if(ok) b.right++;
     /* Confidently wrong: stamped per item, so the readout has something to DO rather than
@@ -1463,6 +1476,10 @@ function answer(q,a){
   /* The row becomes the RECORD of what was predicted. Left as live buttons it would
      invite a change after the result is known, which is the hindsight this feature exists
      to get out from under. */
+  const nrow=document.getElementById("nameit");
+  if(nrow&&sess.cross) nrow.innerHTML = entry.named
+    ? `<span class="plab">You named:</span> <span class="pwas">${esc((sess.offer.find(c=>c.id===entry.named)||{}).course||"")}</span>`
+    : `<span class="plab">No course named on this one.</span>`;
   const prow=document.getElementById("predict");
   if(prow) prow.innerHTML = pred
     ? `<span class="plab">You said:</span> <span class="pwas">${pred==="sure"?"I can do this":"Not sure"}</span>`
@@ -1474,7 +1491,7 @@ function answer(q,a){
        would never have chosen to revise.</div>` : "";
   document.getElementById("fb").innerHTML=
     `${cocky}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
-     ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b></div>`:""}
+     ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
      <div class="src">source: ${esc(q.src)}</div>
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>`;
@@ -1495,6 +1512,29 @@ function predictInner(){
     <button class="pbtn" data-p="sure" aria-pressed="${p==="sure"}">I can do this</button>
     <button class="pbtn" data-p="unsure" aria-pressed="${p==="unsure"}">Not sure</button>`;
 }
+/* NAME THE COURSE FIRST, in a cross-course session only. Hiding the course and revealing it
+   afterwards lets the learner find out, but never asks them to COMMIT -- and recognising
+   which tool applies is the skill the session exists for. Optional, like the prediction,
+   and for the same reason: a forced tap is a guess given to clear a gate. Scored per
+   session, not stored: nothing here enters S, so the sync merge has nothing new to get
+   wrong. */
+function nameInner(){
+  return `<span class="plab">Which course?</span>${sess.offer.map(c=>
+    `<button class="pbtn" data-nc="${esc(c.id)}" aria-pressed="${sess.named===c.id}">${esc(c.course)}</button>`).join("")}`;
+}
+function nameRow(){ return sess.cross&&sess.offer ? `<div class="predict" id="nameit">${nameInner()}</div>` : ""; }
+function wireName(){
+  const row=document.getElementById("nameit"); if(!row||!sess.cross) return;
+  el.querySelectorAll(".pbtn[data-nc]").forEach(b=>b.onclick=()=>{
+    sess.named = sess.named===b.dataset.nc ? null : b.dataset.nc;
+    row.innerHTML=nameInner(); wireName();
+  });
+}
+function namedLine(e){
+  if(!e.named) return "";
+  const said=(sess.offer.find(c=>c.id===e.named)||{}).course||e.named;
+  return e.namedOk ? " — you named it." : ` — you said ${esc(said)}.`;
+}
 function predictRow(){ return `<div class="predict" id="predict">${predictInner()}</div>`; }
 function wirePredict(){
   const row=document.getElementById("predict"); if(!row) return;
@@ -1513,7 +1553,7 @@ function wireGuess(e,id){
   const b=document.getElementById(id); if(!b) return;
   b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); };
 }
-function next(){ sess.i++; sess.pick=null; sess.shuf=null; sess.pred=null; render(); }
+function next(){ sess.i++; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; render(); }
 
 /* What this session did to the level, in either direction. A drop is reported as
    plainly as a rise: a wrong answer resets an item, and the level is the truth about
@@ -1545,7 +1585,7 @@ function resultsView(){
    <div class="bar"><span class="pill">${r} / ${n} right</span>
      <span class="pill">XP <b>${S.xp}</b></span>
      ${streakPill()}</div>
-   ${sess.cross?`<p class="src" id="crosstally">By course: ${esc(crossTally())}</p>`:levelChange()}
+   ${sess.cross?`<p class="src" id="crosstally">By course: ${esc(crossTally())}</p>${namedTally()?`<p class="src" id="namedtally">${esc(namedTally())}</p>`:""}`:levelChange()}
    ${sess.exam&&sess.expired?`<div class="note"><b>Time.</b> The ${unreached} question${
        unreached===1?"":"s"} you did not reach ${unreached===1?"is":"are"} left ungraded and
        unscheduled — not reaching one is not the same as getting it wrong, so nothing has
