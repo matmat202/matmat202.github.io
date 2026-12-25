@@ -904,7 +904,7 @@ function tfInterval(s, t) {
     const c = tfNorm(rnd) * se;
     rows.push({ lo: c - z * se, hi: c + z * se, miss: Math.abs(c) > z * se });
   }
-  const lo = -5, hi = 5, top = 14, bot = TF_H - 22;
+  const lo = -5, hi = 5, top = 20,   /* label baseline top-6 = 14 clears 12px caps */ bot = TF_H - 22;
   const step = (bot - top) / reps;
   const shown = Math.max(1, Math.round(reps * tfE(t)));
   const bars = rows.slice(0, shown).map((r, i) => {
@@ -3743,7 +3743,7 @@ function tfAlgo(s, t) {
     const df = t => docs.filter(d => d.includes(t)).length, idf = t => df(t) ? Math.log(N / df(t)) / Math.log(base) : 0;
     const Wt = terms.map(t => docs.map(d => { const tf = d.filter(x => x === t).length; return raw ? tf : tf * idf(t); }));
     const allT = [...new Set(docs.flat())], vec = j => allT.map(t => { const tf = docs[j].filter(x => x === t).length; return raw ? tf : tf * idf(t); });
-    const [pi, pj] = s.pair || [0, 1], u = vec(pi), v = vec(pj), dot = u.reduce((a, x, i) => a + x * v[i], 0), nu = Math.hypot(...u), nv = Math.hypot(...v), cs = nu && nv ? dot / (nu * nv) : 0;
+    const [pi, pj] = (s.pair || [0, 1]).map(x => Math.max(0, Math.min(N - 1, Math.round(x)))), u = vec(pi), v = vec(pj), dot = u.reduce((a, x, i) => a + x * v[i], 0), nu = Math.hypot(...u), nv = Math.hypot(...v), cs = nu && nv ? dot / (nu * nv) : 0;
     const rh = Math.min(15, (bot - top - 4) / (terms.length + 1)), cw = Math.min(58, (Rr + 14 - (L + 44)) / Math.max(1, N)), x0 = L + 44, mx = Math.max(...Wt.flat(), 1e-9);
     docs.forEach((_, j) => { g += T9(x0 + (j + 0.5) * cw, top + rh - 3, `d${j + 1}`, j === pi || j === pj ? "var(--key)" : "var(--ink-3)", "middle", 9.5); });
     terms.forEach((t, i) => { const y = top + (i + 1) * rh;
@@ -5628,7 +5628,11 @@ function tfPlay(slot, from, to, ms){
   const step = () => {
     const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
     const u = Math.min(1, (now - t0) / ms);
-    slot.innerHTML = morph ? teachfig(tfLerpSpec(from, to, u), 1) : teachfig(to, u);
+    /* A frame that throws must not strand the slide: the loop would die on frame one and
+       leave the PREVIOUS figure under the new text (cs124 similarity, 2026-12-25). Fall
+       back to the plain cut-in for that frame, so the target always lands. */
+    try { slot.innerHTML = morph ? teachfig(tfLerpSpec(from, to, u), 1) : teachfig(to, u); }
+    catch (e) { slot.innerHTML = teachfig(to, u); }
     if(u < 1) tfTimer = requestAnimationFrame(step); else tfTimer = 0;
   };
   tfTimer = requestAnimationFrame(step);
