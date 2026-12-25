@@ -1841,6 +1841,69 @@ function tfFpower(s, t) {
     s.caption);
 }
 
+/* ---- gsq: G² against X² over EVERY table of a small goodness-of-fit design (LECTURES.md
+   §9 lecture 25, beyond). k = 3 cells, null probabilities p, n trials: all C(n+2, 2)
+   tables, each a dot at (X², G²) sized by its null probability. Near the null the two are
+   one quadratic form and the dots hug the diagonal; in the corners (empty cells) they
+   part. The chi-square(2) cutoff on both axes splits the plane into four, and the two
+   off-diagonal quadrants are the tables where the tests DISAGREE -- their null mass is
+   reported exactly (an enumeration, not a simulation), with each test's exact size.
+   At rest t = 1; on entry each dot rises from the diagonal to its own G². */
+function tfGsq(s, t) {
+  const n = s.n || 20, p = s.p || [1 / 3, 1 / 3, 1 / 3], alpha = s.alpha || 0.05;
+  const E = p.map(q => n * q), c = -2 * Math.log(alpha);   /* chi-square(2) upper quantile, exact */
+  const lf = []; for (let i = 0, a = 0; i <= n; i++) { lf.push(a); a += Math.log(i + 1); }
+  const rows = [];
+  for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) {
+    const x = [a, b, n - a - b];
+    let X = 0, G = 0, lp = lf[n];
+    for (let i = 0; i < 3; i++) {
+      X += (x[i] - E[i]) * (x[i] - E[i]) / E[i];
+      if (x[i] > 0) G += 2 * x[i] * Math.log(x[i] / E[i]);
+      lp += x[i] * Math.log(p[i]) - lf[x[i]];
+    }
+    rows.push({ X, G, pr: Math.exp(lp) });
+  }
+  let sX = 0, sG = 0, dis = 0, near = 0;
+  for (const r of rows) {
+    const rx = r.X > c, rg = r.G > c;
+    if (rx) sX += r.pr; if (rg) sG += r.pr; if (rx !== rg) dis += r.pr;
+    if (r.X < 1) near = Math.max(near, Math.abs(r.G - r.X));
+  }
+  const AX = 16, L = 34, B = TF_H - 26, side = B - 14, R = L + side;
+  const px = v => L + Math.min(v, AX) / AX * side, py = v => B - Math.min(v, AX) / AX * side;
+  const kk = tfE(t);
+  /* Only tables inside the box: clamped to its edge, the far corners piled up along the
+     top like data. And the disagreeing tables are the subject, but their null probability
+     is small, so sized by it alone they were the faintest dots -- they get a floor. */
+  const dots = rows.filter(r => r.X <= AX && r.G <= AX).map(r => {
+    const g = r.X + (r.G - r.X) * kk, off = (r.X > c) !== (r.G > c);
+    const rad = Math.max(off ? 2.2 : 0.9, Math.min(3.2, Math.sqrt(r.pr) * 14));
+    return `<circle cx="${px(r.X).toFixed(1)}" cy="${py(g).toFixed(1)}" r="${rad.toFixed(1)}"
+      fill="${off ? "var(--no)" : "var(--key)"}" opacity="${off ? 0.9 : 0.45}"/>`;
+  }).join("");
+  const tx = R + 14;
+  return tfSvg(`<line x1="${L}" y1="${B}" x2="${R}" y2="${B}" stroke="var(--line)"/>
+    <line x1="${L}" y1="${B}" x2="${L}" y2="${B - side}" stroke="var(--line)"/>
+    <line x1="${L}" y1="${B}" x2="${R}" y2="${B - side}" stroke="var(--ink-3)" stroke-dasharray="3 3"/>
+    <line x1="${px(c).toFixed(1)}" y1="${B}" x2="${px(c).toFixed(1)}" y2="${B - side}" stroke="var(--no)" stroke-width="1"/>
+    <line x1="${L}" y1="${py(c).toFixed(1)}" x2="${R}" y2="${py(c).toFixed(1)}" stroke="var(--no)" stroke-width="1"/>
+    ${dots}
+    <text x="${px(c).toFixed(1)}" y="${B + 13}" font-size="11" text-anchor="middle" fill="var(--no)" font-family="var(--fm)">${c.toFixed(2)}</text>
+    <text x="${R}" y="${B + 13}" font-size="12" text-anchor="end" fill="var(--ink-3)" font-family="var(--fm)">X²</text>
+    <text x="${L - 8}" y="${B - side / 2}" font-size="12" text-anchor="end" fill="var(--ink-3)" font-family="var(--fm)">G²</text>
+    <text x="${tx}" y="${B - side + 10}" font-size="12" fill="var(--ink)" font-family="var(--fm)">n = ${n}, ${rows.length} tables</text>
+    <text x="${tx}" y="${B - side + 32}" font-size="12" fill="var(--ink-3)" font-family="var(--fm)">size X²  ${sX.toFixed(3)}</text>
+    <text x="${tx}" y="${B - side + 50}" font-size="12" fill="var(--ink-3)" font-family="var(--fm)">size G²  ${sG.toFixed(3)}</text>
+    <text x="${tx}" y="${B - side + 72}" font-size="12" fill="var(--no)" font-family="var(--fm)">disagree ${dis.toFixed(3)}</text>
+    <text x="${tx}" y="${B - side + 90}" font-size="11" fill="var(--ink-3)" font-family="var(--f)">of the null probability</text>`,
+    `data-kind="gsq" data-n="${n}" data-tables="${rows.length}" data-sizex="${sX.toFixed(6)}"
+     data-sizeg="${sG.toFixed(6)}" data-disagree="${dis.toFixed(6)}" data-near="${near.toFixed(6)}"
+     data-c="${c.toFixed(6)}"
+     aria-label="${tfEsc(s.caption || "G-squared against X-squared for every table of the design")}"`,
+    s.caption);
+}
+
 function teachfig(spec, t) {
   if (!spec || !spec.kind) return "";
   const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
@@ -1866,6 +1929,7 @@ function teachfig(spec, t) {
     case "np": return tfNp(spec, tt);
     case "junk": return tfJunk(spec, tt);
     case "fpower": return tfFpower(spec, tt);
+    case "gsq": return tfGsq(spec, tt);
     default: return "";
   }
 }
@@ -6547,6 +6611,121 @@ const EMBEDDED={
        ]
       },
       {
+       "id": "gsq",
+       "name": "$G^2$ against $X^2$",
+       "beyond": true,
+       "idea": "$G^2=X^2-\\tfrac13\\sum d^3/E^2+\\dots$: one quadratic form near the null, two different tests in the corners when counts are small.",
+       "items": [
+        {
+         "id": "ca-gsq-corner",
+         "kind": "num",
+         "stem": "Three equally likely cells, $n=20$, and every trial lands in the first cell. What is $G^2$ (2 dp)?",
+         "answer": 43.94,
+         "tol": 0.01,
+         "src": "stats200/authored:gsq",
+         "tag": "compute",
+         "f": "$E=20/3$ in each cell; empty cells contribute $0\\log0=0$, so $G^2=2\\cdot20\\log(20/(20/3))=40\\log3\\approx43.94$. Pearson's $X^2$ on the same table is $40$: in the corners of the table space the two statistics part.",
+         "unit": ""
+        },
+        {
+         "id": "ca-gsq-near",
+         "kind": "mcq",
+         "stem": "Write $O=E+d$. Near the null, how do $G^2$ and $X^2$ compare?",
+         "src": "stats200/authored:gsq",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "They agree to second order; $G^2-X^2\\approx-\\tfrac13\\sum d^3/E^2$",
+           "f": "Correct. Expanding $2(E+d)\\log(1+d/E)$, the linear terms sum to zero and the quadratic term is exactly $X^2$, so the statistics are one quadratic form and first differ by a cubic term."
+          },
+          {
+           "t": "$G^2$ is always larger",
+           "f": "Not near the null, where the difference is a cubic term that takes either sign. In the corner tables $G^2$ often is larger, but that is a statement about the extremes."
+          },
+          {
+           "t": "They are identical for every table",
+           "f": "They are equal only to second order. With small counts the gap is big enough that the two tests can reach opposite verdicts."
+          },
+          {
+           "t": "They agree only when some cell is empty",
+           "f": "Backwards: empty cells are where they part most."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "This lecture goes past your review document. Goodness of fit has two statistics: Pearson's $X^2=\\sum(O-E)^2/E$ and the likelihood ratio $G^2=2\\sum O\\log(O/E)$. Both are referred to the same $\\chi^2$. Are they the same test?"
+        },
+        {
+         "say": "Near the null, yes. Write $O=E+d$ and expand the logarithm: the linear terms sum to zero, the quadratic term IS Pearson's statistic, and the two first differ at third order.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "O = E + d,    Σ d = 0",
+           "2(E + d) log(1 + d/E) = 2d + d²/E − d³/(3E²) + …",
+           "G² = Σ d²/E  −  (1/3) Σ d³/E²  + …",
+           "   = X²  −  (1/3) Σ d³/E²  + …"
+          ],
+          "caption": "one quadratic form, then a cubic correction"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Here is every possible table of $20$ trials over three equally likely cells, all $231$ of them, each at its $(X^2,G^2)$ and sized by its null probability. Near the origin they hug the diagonal; farther out they part, and the most extreme tables (one cell holding all $20$: $X^2=40$, $G^2=43.9$) are off the chart.",
+         "fig": {
+          "kind": "gsq",
+          "n": 20,
+          "p": [
+           0.3333333333333333,
+           0.3333333333333333,
+           0.3333333333333333
+          ],
+          "alpha": 0.05,
+          "caption": "all 231 tables; red = the tests disagree at α = 0.05"
+         }
+        },
+        {
+         "say": "The red lines are the $\\chi^2_2$ cutoff $5.99$ on both axes. A dot in an off-diagonal quadrant is a table one test rejects and the other does not. Drag $n$ down to $10$: they disagree on $7\\%$ of the null probability, more than $\\alpha$ itself.",
+         "fig": {
+          "kind": "gsq",
+          "n": 20,
+          "p": [
+           0.3333333333333333,
+           0.3333333333333333,
+           0.3333333333333333
+          ],
+          "alpha": 0.05,
+          "caption": "the disagreeing null mass as n grows",
+          "control": {
+           "field": "n",
+           "min": 10,
+           "max": 60,
+           "step": 1,
+           "label": "n trials"
+          }
+         }
+        },
+        {
+         "say": "So with small expected counts, which statistic you compute can decide the verdict. By $n=60$ the disagreement is under $1\\%$, because the tables that carry the probability now sit where the cubic term is negligible.",
+         "ask": {
+          "q": "Three equal cells, n = 10, α = 0.05. X² and G² on the same table:",
+          "opts": [
+           "can reach opposite verdicts",
+           "always agree, since both are χ²(2)"
+          ],
+          "correct": 0,
+          "why": "Both are only approximately chi-square(2), and they are different functions of the table. At n = 10 the tables where one rejects and the other does not carry 0.071 of the null probability -- more than the test's whole size."
+         }
+        },
+        {
+         "say": "Neither one is exact; they are two approximations to the same limit. When the counts are too small to trust either, the move is the exact test: enumerate the tables and use their real probabilities, which is the next lecture."
+        }
+       ]
+      },
+      {
        "id": "exact",
        "name": "Conditioning removes the nuisance parameter",
        "idea": "Condition on the total and the unknown $q$ cancels, leaving a null you can enumerate exactly.",
@@ -8257,8 +8436,8 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
-   "item_count": 73,
-   "authored_items": 8
+   "item_count": 75,
+   "authored_items": 10
   },
   {
    "course": "Math 51",
