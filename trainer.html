@@ -3758,6 +3758,181 @@ function tfAlgo(s, t) {
     data.push(`data-count="${cS}" data-best="${bS.toExponential(9)}" data-filled="${[].concat(...C.map(r => r.filter(c => c && Object.keys(c).length))).length}"`);
     read.push([stp < n ? `spans of length ≤ ${stp} filled; every split tried` : `${cS} parse${cS === 1 ? "" : "s"} for ${root} over all ${n} words`, stp < n ? "var(--ink)" : cS ? "var(--go)" : "var(--no)"],
               [hasP && stp === n && cS ? `best parse probability ${bS.toExponential(3)}` : `${n}·(${n}+1)/2 = ${n * (n + 1) / 2} cells; O(n³) splits`, hasP && stp === n && cS ? "var(--key)" : "var(--ink-3)"]);
+  } else if (mode === "rel" || mode === "sql3" || mode === "group") {
+    /* small tables. A relation is {cols: [...], rows: [[...]]}; null is SQL NULL.
+       rel: op = join | left | select | project | union | decomp, under set or bag semantics.
+       sql3: a WHERE clause in three-valued logic, each row's verdict TRUE / FALSE / UNKNOWN.
+       group: GROUP BY one column, one aggregate, an optional HAVING threshold. */
+    const NUL = "NULL", show = v => v === null || v === undefined ? NUL : String(v);
+    const drawT = (T, x0, y0, w, title, hl, colr) => { const cs = T.cols, rh = 13, cw = w / Math.max(1, cs.length);
+      let o = T9(x0 + w / 2, y0 - 3, title, "var(--ink-3)", "middle", 9);
+      cs.forEach((c, j) => { o += T9(x0 + (j + 0.5) * cw, y0 + 10, c, "var(--ink-2)", "middle", 9); });
+      o += `<line x1="${f(x0)}" y1="${f(y0 + 13)}" x2="${f(x0 + w)}" y2="${f(y0 + 13)}" stroke="var(--line)"/>`;
+      T.rows.slice(0, 8).forEach((r, i) => { const y = y0 + 13 + i * rh, c = (colr || [])[i];
+        if (c) o += `<rect x="${f(x0)}" y="${f(y + 1)}" width="${f(w)}" height="${rh - 1}" fill="${c}" fill-opacity="0.22"/>`;
+        r.forEach((v, j) => { o += T9(x0 + (j + 0.5) * cw, y + 10, show(v), v === null ? "var(--no)" : (hl || [])[i] ? "var(--ink)" : "var(--ink-2)", "middle", 9); }); });
+      if (T.rows.length > 8) o += T9(x0 + w / 2, y0 + 13 + 8 * rh + 9, `+${T.rows.length - 8} more`, "var(--ink-3)", "middle", 8.5);
+      return o; };
+    const uniq = rows => { const seen = new Set(); return rows.filter(r => { const k = JSON.stringify(r); if (seen.has(k)) return false; seen.add(k); return true; }); };
+    const R = s.R || { cols: [], rows: [] }, S = s.S || { cols: [], rows: [] }, bag = s.sem === "bag";
+    if (mode === "rel") {
+      const op = s.op || "join"; let out = { cols: [], rows: [] }, note = "";
+      const shared = R.cols.filter(c => S.cols.includes(c)), rest = S.cols.filter(c => !shared.includes(c));
+      const natural = (A, B2, left) => { const sh = A.cols.filter(c => B2.cols.includes(c)), rs = B2.cols.filter(c => !sh.includes(c)), rows = [];
+        A.rows.forEach(a => { const m = B2.rows.filter(b => sh.every(c => a[A.cols.indexOf(c)] !== null && a[A.cols.indexOf(c)] === b[B2.cols.indexOf(c)]));
+          m.forEach(b => rows.push([...a, ...rs.map(c => b[B2.cols.indexOf(c)])]));
+          if (left && !m.length) rows.push([...a, ...rs.map(() => null)]); });
+        return { cols: [...A.cols, ...rs], rows }; };
+      if (op === "join" || op === "left") { out = natural(R, S, op === "left"); note = op === "left" ? "unmatched left rows padded with NULL" : `matched on ${shared.join(", ") || "nothing: a cross product"}`; }
+      else if (op === "select") { const [c, o2, v] = s.cond || []; const j = R.cols.indexOf(c);
+        out = { cols: R.cols, rows: R.rows.filter(r => r[j] !== null && ({ ">": r[j] > v, "<": r[j] < v, "=": r[j] === v, ">=": r[j] >= v, "<=": r[j] <= v, "<>": r[j] !== v })[o2]) }; note = `σ keeps rows: ${c} ${o2} ${v}`; }
+      else if (op === "project") { const cs = s.cols || R.cols, ix = cs.map(c => R.cols.indexOf(c)); out = { cols: cs, rows: R.rows.map(r => ix.map(i => r[i])) }; note = `π keeps columns ${cs.join(", ")}`; }
+      else if (op === "union") { out = { cols: R.cols, rows: [...R.rows, ...S.rows] }; note = "union of two compatible relations"; }
+      else if (op === "decomp") { const [a1, a2] = s.split || [[], []], p1 = { cols: a1, rows: uniq(R.rows.map(r => a1.map(c => r[R.cols.indexOf(c)]))) }, p2 = { cols: a2, rows: uniq(R.rows.map(r => a2.map(c => r[R.cols.indexOf(c)]))) };
+        const j = natural(p1, p2, false); out = { cols: j.cols, rows: j.rows };
+        const orig = new Set(R.rows.map(r => JSON.stringify(j.cols.map(c => r[R.cols.indexOf(c)]))));
+        const spur = uniq(out.rows).filter(r => !orig.has(JSON.stringify(r))).length;
+        note = spur ? `${spur} spurious row${spur === 1 ? "" : "s"}: lossy` : "every original row and no other: lossless";
+        data.push(`data-spurious="${spur}"`); }
+      if (!bag) out.rows = uniq(out.rows);
+      const origSet = op === "decomp" ? new Set(R.rows.map(r => JSON.stringify(out.cols.map(c => r[R.cols.indexOf(c)])))) : null;
+      const colr = out.rows.map(r => op === "decomp" && !origSet.has(JSON.stringify(r)) ? "var(--no)" : r.includes(null) && op === "left" ? "var(--gold)" : null);
+      const twoIn = op === "join" || op === "left" || op === "union", w1 = twoIn ? 92 : 130;
+      g += drawT(R, L - 14, top + 6, w1, "R");
+      if (twoIn) g += drawT(S, L - 14 + w1 + 10, top + 6, w1, "S");
+      g += drawT(out, twoIn ? L - 4 + 2 * w1 + 16 : L + w1 + 10, top + 6, Rr + 14 - (twoIn ? L - 4 + 2 * w1 + 16 : L + w1 + 10), { join: "R ⋈ S", left: "R ⟕ S", select: "σ(R)", project: "π(R)", union: "R ∪ S", decomp: "π₁ ⋈ π₂" }[op] + (bag ? " (bag)" : ""), null, colr);
+      data.push(`data-n="${out.rows.length}" data-rows="${out.rows.map(r => r.map(show).join("|")).join(";")}"`);
+      read.push([`${out.rows.length} row${out.rows.length === 1 ? "" : "s"} under ${bag ? "bag" : "set"} semantics`, "var(--key)"], [note, op === "decomp" && /lossy/.test(note) ? "var(--no)" : "var(--ink)"]);
+    } else if (mode === "sql3") {
+      /* WHERE in three-valued logic. Grammar: or := and (OR and)*; and := not (AND not)*;
+         not := NOT not | ( or ) | col IS [NOT] NULL | col op number */
+      const tk = String(s.where || "").match(/\(|\)|>=|<=|<>|[<>=]|[A-Za-z_]+|-?\d+(\.\d+)?/g) || [];
+      const ev = row => { let p = 0; const U = 0.5, col = c => row[R.cols.indexOf(c)];
+        const OR = () => { let v = AND(); while (/^or$/i.test(tk[p] || "")) { p++; v = Math.max(v, AND()); } return v; };
+        const AND = () => { let v = NOT(); while (/^and$/i.test(tk[p] || "")) { p++; v = Math.min(v, NOT()); } return v; };
+        const NOT = () => { if (/^not$/i.test(tk[p] || "")) { p++; return 1 - NOT(); } if (tk[p] === "(") { p++; const v = OR(); p++; return v; }
+          const c = tk[p++]; if (/^is$/i.test(tk[p] || "")) { p++; let neg = false; if (/^not$/i.test(tk[p] || "")) { neg = true; p++; } p++; const isn = col(c) === null; return (neg ? !isn : isn) ? 1 : 0; }
+          const o2 = tk[p++], v = +tk[p++], x = col(c); if (x === null || x === undefined) return U;
+          return ({ ">": x > v, "<": x < v, "=": x === v, ">=": x >= v, "<=": x <= v, "<>": x !== v })[o2] ? 1 : 0; };
+        return OR(); };
+      const tv = R.rows.map(ev), kept = tv.filter(v => v === 1).length, nm = v => v === 1 ? "TRUE" : v === 0 ? "FALSE" : "UNKNOWN";
+      const colr = tv.map(v => v === 1 ? "var(--go)" : v === 0 ? "var(--ink-3)" : "var(--gold)");
+      g += drawT(R, L - 14, top + 6, 200, s.table || "Emp", null, colr);
+      tv.slice(0, 8).forEach((v, i) => { g += T9(L + 196, top + 6 + 13 + i * 13 + 10, nm(v), v === 1 ? "var(--go)" : v === 0 ? "var(--ink-3)" : "var(--gold)", "start", 9); });
+      const agg = s.agg; let line2 = `WHERE keeps only TRUE: ${kept} of ${R.rows.length}`;
+      if (agg) { const j = R.cols.indexOf(agg), vals = R.rows.map(r => r[j]).filter(v => v !== null), av = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+        line2 = `COUNT(*) ${R.rows.length}, COUNT(${agg}) ${vals.length}, AVG(${agg}) ${av === null ? NUL : r3(av)}`;
+        data.push(`data-count="${R.rows.length}" data-countcol="${vals.length}" data-avg="${av === null ? "null" : av.toFixed(9)}"`); }
+      data.push(`data-truth="${tv.map(v => v === 1 ? "T" : v === 0 ? "F" : "U").join("")}" data-kept="${kept}"`);
+      read.push([`WHERE ${s.where}`, "var(--ink)"], [line2, "var(--key)"]);
+    } else {
+      const by = s.by, j = R.cols.indexOf(by), fn = s.fn || "count", col = s.col, jc = R.cols.indexOf(col), hv = s.having;
+      const keys = []; R.rows.forEach(r => { if (!keys.some(k2 => k2 === r[j])) keys.push(r[j]); });
+      const grp = keys.map(k2 => { const rows = R.rows.filter(r => r[j] === k2), vals = rows.map(r => r[jc]).filter(v => v !== null && v !== undefined);
+        const v = fn === "count" ? rows.length : fn === "countcol" ? vals.length : !vals.length ? null : fn === "sum" ? vals.reduce((a, b) => a + b, 0) : fn === "max" ? Math.max(...vals) : vals.reduce((a, b) => a + b, 0) / vals.length;
+        return { k: k2, n: rows.length, v, keep: hv === undefined || hv === null ? true : v !== null && v > hv }; });
+      const order = grp.flatMap((gq, gi) => R.rows.map((r, i) => [r, i, gi]).filter(([r]) => r[j] === gq.k));
+      const T2 = { cols: R.cols, rows: order.map(x => x[0]) }, palette = ["var(--key)", "var(--gold)", "var(--go)", "var(--no)", "var(--ink-3)"];
+      g += drawT(T2, L - 14, top + 6, 170, `${s.table || "Emp"}, grouped by ${by}`, null, order.map(x => palette[x[2] % 5]));
+      const fnm = { count: "COUNT(*)", countcol: `COUNT(${col})`, sum: `SUM(${col})`, avg: `AVG(${col})`, max: `MAX(${col})` }[fn];
+      grp.forEach((gq, gi) => { const y = top + 26 + gi * 16;
+        g += `<rect x="${f(L + 166)}" y="${f(y - 10)}" width="10" height="10" fill="${palette[gi % 5]}" fill-opacity="0.5"/>` + T9(L + 182, y, `${show(gq.k)}: ${fnm} = ${gq.v === null ? NUL : r3(gq.v)}`, gq.keep ? "var(--ink)" : "var(--ink-3)", "start", 9.5)
+          + (gq.keep ? "" : `<line x1="${f(L + 180)}" y1="${f(y - 3)}" x2="${f(Rr + 10)}" y2="${f(y - 3)}" stroke="var(--no)" stroke-width="1.2"/>`); });
+      data.push(`data-groups="${grp.length}" data-kept="${grp.filter(q => q.keep).length}" data-vals="${grp.map(q => q.v === null ? "null" : (+q.v).toFixed(9)).join(",")}"`);
+      read.push([`GROUP BY ${by}: ${grp.length} groups${keys.includes(null) ? " (NULLs form one)" : ""}`, "var(--ink)"],
+                [hv === undefined || hv === null ? `one row per group with ${fnm}` : `HAVING ${fnm} > ${hv}: ${grp.filter(q => q.keep).length} group${grp.filter(q => q.keep).length === 1 ? "" : "s"} kept`, "var(--key)"]);
+    }
+  } else if (mode === "closure") {
+    /* attribute closure X+: fire any FD whose left side is inside the set, until nothing changes.
+       step = firings shown. With keys: every candidate key; with bcnf: violating FDs in red. */
+    const at = s.attrs || [], F = s.fds || [], X = s.X || [];
+    const clo = set => { const c = new Set(set), fired = []; let ch = true;
+      while (ch) { ch = false; F.forEach(([l, r], i) => { if (l.every(a => c.has(a)) && r.some(a => !c.has(a))) { r.forEach(a => c.add(a)); fired.push([i, [...c]]); ch = true; } }); }
+      return [c, fired]; };
+    const [full, fired] = clo(X), stp = Math.max(0, Math.min(fired.length, Math.round(num(s.step, fired.length))));
+    const cur = new Set(stp ? fired[stp - 1][1] : X), firedSet = new Set(fired.slice(0, stp).map(x => x[0]));
+    const sup = set => clo(set)[0].size === at.length;
+    const keys = []; for (let m = 1; m < 1 << at.length; m++) { const set = at.filter((_, i) => m >> i & 1); if (sup(set) && set.every(a => !sup(set.filter(b => b !== a)))) keys.push(set.join("")); }
+    keys.sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+    const viol = F.map(([l, r]) => !r.every(a => l.includes(a)) && !sup(l));
+    const cw = Math.min(34, (Rr - L) / Math.max(1, at.length));
+    at.forEach((a, i) => { const x = L + i * cw, inn = cur.has(a), x0 = X.includes(a);
+      g += `<rect x="${f(x + 2)}" y="${top + 4}" width="${f(cw - 4)}" height="22" rx="4" fill="${inn ? (x0 ? "var(--gold-soft)" : "var(--key-soft)") : "none"}" stroke="${inn ? (x0 ? "var(--gold)" : "var(--key)") : "var(--line)"}"/>` + T9(x + cw / 2, top + 19, a, inn ? "var(--ink)" : "var(--ink-3)", "middle", 11); });
+    F.forEach(([l, r], i) => { const y = top + 44 + i * 15, on = firedSet.has(i), bad = s.bcnf && viol[i];
+      g += T9(L + 4, y, `${l.join("")} → ${r.join("")}`, bad ? "var(--no)" : on ? "var(--key)" : "var(--ink-2)", "start", 10)
+        + (on ? T9(L + 80, y, `fired (${fired.findIndex(x => x[0] === i) + 1})`, "var(--key)", "start", 9) : "")
+        + (s.bcnf ? T9(L + 150, y, bad ? "violates: left side no superkey" : "ok", bad ? "var(--no)" : "var(--go)", "start", 9) : ""); });
+    data.push(`data-closure="${[...full].sort().join("")}" data-keys="${keys.join(",")}" data-viol="${viol.filter(Boolean).length}" data-fired="${fired.length}"`);
+    read.push([`{${X.join("")}}⁺ = {${[...cur].sort().join("")}}${stp < fired.length ? ` after ${stp} firing${stp === 1 ? "" : "s"}` : ": no FD adds more"}`, "var(--key)"],
+              [s.bcnf ? `${viol.filter(Boolean).length} of ${F.length} FDs violate BCNF; keys: ${keys.join(", ")}` : `candidate keys: ${keys.join(", ") || "none"}`, s.bcnf ? "var(--no)" : "var(--ink)"]);
+  } else if (mode === "btree") {
+    /* a bulk-loaded B+ tree: leaves of L entries, internal nodes of fanout F. Levels drawn as
+       rows of nodes (log scale of node count), and the I/O cost of a range query. */
+    const n = Math.max(1, Math.round(num(s.n, 1e6))), Lf = Math.max(1, Math.round(num(s.leaf, 20))), Fo = Math.max(2, Math.round(num(s.fanout, 100)));
+    const lv = [Math.ceil(n / Lf)]; while (lv[lv.length - 1] > 1) lv.push(Math.ceil(lv[lv.length - 1] / Fo));
+    const H = lv.length, m = Math.max(0, Math.round(num(s.match, 0))), clu = s.clustered !== false;
+    const leaves = m ? Math.ceil(m / Lf) : 0, cost = H - 1 + leaves + (m && !clu ? m : 0);
+    const rows = lv.slice().reverse(), rh = Math.min(22, (bot - top - 6) / H);
+    rows.forEach((cnt, i) => { const y = top + 4 + i * rh, wv = (Rr - L - 140) * Math.log10(cnt + 1) / Math.log10(lv[0] + 1) * k + 14, x = L + (Rr - L - 140 - wv) / 2;
+      g += `<rect x="${f(x)}" y="${f(y)}" width="${f(wv)}" height="${f(rh - 6)}" rx="3" fill="${i === H - 1 ? "var(--gold-soft)" : "var(--key-soft)"}" stroke="${i === H - 1 ? "var(--gold)" : "var(--key)"}"/>`
+        + T9(Rr - 128, y + rh - 9, `${cnt.toLocaleString("en-US")} node${cnt === 1 ? "" : "s"}${i === H - 1 ? " (leaves)" : i === 0 ? " (root)" : ""}`, "var(--ink-2)", "start", 9); });
+    data.push(`data-levels="${H}" data-nodes="${lv.join(",")}" data-cost="${cost}"`);
+    read.push([`${n.toLocaleString("en-US")} entries, ${Lf} per leaf, fanout ${Fo}: ${H} levels`, "var(--ink)"],
+              [m ? `${m.toLocaleString("en-US")} matches: ${H - 1} + ${leaves} leaf${clu ? "" : ` + ${m.toLocaleString("en-US")} fetch`} = ${cost.toLocaleString("en-US")} I/Os` : `a point lookup: ${H} I/Os, one per level`, "var(--key)"]);
+  } else if (mode === "joincost") {
+    /* page I/O costs: block nested loop (each choice of outer), sort-merge, Grace hash */
+    const M = Math.round(num(s.M, 1000)), N = Math.round(num(s.N, 500)), B = Math.max(3, Math.round(num(s.B, 27)));
+    const bnl = (o, i) => o + Math.ceil(o / (B - 2)) * i;
+    const passes = P => { let runs = Math.ceil(P / B), p = 1; while (runs > 1) { runs = Math.ceil(runs / (B - 1)); p++; } return p; };
+    const smj = 2 * M * passes(M) + 2 * N * passes(N) + M + N, ghj = 3 * (M + N), ghjOk = B * B > Math.min(M, N) + 0;
+    const items = [[`BNL, R outer`, bnl(M, N)], [`BNL, S outer`, bnl(N, M)], [`sort-merge`, smj], [ghjOk ? "Grace hash" : "Grace (B too small)", ghj]];
+    const mx = Math.max(...items.map(x => x[1])), best = Math.min(...items.filter((x, i) => i < 3 || ghjOk).map(x => x[1])), bh = Math.min(22, (bot - top - 4) / items.length);
+    items.forEach(([lab, v], i) => { const y = top + 4 + i * bh, w = (Rr - L - 150) * v / mx * k, dead = i === 3 && !ghjOk;
+      g += `<rect x="${f(L + 96)}" y="${f(y)}" width="${f(w)}" height="${f(bh - 6)}" fill="${dead ? "var(--ink-3)" : v === best ? "var(--go)" : "var(--key)"}" fill-opacity="${dead ? 0.35 : 0.8}"/>` + T9(L + 92, y + bh - 10, lab, "var(--ink-2)", "end", 9)
+        + T9(L + 100 + w, y + bh - 10, v.toLocaleString("en-US"), "var(--ink)", "start", 9); });
+    data.push(`data-costs="${items.map(x => x[1]).join(",")}"`);
+    read.push([`R = ${M.toLocaleString("en-US")}, S = ${N.toLocaleString("en-US")} pages, ${B} buffer pages`, "var(--ink)"], [`cheapest that runs: ${items.find((x, i) => x[1] === best && (i < 3 || ghjOk))[0]} at ${best.toLocaleString("en-US")} I/Os`, "var(--go)"]);
+  } else if (mode === "prec") {
+    /* a schedule like ["r1(A)", "w2(B)", ...]; conflicts = same item, different transactions, one a write.
+       The precedence graph, whether it is acyclic, and how many serial orders it allows. */
+    const ops = (s.ops || []).map(o => { const m = /^([rw])(\d+)\((\w+)\)$/.exec(o) || []; return { a: m[1], t: +m[2], x: m[3], s: o }; });
+    const T = [...new Set(ops.map(o => o.t))].sort((a, b) => a - b), E = [], why = {};
+    ops.forEach((o, i) => ops.slice(i + 1).forEach(q => { if (o.t !== q.t && o.x === q.x && (o.a === "w" || q.a === "w")) { const key = o.t + ">" + q.t; if (!E.includes(key)) { E.push(key); why[key] = `${o.s} … ${q.s}`; } } }));
+    const topo = (left, done) => !left.length ? 1 : left.filter(t => !E.some(e => { const [a, b] = e.split(">").map(Number); return b === t && left.includes(a); })).reduce((a, t) => a + topo(left.filter(u => u !== t), [...done, t]), 0);
+    const orders = topo(T, []);
+    const ow = (Rr + 14 - (L + 2)) / Math.max(1, ops.length);
+    ops.forEach((o, i) => { const x = L + 2 + (i + 0.5) * ow, y = top + 10 + (T.indexOf(o.t)) * 14;
+      g += T9(x, y, o.s, o.a === "w" ? "var(--no)" : "var(--key)", "middle", Math.min(9.5, ow / 3.6)); });
+    T.forEach((t, i) => { g += T9(L - 2, top + 10 + i * 14, `T${t}`, "var(--ink-3)", "end", 9); });
+    const gy = top + 18 + T.length * 14, cx0 = L + 40, cr = 12, pos = {};
+    T.forEach((t, i) => { const ang = -Math.PI / 2 + 2 * Math.PI * i / T.length; pos[t] = [cx0 + 90 + 70 * Math.cos(ang) * (T.length > 2 ? 1 : 1.2), gy + 34 + 30 * Math.sin(ang)]; });
+    E.forEach(e => { const [a, b] = e.split(">").map(Number), [x1, y1] = pos[a], [x2, y2] = pos[b], dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
+      const back = E.includes(b + ">" + a), off = back ? 4 : 0, ox = -uy * off, oy = ux * off, ax = x2 - ux * (cr + 1) + ox, ay = y2 - uy * (cr + 1) + oy;
+      g += `<line x1="${f(x1 + ux * cr + ox)}" y1="${f(y1 + uy * cr + oy)}" x2="${f(ax)}" y2="${f(ay)}" stroke="var(--ink-3)" stroke-width="1.4"/><polygon points="${f(ax)},${f(ay)} ${f(ax - ux * 7 - uy * 3.5)},${f(ay - uy * 7 + ux * 3.5)} ${f(ax - ux * 7 + uy * 3.5)},${f(ay - uy * 7 - ux * 3.5)}" fill="var(--ink-3)"/>`; });
+    T.forEach(t => { const [x, y] = pos[t]; g += `<circle cx="${f(x)}" cy="${f(y)}" r="${cr}" fill="var(--key-soft)" stroke="var(--key)" stroke-width="1.6"/>` + T9(x, y + 4, `T${t}`, "var(--ink)", "middle", 10); });
+    E.slice(0, 4).forEach((e, i) => { g += T9(Rr - 96, gy + 14 + i * 13, `T${e.replace(">", "→T")}: ${why[e]}`, "var(--ink-3)", "start", 8.5); });
+    data.push(`data-edges="${E.length}" data-orders="${orders}" data-edgelist="${E.join(",")}"`);
+    read.push([`${E.length} edge${E.length === 1 ? "" : "s"}; ${orders ? "acyclic: conflict-serializable" : "a cycle: not conflict-serializable"}`, orders ? "var(--go)" : "var(--no)"],
+              [orders ? `equivalent serial orders: ${orders} of ${[1, 1, 2, 6, 24, 120][T.length] || "?"}` : "no serial order respects every conflict", "var(--ink)"]);
+  } else if (mode === "wal") {
+    /* undo/redo recovery over a log: ["start T1", "T1 A 10 20", "commit T1", ...] with a crash
+       after `crash` records. Committed transactions are redone forward, the rest undone backward. */
+    const recs = (s.log || []).map(x => x.split(/\s+/)), cr = Math.max(0, Math.min(recs.length, Math.round(num(s.crash, recs.length))));
+    const seen = recs.slice(0, cr), committed = new Set(seen.filter(r => r[0] === "commit").map(r => r[1]));
+    const vals = Object.assign({}, s.disk || {});
+    seen.forEach(r => { if (r.length === 4 && committed.has(r[0])) vals[r[1]] = +r[3]; });
+    for (let i = seen.length - 1; i >= 0; i--) { const r = seen[i]; if (r.length === 4 && !committed.has(r[0])) vals[r[1]] = +r[2]; }
+    const rh = Math.min(13, (bot - top) / Math.max(1, recs.length));
+    recs.forEach((r, i) => { const y = top + 10 + i * rh, after = i >= cr, upd = r.length === 4, red = upd && committed.has(r[0]), und = upd && !committed.has(r[0]) && !after;
+      const txt = r[0] === "start" || r[0] === "commit" || r[0] === "abort" ? `<${r[1]} ${r[0]}>` : `<${r[0]}, ${r[1]}, ${r[2]}, ${r[3]}>`;
+      g += T9(L - 10, y, txt, after ? "var(--line)" : r[0] === "commit" ? "var(--go)" : "var(--ink-2)", "start", 9)
+        + (after ? "" : red ? T9(L + 110, y, "redo → " + r[3], "var(--go)", "start", 9) : und ? T9(L + 110, y, "undo → " + r[2], "var(--no)", "start", 9) : "");
+      if (i === cr - 1) g += `<line x1="${L - 12}" y1="${f(y + 3)}" x2="${L + 180}" y2="${f(y + 3)}" stroke="var(--no)" stroke-dasharray="4 3"/>` + T9(L + 184, y + 6, "crash", "var(--no)", "start", 9); });
+    const items = Object.keys(vals).sort();
+    items.forEach((it, i) => { g += T9(Rr - 40, top + 14 + i * 16, `${it} = ${vals[it]}`, "var(--key)", "start", 10.5); });
+    data.push(`data-final="${items.map(it => it + "=" + vals[it]).join(",")}" data-redo="${[...committed].sort().join(",")}" data-undo="${[...new Set(seen.filter(r => r[0] === "start" && !committed.has(r[1])).map(r => r[1]))].sort().join(",")}"`);
+    read.push([`committed (redo): ${[...committed].sort().join(", ") || "none"}; undo: ${[...new Set(seen.filter(r => r[0] === "start" && !committed.has(r[1])).map(r => r[1]))].sort().join(", ") || "none"}`, "var(--ink)"],
+              [`after recovery: ${items.map(it => it + " = " + vals[it]).join(", ")}`, "var(--key)"]);
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -34145,6 +34320,163 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Relational algebra has a handful of operators. A natural join pairs every R row with every S row that agrees on the shared column B: a filtered cross product. Here 4 rows survive.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rel",
+          "R": {
+           "cols": [
+            "A",
+            "B"
+           ],
+           "rows": [
+            [
+             1,
+             "p"
+            ],
+            [
+             2,
+             "q"
+            ],
+            [
+             4,
+             "p"
+            ],
+            [
+             5,
+             "r"
+            ]
+           ]
+          },
+          "S": {
+           "cols": [
+            "B",
+            "C"
+           ],
+           "rows": [
+            [
+             "p",
+             7
+            ],
+            [
+             "q",
+             8
+            ],
+            [
+             "q",
+             9
+            ],
+            [
+             "s",
+             6
+            ]
+           ]
+          },
+          "op": "join",
+          "caption": "R(A, B) ⋈ S(B, C)"
+         }
+        },
+        {
+         "say": "Selection $\\sigma$ keeps ROWS that satisfy a condition; projection $\\pi$ keeps COLUMNS. Writing a condition inside $\\pi$ is the classic slip.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rel",
+          "R": {
+           "cols": [
+            "A",
+            "B",
+            "C"
+           ],
+           "rows": [
+            [
+             1,
+             "p",
+             7
+            ],
+            [
+             2,
+             "q",
+             8
+            ],
+            [
+             2,
+             "q",
+             9
+            ],
+            [
+             4,
+             "p",
+             7
+            ]
+           ]
+          },
+          "op": "select",
+          "cond": [
+           "C",
+           ">",
+           7
+          ],
+          "caption": "σ_{C > 7} of the join"
+         }
+        },
+        {
+         "say": "Sets drop duplicates, bags keep them, and only some operators can tell. Projecting the join onto C gives 3 rows as a set and 4 as a bag: two rows share C = 7.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rel",
+          "R": {
+           "cols": [
+            "C"
+           ],
+           "rows": [
+            [
+             7
+            ],
+            [
+             8
+            ],
+            [
+             9
+            ],
+            [
+             7
+            ]
+           ]
+          },
+          "op": "project",
+          "cols": [
+           "C"
+          ],
+          "sem": "bag",
+          "caption": "π_C under bag semantics"
+         },
+         "ask": {
+          "q": "SQL's SELECT returns duplicates where relational algebra would not, because",
+          "opts": [
+           "SQL uses bag semantics; removing duplicates costs a sort or hash",
+           "SQL cannot detect equal rows"
+          ],
+          "correct": 0,
+          "why": "Duplicate elimination is an extra pass; SQL does it only when asked (DISTINCT)."
+         }
+        },
+        {
+         "say": "Evaluate inside out: join, then select, then project.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "π_{A,C}( σ_{C>7}( R ⋈ S ) )",
+           "1. R ⋈ S: rows agreeing on B",
+           "2. σ: keep rows with C > 7",
+           "3. π: keep columns A, C"
+          ],
+          "caption": "reading an expression"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -34243,6 +34575,148 @@ const EMBEDDED={
          "src": "cs145/authored:join-size",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A join can return nothing or everything: 0 ≤ |R ⋈ S| ≤ |R|·|S|. If B is S's key and every R row's B appears in S, each R row matches exactly one S row, so the join has $|R|$ rows.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rel",
+          "R": {
+           "cols": [
+            "A",
+            "B"
+           ],
+           "rows": [
+            [
+             1,
+             "p"
+            ],
+            [
+             2,
+             "q"
+            ],
+            [
+             3,
+             "p"
+            ],
+            [
+             4,
+             "q"
+            ],
+            [
+             5,
+             "r"
+            ]
+           ]
+          },
+          "S": {
+           "cols": [
+            "B",
+            "C"
+           ],
+           "rows": [
+            [
+             "p",
+             7
+            ],
+            [
+             "q",
+             8
+            ],
+            [
+             "r",
+             9
+            ]
+           ]
+          },
+          "op": "join",
+          "caption": "B is S's key: one match per R row"
+         }
+        },
+        {
+         "say": "Without keys, estimate. Assume each value of B is equally common and the side with fewer distinct values has its values inside the other's. With 600 rows over 30 values and 900 over 90: 600·900/90 = 6,000.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "|R ⋈ S| ≈ |R|·|S| / max(V(R,B), V(S,B))",
+           "= 600·900 / max(30, 90)",
+           "= 6,000",
+           "each R row matches |S|/V(S,B) rows"
+          ],
+          "caption": "uniformity and containment"
+         },
+         "ask": {
+          "q": "Why divide by the LARGER number of distinct values?",
+          "opts": [
+           "the smaller set's values are assumed contained in the larger's",
+           "to be conservative"
+          ],
+          "correct": 0,
+          "why": "A value of the side with fewer values matches the other side's |S|/V(S,B) rows for its value; dividing by the larger V is that per-row match."
+         },
+         "steps": 4
+        },
+        {
+         "say": "With no keys and no statistics, the only safe statement is the range. Every R row could match every S row, or none could.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rel",
+          "R": {
+           "cols": [
+            "A",
+            "B"
+           ],
+           "rows": [
+            [
+             1,
+             "p"
+            ],
+            [
+             2,
+             "p"
+            ]
+           ]
+          },
+          "S": {
+           "cols": [
+            "B",
+            "C"
+           ],
+           "rows": [
+            [
+             "p",
+             7
+            ],
+            [
+             "p",
+             8
+            ],
+            [
+             "p",
+             9
+            ]
+           ]
+          },
+          "op": "join",
+          "sem": "bag",
+          "caption": "every row shares one B value: |R|·|S| = 6"
+         }
+        },
+        {
+         "say": "The estimate's steps, as an optimizer runs them.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "look up |R|, |S| in the catalog",
+           "look up V(R,B), V(S,B)",
+           "key–foreign key? then |R ⋈ S| = |R|",
+           "else |R|·|S| / max(V)"
+          ],
+          "caption": "estimating a join"
+         },
+         "steps": 4
         }
        ]
       }
@@ -34355,6 +34829,179 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A comparison with NULL is UNKNOWN, not false. WHERE keeps only TRUE rows. So 'pay > 60 OR NOT pay > 60' — a tautology in two-valued logic — drops every NULL pay.",
+         "fig": {
+          "kind": "algo",
+          "mode": "sql3",
+          "R": {
+           "cols": [
+            "name",
+            "team",
+            "pay"
+           ],
+           "rows": [
+            [
+             "ada",
+             "web",
+             70
+            ],
+            [
+             "ben",
+             "web",
+             null
+            ],
+            [
+             "cy",
+             "db",
+             55
+            ],
+            [
+             "di",
+             null,
+             65
+            ],
+            [
+             "ed",
+             "db",
+             80
+            ],
+            [
+             "flo",
+             null,
+             null
+            ]
+           ]
+          },
+          "where": "pay > 60 OR NOT pay > 60",
+          "table": "Staff",
+          "caption": "green TRUE, gold UNKNOWN, grey FALSE"
+         }
+        },
+        {
+         "say": "Three-valued logic: NOT UNKNOWN is UNKNOWN; AND is FALSE if either side is FALSE; OR is TRUE if either side is TRUE. Otherwise UNKNOWN wins. IS NULL is the one test that is never UNKNOWN.",
+         "fig": {
+          "kind": "algo",
+          "mode": "sql3",
+          "R": {
+           "cols": [
+            "name",
+            "team",
+            "pay"
+           ],
+           "rows": [
+            [
+             "ada",
+             "web",
+             70
+            ],
+            [
+             "ben",
+             "web",
+             null
+            ],
+            [
+             "cy",
+             "db",
+             55
+            ],
+            [
+             "di",
+             null,
+             65
+            ],
+            [
+             "ed",
+             "db",
+             80
+            ],
+            [
+             "flo",
+             null,
+             null
+            ]
+           ]
+          },
+          "where": "pay > 60 OR team IS NULL",
+          "table": "Staff",
+          "caption": "IS NULL rescues di and flo"
+         },
+         "ask": {
+          "q": "A row has pay NULL. 'pay > 60 AND team IS NULL' is, for a row whose team is NULL,",
+          "opts": [
+           "UNKNOWN, so the row is dropped",
+           "TRUE"
+          ],
+          "correct": 0,
+          "why": "UNKNOWN AND TRUE is UNKNOWN, and WHERE keeps only TRUE."
+         }
+        },
+        {
+         "say": "Aggregates skip NULLs; COUNT(*) counts rows. AVG(pay) is the mean of the 4 known pays, 67.5, not their sum over all six rows.",
+         "fig": {
+          "kind": "algo",
+          "mode": "sql3",
+          "R": {
+           "cols": [
+            "name",
+            "team",
+            "pay"
+           ],
+           "rows": [
+            [
+             "ada",
+             "web",
+             70
+            ],
+            [
+             "ben",
+             "web",
+             null
+            ],
+            [
+             "cy",
+             "db",
+             55
+            ],
+            [
+             "di",
+             null,
+             65
+            ],
+            [
+             "ed",
+             "db",
+             80
+            ],
+            [
+             "flo",
+             null,
+             null
+            ]
+           ]
+          },
+          "where": "pay IS NULL OR pay IS NOT NULL",
+          "agg": "pay",
+          "table": "Staff",
+          "caption": "every row TRUE; the aggregates"
+         }
+        },
+        {
+         "say": "NOT IN meets NULL: if the subquery returns a NULL, 'x NOT IN (…)' is never TRUE, because x <> NULL is UNKNOWN. The query silently returns nothing.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "x NOT IN (a, b, NULL)",
+           "= x <> a AND x <> b AND x <> NULL",
+           "= … AND UNKNOWN",
+           "never TRUE: no rows"
+          ],
+          "caption": "the NOT IN trap"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -34453,6 +35100,179 @@ const EMBEDDED={
          "src": "cs145/authored:group-by",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "GROUP BY makes one output row per group; NULLs in the grouping column form one group of their own. The aggregate runs within each group.",
+         "fig": {
+          "kind": "algo",
+          "mode": "group",
+          "R": {
+           "cols": [
+            "name",
+            "team",
+            "pay"
+           ],
+           "rows": [
+            [
+             "ada",
+             "web",
+             70
+            ],
+            [
+             "ben",
+             "web",
+             null
+            ],
+            [
+             "cy",
+             "db",
+             55
+            ],
+            [
+             "di",
+             null,
+             65
+            ],
+            [
+             "ed",
+             "db",
+             80
+            ],
+            [
+             "flo",
+             null,
+             null
+            ]
+           ]
+          },
+          "by": "team",
+          "fn": "count",
+          "table": "Staff",
+          "caption": "COUNT(*) per team"
+         }
+        },
+        {
+         "say": "HAVING filters GROUPS, after aggregation; WHERE filters rows before it. AVG skips NULL pays, and a group whose pays are all NULL has AVG NULL, which fails any comparison.",
+         "fig": {
+          "kind": "algo",
+          "mode": "group",
+          "R": {
+           "cols": [
+            "name",
+            "team",
+            "pay"
+           ],
+           "rows": [
+            [
+             "ada",
+             "web",
+             70
+            ],
+            [
+             "ben",
+             "web",
+             null
+            ],
+            [
+             "cy",
+             "db",
+             55
+            ],
+            [
+             "di",
+             null,
+             65
+            ],
+            [
+             "ed",
+             "db",
+             80
+            ],
+            [
+             "flo",
+             null,
+             null
+            ]
+           ]
+          },
+          "by": "team",
+          "fn": "avg",
+          "col": "pay",
+          "having": 60,
+          "table": "Staff",
+          "caption": "HAVING AVG(pay) > 60"
+         },
+         "ask": {
+          "q": "Why can WHERE not test AVG(pay)?",
+          "opts": [
+           "WHERE runs on rows before any groups exist",
+           "AVG is not allowed in SELECT"
+          ],
+          "correct": 0,
+          "why": "Logical order: FROM, WHERE, GROUP BY, HAVING, SELECT. Aggregates exist from GROUP BY on."
+         }
+        },
+        {
+         "say": "A LEFT JOIN keeps every left row, padding the unmatched with NULL (gold). Putting a test on the right table in WHERE then throws those rows away again.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rel",
+          "R": {
+           "cols": [
+            "team"
+           ],
+           "rows": [
+            [
+             "web"
+            ],
+            [
+             "db"
+            ],
+            [
+             "ux"
+            ]
+           ]
+          },
+          "S": {
+           "cols": [
+            "team",
+            "name"
+           ],
+           "rows": [
+            [
+             "web",
+             "ada"
+            ],
+            [
+             "web",
+             "ben"
+            ],
+            [
+             "db",
+             "cy"
+            ]
+           ]
+          },
+          "op": "left",
+          "sem": "bag",
+          "caption": "Team ⟕ Staff: ux has no staff"
+         }
+        },
+        {
+         "say": "The logical order of a query, whatever order it is written in.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "FROM / JOIN → WHERE",
+           "→ GROUP BY → HAVING",
+           "→ SELECT → ORDER BY",
+           "aggregates exist from GROUP BY on"
+          ],
+          "caption": "evaluation order"
+         },
+         "steps": 4
         }
        ]
       }
@@ -34565,6 +35385,194 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "$X^+$ is a fixpoint: start from X and fire every dependency whose left side is inside, until nothing changes. Drag the firings from {P, R}. (From P alone, only P → Q fires: P⁺ = PQ.)",
+         "fig": {
+          "kind": "algo",
+          "mode": "closure",
+          "attrs": [
+           "P",
+           "Q",
+           "R",
+           "S",
+           "T"
+          ],
+          "fds": [
+           [
+            [
+             "P"
+            ],
+            [
+             "Q"
+            ]
+           ],
+           [
+            [
+             "Q",
+             "R"
+            ],
+            [
+             "S"
+            ]
+           ],
+           [
+            [
+             "S"
+            ],
+            [
+             "T"
+            ]
+           ],
+           [
+            [
+             "T"
+            ],
+            [
+             "R"
+            ]
+           ]
+          ],
+          "X": [
+           "P",
+           "R"
+          ],
+          "step": 0,
+          "caption": "start from {P, R}"
+         }
+        },
+        {
+         "say": "From {P, R}: P → Q adds Q; QR → S adds S; S → T adds T. Every attribute: PR is a superkey, and since neither P nor R alone reaches everything, a key.",
+         "fig": {
+          "kind": "algo",
+          "mode": "closure",
+          "attrs": [
+           "P",
+           "Q",
+           "R",
+           "S",
+           "T"
+          ],
+          "fds": [
+           [
+            [
+             "P"
+            ],
+            [
+             "Q"
+            ]
+           ],
+           [
+            [
+             "Q",
+             "R"
+            ],
+            [
+             "S"
+            ]
+           ],
+           [
+            [
+             "S"
+            ],
+            [
+             "T"
+            ]
+           ],
+           [
+            [
+             "T"
+            ],
+            [
+             "R"
+            ]
+           ]
+          ],
+          "X": [
+           "P",
+           "R"
+          ],
+          "caption": "all firings"
+         }
+        },
+        {
+         "say": "A key is a MINIMAL superkey. P must be in every key (nothing determines it); then any one of R, S, T completes it, through the cycle S → T → R. Keys: PR, PS, PT.",
+         "fig": {
+          "kind": "algo",
+          "mode": "closure",
+          "attrs": [
+           "P",
+           "Q",
+           "R",
+           "S",
+           "T"
+          ],
+          "fds": [
+           [
+            [
+             "P"
+            ],
+            [
+             "Q"
+            ]
+           ],
+           [
+            [
+             "Q",
+             "R"
+            ],
+            [
+             "S"
+            ]
+           ],
+           [
+            [
+             "S"
+            ],
+            [
+             "T"
+            ]
+           ],
+           [
+            [
+             "T"
+            ],
+            [
+             "R"
+            ]
+           ]
+          ],
+          "X": [
+           "P",
+           "S"
+          ],
+          "caption": "{P, S}⁺: S → T → R, then QR → S already holds"
+         },
+         "ask": {
+          "q": "{P, R} is a key here. Is {P, Q, R} a key?",
+          "opts": [
+           "no: a superkey, but not minimal",
+           "yes: its closure is everything"
+          ],
+          "correct": 0,
+          "why": "Its closure is everything, but dropping Q leaves PR, still a superkey; a key must lose that property when any attribute is removed."
+         }
+        },
+        {
+         "say": "The steps of a closure, and why it terminates: each firing adds at least one attribute, so there are at most |attributes| of them.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "C := X",
+           "repeat: for each FD L → R with L ⊆ C",
+           "        C := C ∪ R",
+           "until C stops growing"
+          ],
+          "caption": "computing X⁺"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -34663,6 +35671,142 @@ const EMBEDDED={
          "src": "cs145/authored:bcnf",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "BCNF: every non-trivial dependency has a superkey on its left. Here no left side is a superkey, so all 4 dependencies violate it, each one a source of redundancy.",
+         "fig": {
+          "kind": "algo",
+          "mode": "closure",
+          "attrs": [
+           "P",
+           "Q",
+           "R",
+           "S",
+           "T"
+          ],
+          "fds": [
+           [
+            [
+             "P"
+            ],
+            [
+             "Q"
+            ]
+           ],
+           [
+            [
+             "Q",
+             "R"
+            ],
+            [
+             "S"
+            ]
+           ],
+           [
+            [
+             "S"
+            ],
+            [
+             "T"
+            ]
+           ],
+           [
+            [
+             "T"
+            ],
+            [
+             "R"
+            ]
+           ]
+          ],
+          "X": [
+           "P"
+          ],
+          "bcnf": true,
+          "caption": "red: violates BCNF"
+         }
+        },
+        {
+         "say": "A decomposition is lossless when the shared attributes determine one side. Split r(A, B, C) on B when B determines neither A nor C, and rejoining gives 5 rows from 3: the red ones never existed.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rel",
+          "R": {
+           "cols": [
+            "A",
+            "B",
+            "C"
+           ],
+           "rows": [
+            [
+             1,
+             "u",
+             "m"
+            ],
+            [
+             2,
+             "u",
+             "n"
+            ],
+            [
+             3,
+             "v",
+             "m"
+            ]
+           ]
+          },
+          "op": "decomp",
+          "split": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "B",
+            "C"
+           ]
+          ],
+          "caption": "π_AB ⋈ π_BC: spurious rows in red"
+         },
+         "ask": {
+          "q": "R(A, B, C) with A → B is split into (A, B) and (A, C). Lossless?",
+          "opts": [
+           "yes: A, the shared attribute, determines (A, B)",
+           "no"
+          ],
+          "correct": 0,
+          "why": "The shared attribute A is a key of R₁(A, B), which is exactly the lossless-join test."
+         }
+        },
+        {
+         "say": "3NF also allows a violation whose right side is PRIME (part of some key). It exists because BCNF can force a decomposition that loses a dependency; 3NF can always keep them all.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "BCNF: L → R nontrivial ⇒ L superkey",
+           "3NF: … or every attribute of R prime",
+           "BCNF may lose a dependency",
+           "3NF: lossless AND dependency-preserving"
+          ],
+          "caption": "why 3NF exists"
+         },
+         "steps": 4
+        },
+        {
+         "say": "One step of BCNF decomposition.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "find a violation X → Y",
+           "R₁ = X⁺ ∩ R",
+           "R₂ = X ∪ (R − X⁺)",
+           "recurse on R₁ and R₂"
+          ],
+          "caption": "lossless by construction"
+         },
+         "steps": 4
         }
        ]
       }
@@ -34775,6 +35919,67 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A B+ tree costs one I/O per level. Bulk-load 2,000,000 entries, 50 per leaf, fanout 200: 40,000 leaves, 200 internal nodes, one root. 3 levels.",
+         "fig": {
+          "kind": "algo",
+          "mode": "btree",
+          "n": 2000000,
+          "leaf": 50,
+          "fanout": 200,
+          "caption": "node counts per level (log-scaled widths)"
+         }
+        },
+        {
+         "say": "A range query descends once (2 internal levels) then walks leaves: 3,000 matches fill 60 leaves, 62 I/Os. CLUSTERED, the records sit in that order.",
+         "fig": {
+          "kind": "algo",
+          "mode": "btree",
+          "n": 2000000,
+          "leaf": 50,
+          "fanout": 200,
+          "match": 3000,
+          "caption": "clustered"
+         }
+        },
+        {
+         "say": "UNCLUSTERED, every match is a separate random fetch: 3,062 I/Os. For a large share of the table, scanning it outright is cheaper.",
+         "fig": {
+          "kind": "algo",
+          "mode": "btree",
+          "n": 2000000,
+          "leaf": 50,
+          "fanout": 200,
+          "match": 3000,
+          "clustered": false,
+          "caption": "unclustered: one fetch per record"
+         },
+         "ask": {
+          "q": "Why are B+ tree nodes a full page wide, with fanout in the hundreds?",
+          "opts": [
+           "the tree's height, and so the I/Os, falls with log base fanout",
+           "binary trees cannot store keys"
+          ],
+          "correct": 0,
+          "why": "One I/O reads a page however much it holds; packing hundreds of pointers in it makes the tree a few levels tall."
+         }
+        },
+        {
+         "say": "Height grows as $\\log_{\\text{fanout}}$ of the leaf count: multiplying the data by the fanout adds one level.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "height ≈ 1 + ⌈log_F(n / L)⌉",
+           "n = 2,000,000, L = 50, F = 200",
+           "⌈log₂₀₀ 40,000⌉ = 2",
+           "height = 3"
+          ],
+          "caption": "why it stays short"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -34873,6 +36078,67 @@ const EMBEDDED={
          "src": "cs145/authored:join-algorithms",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Three join algorithms in page I/Os, for R = 2,000 pages, S = 400 and 52 buffer pages. Block nested loop reads the outer once and the inner once per block of B − 2 outer pages.",
+         "fig": {
+          "kind": "algo",
+          "mode": "joincost",
+          "M": 2000,
+          "N": 400,
+          "B": 52,
+          "caption": "green: cheapest"
+         }
+        },
+        {
+         "say": "Smaller relation outside: S outer costs 400 + ⌈400/50⌉·2,000 = 16,400; R outer costs 18,000. Fewer outer blocks means fewer passes over the inner.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "BNL = M + ⌈M/(B−2)⌉·N   (outer M)",
+           "S outer: 400 + 8·2000 = 16,400",
+           "R outer: 2000 + 40·400 = 18,000",
+           "outer: the smaller relation"
+          ],
+          "caption": "block nested loop"
+         },
+         "ask": {
+          "q": "For block nested loop, the outer relation should be",
+          "opts": [
+           "the smaller one",
+           "the larger one"
+          ],
+          "correct": 0,
+          "why": "The inner is scanned once per outer block; fewer outer pages means fewer scans."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Grace hash: partition both by a hash of the join key (read and write each: 2(M+N)), then join partition pairs (read again: M+N). $3(M+N)$ = 7,200, if each partition of the smaller side fits in memory.",
+         "fig": {
+          "kind": "algo",
+          "mode": "joincost",
+          "M": 2000,
+          "N": 400,
+          "B": 12,
+          "caption": "with 12 buffer pages"
+         }
+        },
+        {
+         "say": "The phases of Grace hash join.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "1. hash R into B−1 partitions (write)",
+           "2. hash S the same way (write)",
+           "3. per partition: build on S, probe R",
+           "cost 3(M + N) page I/Os"
+          ],
+          "caption": "Grace hash"
+         },
+         "steps": 4
         }
        ]
       }
@@ -34985,6 +36251,79 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Two operations conflict when they are from different transactions, touch the same item, and at least one writes. Each conflict is an edge from the earlier transaction to the later.",
+         "fig": {
+          "kind": "algo",
+          "mode": "prec",
+          "ops": [
+           "r2(X)",
+           "r1(Y)",
+           "w2(X)",
+           "r3(X)",
+           "w1(Y)",
+           "w3(Z)",
+           "r1(Z)"
+          ],
+          "caption": "conflicts become edges"
+         }
+        },
+        {
+         "say": "Acyclic means conflict-serializable, and the serial orders it matches are the graph's topological orders. Change the last read: r₂(Z) after w₃(Z) adds T3 → T2, and T2 → T3 is already there.",
+         "fig": {
+          "kind": "algo",
+          "mode": "prec",
+          "ops": [
+           "r2(X)",
+           "r1(Y)",
+           "w2(X)",
+           "r3(X)",
+           "w1(Y)",
+           "w3(Z)",
+           "r2(Z)"
+          ],
+          "caption": "a cycle"
+         },
+         "ask": {
+          "q": "Which pair conflicts?",
+          "opts": [
+           "r₁(A) then w₂(A)",
+           "r₁(A) then r₂(A)"
+          ],
+          "correct": 0,
+          "why": "Reads of the same item commute; a read and a write of it do not."
+         }
+        },
+        {
+         "say": "Two transactions that both read A and then both write it form a cycle: each must come before the other. The lost-update anomaly, in graph form.",
+         "fig": {
+          "kind": "algo",
+          "mode": "prec",
+          "ops": [
+           "r1(A)",
+           "r2(A)",
+           "w1(A)",
+           "w2(A)"
+          ],
+          "caption": "r₁ r₂ w₁ w₂ on one item"
+         }
+        },
+        {
+         "say": "The test, in full.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "node per transaction",
+           "edge Ti → Tj per conflict, Ti first",
+           "cycle? → not conflict-serializable",
+           "else: topological orders = serial orders"
+          ],
+          "caption": "conflict serializability"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -35083,6 +36422,97 @@ const EMBEDDED={
          "src": "cs145/authored:wal",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "An undo/redo log records each write's old and new value before the write reaches disk. After a crash: redo the committed transactions forward, undo the rest backward.",
+         "fig": {
+          "kind": "algo",
+          "mode": "wal",
+          "log": [
+           "start T1",
+           "T1 X 4 9",
+           "start T2",
+           "T2 Y 1 6",
+           "T1 Z 3 5",
+           "commit T1",
+           "start T3",
+           "T3 X 9 2",
+           "T2 Y 6 8",
+           "commit T2"
+          ],
+          "crash": 8,
+          "disk": {
+           "X": 4,
+           "Y": 1,
+           "Z": 3
+          },
+          "caption": "crash after 8 records"
+         }
+        },
+        {
+         "say": "Move the crash to the end: T2's commit is now in the log, so its writes are redone; only T3 is undone.",
+         "fig": {
+          "kind": "algo",
+          "mode": "wal",
+          "log": [
+           "start T1",
+           "T1 X 4 9",
+           "start T2",
+           "T2 Y 1 6",
+           "T1 Z 3 5",
+           "commit T1",
+           "start T3",
+           "T3 X 9 2",
+           "T2 Y 6 8",
+           "commit T2"
+          ],
+          "crash": 10,
+          "disk": {
+           "X": 4,
+           "Y": 1,
+           "Z": 3
+          },
+          "caption": "crash after the last record"
+         },
+         "ask": {
+          "q": "After a crash, a transaction with a <start> but no <commit> record is",
+          "opts": [
+           "undone",
+           "redone"
+          ],
+          "correct": 0,
+          "why": "Without a commit record its effects must not survive; the old values restore them."
+         }
+        },
+        {
+         "say": "Two-phase locking (grow, then shrink) guarantees conflict serializability, but not freedom from deadlock: two transactions can each hold a lock the other wants.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "2PL: no lock acquired after any release",
+           "⇒ conflict-serializable",
+           "T1 holds A, wants B; T2 holds B, wants A",
+           "deadlock: still possible"
+          ],
+          "caption": "what locking buys"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Recoverable schedules: a transaction may commit only after every transaction it read from has committed. Otherwise an abort can leave a committed read of a value that never existed.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "w₁(A) r₂(A) c₂ a₁",
+           "T2 committed a read of T1's write",
+           "T1 aborts: the value never existed",
+           "unrecoverable: delay c₂ until c₁"
+          ],
+          "caption": "recoverability"
+         },
+         "steps": 4
         }
        ]
       }
