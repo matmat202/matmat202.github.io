@@ -2927,6 +2927,92 @@ function tfAlgoHuff(fr) {
   const cost = fr.reduce((a, [sym, f]) => a + f * codes[sym].length, 0);
   return { root: nodes[0], merges, codes, cost };
 }
+/* ---- CS 228: binary Bayesian networks. A net is
+   { nodes: [[id, x, y]], parents: {id: [ids]}, cpt: {id: [P(id=1 | config)]} } where a config
+   indexes the parents in the order listed, the FIRST parent the most significant bit.
+   Everything below enumerates the 2^n joint, so a net is kept to twelve nodes at most. */
+function tfBnIds(net) { return ((net && net.nodes) || []).map(n => n[0]); }
+function tfBnP1(net, id, a) {
+  const pa = (net.parents || {})[id] || [], tab = (net.cpt || {})[id] || [0.5];
+  let c = 0; pa.forEach(p => { c = c * 2 + (a[p] ? 1 : 0); });
+  return tab[c];
+}
+function tfBnJoint(net, a) {
+  let p = 1; for (const id of tfBnIds(net)) { const q = tfBnP1(net, id, a); p *= a[id] ? q : 1 - q; }
+  return p;
+}
+/* every assignment consistent with the evidence, with its joint probability */
+function tfBnEnum(net, ev) {
+  const ids = tfBnIds(net), n = Math.min(ids.length, 12), rows = [];
+  for (let m = 0; m < 1 << n; m++) {
+    const a = {}; ids.forEach((id, i) => { a[id] = (m >> (n - 1 - i)) & 1; });
+    if (Object.entries(ev || {}).some(([id, v]) => a[id] !== (v ? 1 : 0))) continue;
+    rows.push([a, tfBnJoint(net, a)]);
+  }
+  return rows;
+}
+function tfBnMarg(net, ev) {
+  const rows = tfBnEnum(net, ev), Z = rows.reduce((s, r) => s + r[1], 0), out = {};
+  tfBnIds(net).forEach(id => { out[id] = Z > 0 ? rows.reduce((s, [a, p]) => s + (a[id] ? p : 0), 0) / Z : NaN; });
+  return [out, Z];
+}
+function tfBnChildren(net, id) { return tfBnIds(net).filter(c => ((net.parents || {})[c] || []).includes(id)); }
+function tfBnTopo(net) {
+  const ids = tfBnIds(net), done = new Set(), out = [];
+  while (out.length < ids.length) {
+    const nx = ids.find(i => !done.has(i) && ((net.parents || {})[i] || []).every(p => done.has(p)));
+    if (nx === undefined) break; done.add(nx); out.push(nx);
+  }
+  return out;
+}
+/* node positions from the net's unit coordinates, inside [x0, x1] × [y0, y1] */
+function tfBnPos(net, x0, x1, y0, y1) {
+  const pos = {}; ((net && net.nodes) || []).forEach(([id, x, y]) => { pos[id] = [x0 + x * (x1 - x0), y0 + y * (y1 - y0)]; });
+  return pos;
+}
+/* draw a net. o: pos, obs (Set of observed ids, gold), mark (id -> rim colour), sub (id -> small
+   text under the label), undirected, extra ([u, v] edges drawn dashed gold: moralization's
+   marriages), fade (Set of ids drawn faded), hot ("u>v" -> colour for an edge) */
+function tfBnDraw(net, o) {
+  const f = v => v.toFixed(1), pos = o.pos, R = o.r || (o.sub && Object.keys(o.sub).length ? 16 : 13), hot = o.hot || {};
+  const T = (x, y, txt, col, fz) => `<text x="${f(x)}" y="${f(y)}" font-size="${fz}" text-anchor="middle" fill="${col}" font-family="var(--fm)">${tfAccents(String(txt))}</text>`;
+  let g = "";
+  const edge = (u, v, col, w, dash, arrow) => { if (!pos[u] || !pos[v]) return;
+    const [x1, y1] = pos[u], [x2, y2] = pos[v], dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
+    const ax = x2 - ux * (R + 1), ay = y2 - uy * (R + 1);
+    g += `<line x1="${f(x1 + ux * R)}" y1="${f(y1 + uy * R)}" x2="${f(ax)}" y2="${f(ay)}" stroke="${col}" stroke-width="${w}"${dash ? ' stroke-dasharray="4 3"' : ""}/>`;
+    if (arrow) g += `<polygon points="${f(ax)},${f(ay)} ${f(ax - ux * 7 - uy * 3.5)},${f(ay - uy * 7 + ux * 3.5)} ${f(ax - ux * 7 + uy * 3.5)},${f(ay - uy * 7 - ux * 3.5)}" fill="${col}"/>`; };
+  for (const id of tfBnIds(net)) for (const p of ((net.parents || {})[id] || [])) {
+    const h = hot[p + ">" + id];
+    edge(p, id, h || "var(--ink-3)", h ? 2.6 : 1.4, false, !o.undirected); }
+  (o.extra || []).forEach(([u, v]) => edge(u, v, "var(--gold)", 1.8, true, false));
+  for (const [id] of ((net && net.nodes) || [])) { if (!pos[id]) continue;
+    const [x, y] = pos[id], ob = o.obs && o.obs.has(id), fd = o.fade && o.fade.has(id), sb = (o.sub || {})[id], mk = (o.mark || {})[id];
+    g += `<circle cx="${f(x)}" cy="${f(y)}" r="${R}" fill="${ob ? "var(--gold-soft)" : "var(--key-soft)"}" stroke="${mk || (ob ? "var(--gold)" : "var(--key)")}" stroke-width="${mk ? 2.6 : 1.6}"${fd ? ' opacity="0.35" stroke-dasharray="3 2"' : ""}/>`
+      + T(x, y + (sb !== undefined ? 0 : 4), id, "var(--ink)", 11);
+    if (sb !== undefined) g += T(x, y + 10, sb, "var(--key)", 8.5); }
+  return g;
+}
+/* the d-separation verdict for one path (a list of ids) given the observed set: [blocked, at, why] */
+function tfBnPathBlock(net, path, obs) {
+  const par = id => (net.parents || {})[id] || [], desc = id => { const out = new Set(), st = [id];
+    while (st.length) { const u = st.pop(); for (const c of tfBnChildren(net, u)) if (!out.has(c)) { out.add(c); st.push(c); } } return out; };
+  for (let i = 1; i < path.length - 1; i++) {
+    const a = path[i - 1], b = path[i], c = path[i + 1], coll = par(b).includes(a) && par(b).includes(c);
+    if (coll) { if (!obs.has(b) && ![...desc(b)].some(d => obs.has(d))) return [true, b, "collider, unobserved"]; }
+    else if (obs.has(b)) return [true, b, par(b).includes(a) && tfBnChildren(net, b).includes(c) || par(b).includes(c) && tfBnChildren(net, b).includes(a) ? "chain, observed" : "fork, observed"];
+  }
+  return [false, null, "active"];
+}
+/* every simple path between x and y in the skeleton */
+function tfBnPaths(net, x, y) {
+  const nb = id => [...new Set([...((net.parents || {})[id] || []), ...tfBnChildren(net, id)])], out = [];
+  const go = (u, path) => { if (out.length > 40) return; if (u === y) { out.push(path.slice()); return; }
+    for (const v of nb(u)) if (!path.includes(v)) { path.push(v); go(v, path); path.pop(); } };
+  go(x, [x]);
+  return out;
+}
+
 function tfAlgo(s, t) {
   const k = tfE(t), mode = s.mode || "growth", f = v => v.toFixed(1), num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
   const r3 = v => String(+(+v).toFixed(3)).replace(/^-/, "−"), data = [], read = [];
@@ -3401,6 +3487,184 @@ function tfAlgo(s, t) {
     data.push(`data-sims="${sims.map(v => v === null ? "-" : v.toFixed(9)).join(",")}" data-pred="${isFinite(pred) ? pred.toFixed(9) : "none"}"`);
     read.push([`predict ${users[tu]}'s rating of item ${ti + 1}: ${isFinite(pred) ? r3(pred) : "no similar user rated it"}`, "var(--gold)"],
               [`weighted by ${center ? "centred" : "raw"} cosine, positive similarities only`, "var(--ink)"]);
+  } else if (mode === "bn" || mode === "dsep") {
+    /* bn: a Bayesian network, each node showing P(node = 1 | evidence) by enumeration; with
+       blanket: that node's Markov blanket ringed; with moral: married parents, arrows dropped.
+       dsep: every path between x and y, and whether the observed set blocks it. */
+    const net = s.net || {}, ids = tfBnIds(net), ev = s.ev || {}, pos = tfBnPos(net, 22, TF_W - 22, top + 14, bot - 14);
+    const evs = Object.entries(ev).map(([i, v]) => `${i}=${v ? 1 : 0}`).join(", ");
+    if (mode === "bn") {
+      const [mg, Z] = tfBnMarg(net, ev), obs = new Set(Object.keys(ev)), sub = {}, mark = {};
+      ids.forEach(i => { sub[i] = obs.has(i) ? `=${ev[i] ? 1 : 0}` : r3(mg[i]); });
+      const P = ids.reduce((a, i) => a + Math.pow(2, ((net.parents || {})[i] || []).length), 0), F = Math.pow(2, ids.length) - 1;
+      let extra = [], bl = [];
+      if (s.moral) { const seen = new Set();
+        ids.forEach(i => { const pa = (net.parents || {})[i] || [];
+          for (let a = 0; a < pa.length; a++) for (let b = a + 1; b < pa.length; b++) { const u = pa[a], v = pa[b], key = [u, v].sort().join("|");
+            const linked = ((net.parents || {})[u] || []).includes(v) || ((net.parents || {})[v] || []).includes(u);
+            if (!linked && !seen.has(key)) { seen.add(key); extra.push([u, v]); } } }); }
+      if (s.blanket) { const b = s.blanket, set = new Set([...((net.parents || {})[b] || []), ...tfBnChildren(net, b)]);
+        tfBnChildren(net, b).forEach(c => ((net.parents || {})[c] || []).forEach(p => { if (p !== b) set.add(p); }));
+        bl = ids.filter(i => set.has(i)); bl.forEach(i => { mark[i] = "var(--go)"; }); mark[b] = "var(--no)"; }
+      g += tfBnDraw(net, { pos, obs, sub: s.sub === false ? {} : sub, mark, undirected: !!s.moral, extra });
+      data.push(`data-marg="${ids.map(i => mg[i].toFixed(9)).join(",")}" data-pe="${Z.toFixed(9)}" data-params="${P}" data-full="${F}" data-blanket="${bl.join(",")}" data-marry="${extra.length}"`);
+      if (s.blanket) read.push([`Markov blanket of ${s.blanket}: {${bl.join(", ")}}: ${bl.length} nodes`, "var(--go)"]);
+      else if (s.moral) read.push([`moralized: ${extra.length} marriage${extra.length === 1 ? "" : "s"} (dashed), arrows dropped`, "var(--gold)"]);
+      else if (evs) read.push([`given ${evs}: each node shows P(node=1)`, "var(--ink)"]);
+      else read.push([`free numbers: ${P} in the tables, ${F} for the full joint`, "var(--ink)"]);
+      if (s.query) read.push([`P(${s.query}=1${evs ? " | " + evs : ""}) = ${r3(mg[s.query])}`, "var(--key)"]);
+    } else {
+      const obs = new Set(s.obs || []), x = s.x, y = s.y, paths = tfBnPaths(net, x, y);
+      const vs = paths.map(p => tfBnPathBlock(net, p, obs)), act = vs.findIndex(v => !v[0]), mark = {}, hot = {};
+      const show = act >= 0 ? act : 0, par = id => (net.parents || {})[id] || [];
+      if (paths.length) { const p = paths[show];
+        for (let i = 1; i < p.length; i++) { const u = p[i - 1], v = p[i], key = par(v).includes(u) ? u + ">" + v : v + ">" + u; hot[key] = act >= 0 ? "var(--go)" : "var(--no)"; } }
+      vs.forEach(v => { if (v[0]) mark[v[1]] = "var(--no)"; });
+      mark[x] = mark[x] || "var(--ink)"; mark[y] = mark[y] || "var(--ink)";
+      g += tfBnDraw(net, { pos, obs, mark, hot });
+      const arrows = p => p.map((id, i) => i === 0 ? id : (par(id).includes(p[i - 1]) ? " → " : " ← ") + id).join("");
+      data.push(`data-indep="${act < 0 ? 1 : 0}" data-npath="${paths.length}" data-nactive="${vs.filter(v => !v[0]).length}"`);
+      const os = [...obs].join(", ");
+      read.push([`${x} ⊥ ${y}${os ? " | " + os : ""}? ${act < 0 ? "yes: every path is blocked" : "no: an active path"}`, act < 0 ? "var(--go)" : "var(--no)"]);
+      if (paths.length) { const v = vs[show]; read.push([`${arrows(paths[show])}: ${v[0] ? `blocked at ${v[1]} (${v[2]})` : "active"}${paths.length > 1 ? ` · ${paths.length} paths` : ""}`, "var(--ink)"]); }
+    }
+  } else if (mode === "mrf") {
+    /* binary MRF: unary potentials and one agree/differ edge potential; every configuration's
+       weight as a bar, the query's = 1 configurations in blue. */
+    const nodes = s.nodes || [], ids = nodes.map(n => n[0]), n = Math.min(ids.length, 4), E = s.edges || [], un = s.unary || {}, pr = s.pair || [2, 1];
+    const W = []; for (let m = 0; m < 1 << n; m++) { const a = {}; ids.slice(0, n).forEach((id, i) => { a[id] = (m >> (n - 1 - i)) & 1; });
+      let w = 1; ids.slice(0, n).forEach(id => { if (un[id]) w *= un[id][a[id]]; }); E.forEach(([u, v]) => { w *= a[u] === a[v] ? pr[0] : pr[1]; });
+      W.push([m, a, w]); }
+    const Z = W.reduce((t2, r) => t2 + r[2], 0), q = s.query || ids[0], num1 = W.reduce((t2, r) => t2 + (r[1][q] ? r[2] : 0), 0);
+    const marg = ids.slice(0, n).map(id => W.reduce((t2, r) => t2 + (r[1][id] ? r[2] : 0), 0) / Z);
+    const net = { nodes, parents: {} }; E.forEach(([u, v]) => { (net.parents[v] = net.parents[v] || []).push(u); });
+    const pos = tfBnPos(net, 22, 118, top + 14, bot - 14);
+    g += tfBnDraw(net, { pos, undirected: true, sub: Object.fromEntries(ids.filter(i => un[i]).map(i => [i, `${un[i][1]}:${un[i][0]}`])) });
+    const bx0 = 138, bw = (Rr + 14 - bx0) / W.length, wm = Math.max(...W.map(r => r[2]));
+    const pb = bot - 14;
+    W.forEach(([m, a, w], i) => { const h = (pb - top - 10) * w / wm * k, x = bx0 + i * bw;
+      g += `<rect x="${f(x + 1.5)}" y="${f(pb - h)}" width="${f(bw - 3)}" height="${f(h)}" fill="${a[q] ? "var(--key)" : "var(--ink-3)"}" fill-opacity="${a[q] ? 0.85 : 0.35}"/>`;
+      if (W.length <= 8) g += T9(x + bw / 2, pb - h - 3, w, "var(--ink-2)", "middle", 9) + T9(x + bw / 2, pb + 11, ids.slice(0, n).map(id => a[id]).join(""), "var(--ink-3)", "middle", 9); });
+    data.push(`data-Z="${Z.toFixed(9)}" data-w="${W.map(r => r[2].toFixed(9)).join(",")}" data-marg="${marg.map(v => v.toFixed(9)).join(",")}"`);
+    const isInt = v => Math.abs(v - Math.round(v)) < 1e-9;
+    read.push([`Z = sum of all ${W.length} weights = ${r3(Z)}`, "var(--ink)"],
+              [`P(${q}=1) = ${isInt(num1) && isInt(Z) ? `${Math.round(num1)}/${Math.round(Z)} = ` : ""}${r3(num1 / Z)}  (blue bars over all)`, "var(--key)"]);
+  } else if (mode === "elim") {
+    /* variable elimination with real factor tables. step = eliminations done so far. Evidence
+       zeroes the rows that contradict it; the answer is normalized only at the end. */
+    const net = s.net || {}, ids = tfBnIds(net), ev = s.ev || {}, order = (s.order || []).filter(i => ids.includes(i));
+    const stp = Math.max(0, Math.min(order.length, Math.round(num(s.step, order.length))));
+    const tab = (scope, fn) => { const t2 = []; for (let m = 0; m < 1 << scope.length; m++) { const a = {}; scope.forEach((v, i) => { a[v] = (m >> (scope.length - 1 - i)) & 1; }); t2.push(fn(a)); } return { scope, t: t2 }; };
+    const at = (F, a) => { let m = 0; F.scope.forEach(v => { m = m * 2 + a[v]; }); return F.t[m]; };
+    const okEv = a => Object.entries(ev).every(([v, x]) => !(v in a) || a[v] === (x ? 1 : 0));
+    let pool = ids.map(id => { const pa = (net.parents || {})[id] || [];
+      return Object.assign(tab([...pa, id], a => okEv(a) ? (a[id] ? tfBnP1(net, id, a) : 1 - tfBnP1(net, id, a)) : 0), { born: -1 }); });
+    const sizes = []; let lastMul = 0, lastScope = [], work = pool;
+    order.forEach((X, si) => { const use = work.filter(F => F.scope.includes(X)), rest = work.filter(F => !F.scope.includes(X));
+      const sc = [...new Set(use.flatMap(F => F.scope))].filter(v => v !== X);
+      const nf = Object.assign(tab(sc, a => [0, 1].reduce((t2, x) => { const b = Object.assign({}, a, { [X]: x }); return t2 + use.reduce((p, F) => p * at(F, b), 1); }, 0)), { born: si });
+      sizes.push(sc.length); work = [...rest, nf];
+      if (si < stp) { pool = work; lastMul = use.length; lastScope = sc; } });
+    const done = new Set(order.slice(0, stp)), left = ids.filter(i => !done.has(i) && !(i in ev));
+    const evA = Object.fromEntries(Object.entries(ev).map(([v, x]) => [v, x ? 1 : 0]));
+    let res = NaN;
+    if (stp === order.length && left.length === 1) { const q = left[0], v = [0, 1].map(x => pool.reduce((p, F) => p * at(F, Object.assign({}, evA, { [q]: x })), 1)); res = v[1] / (v[0] + v[1]); }
+    const pos = tfBnPos(net, 22, TF_W - 22, top + 12, bot - 50);
+    g += tfBnDraw(net, { pos, obs: new Set(Object.keys(ev)), fade: done, r: 11 });
+    let x = L - 8, y = bot - 30;
+    pool.forEach(F => { const lab = `φ(${F.scope.join(",") || "∅"})`, w = 10 + 6.2 * [...lab].length, nw = F.born === stp - 1 && stp > 0;
+      if (x + w > Rr + 20) { x = L - 8; y += 20; }
+      g += `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="17" rx="4" fill="${nw ? "var(--gold-soft)" : "none"}" stroke="${nw ? "var(--gold)" : "var(--line)"}"/>` + T9(x + w / 2, y + 12.5, lab, "var(--ink)", "middle", 10);
+      x += w + 4; });
+    const mx = sizes.length ? Math.max(...sizes) : 0;
+    data.push(`data-sizes="${sizes.join(",")}" data-maxscope="${mx}" data-result="${isNaN(res) ? "none" : res.toFixed(9)}"`);
+    read.push([stp === 0 ? `${pool.length} factors, one per table; order ${order.join(", ")}` : `eliminate ${order[stp - 1]}: ${lastMul} factors → φ(${lastScope.join(",") || "∅"}), ${Math.pow(2, lastScope.length)} entries`, "var(--ink)"],
+              [!isNaN(res) ? `P(${left[0]}=1${Object.keys(ev).length ? " | " + Object.entries(ev).map(([i, v]) => `${i}=${v ? 1 : 0}`).join(", ") : ""}) = ${r3(res)} (normalized now)` : `largest new factor on this order: ${mx} variable${mx === 1 ? "" : "s"}`, !isNaN(res) ? "var(--key)" : "var(--gold)"]);
+  } else if (mode === "fb") {
+    /* two-state HMM: filtered (hollow) and smoothed (filled) P(state 1) per step, and the
+       Viterbi path against the step-by-step argmax of the smoothed marginals. */
+    const p0 = num(s.init, 0.5), tr = s.trans || [0.7, 0.3], em = s.emit || [0.8, 0.2], ob = s.obs || [], T = ob.length, nm = s.names || ["0", "1"], on = s.onames || ["0", "1"];
+    const A = (z, z2) => { const p = z ? tr[0] : tr[1]; return z2 ? p : 1 - p; }, B = (z, o) => { const p = z ? em[0] : em[1]; return o ? p : 1 - p; };
+    const al = [], be = [];
+    for (let t2 = 0; t2 < T; t2++) al.push([0, 1].map(z => B(z, ob[t2]) * (t2 === 0 ? (z ? p0 : 1 - p0) : [0, 1].reduce((a, z0) => a + al[t2 - 1][z0] * A(z0, z), 0))));
+    for (let t2 = T - 1; t2 >= 0; t2--) be[t2] = t2 === T - 1 ? [1, 1] : [0, 1].map(z => [0, 1].reduce((a, z2) => a + A(z, z2) * B(z2, ob[t2 + 1]) * be[t2 + 1][z2], 0));
+    const pobs = T ? al[T - 1][0] + al[T - 1][1] : 1, filt = al.map(a => a[1] / (a[0] + a[1])), smo = al.map((a, t2) => a[1] * be[t2][1] / pobs);
+    const dl = [], bp = [];
+    for (let t2 = 0; t2 < T; t2++) { dl.push([0, 1].map(z => { if (t2 === 0) return (z ? p0 : 1 - p0) * B(z, ob[0]);
+      const c = [0, 1].map(z0 => dl[t2 - 1][z0] * A(z0, z)); bp[t2] = bp[t2] || []; bp[t2][z] = c[1] > c[0] ? 1 : 0; return Math.max(...c) * B(z, ob[t2]); })); }
+    const vit = []; if (T) { vit[T - 1] = dl[T - 1][1] > dl[T - 1][0] ? 1 : 0; for (let t2 = T - 1; t2 > 0; t2--) vit[t2 - 1] = bp[t2][vit[t2]]; }
+    const pathP = z => z.reduce((p, zz, t2) => p * (t2 === 0 ? (zz ? p0 : 1 - p0) : A(z[t2 - 1], zz)) * B(zz, ob[t2]), 1);
+    const amax = smo.map(v => v > 0.5 ? 1 : 0), show = s.show || "all";
+    const cw = (Rr - L) / Math.max(1, T), y0 = top + 46, yb = bot - 14;
+    g += `<line x1="${L}" y1="${f(yb - (yb - y0) / 2)}" x2="${Rr}" y2="${f(yb - (yb - y0) / 2)}" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+    for (let t2 = 0; t2 < T; t2++) { const cx = L + (t2 + 0.5) * cw, bw = Math.min(22, cw / 3);
+      { const hs = (yb - y0) * smo[t2] * k, hf = (yb - y0) * filt[t2] * k;
+        if (show !== "viterbi") g += `<rect x="${f(cx - bw - 1)}" y="${f(yb - hf)}" width="${f(bw)}" height="${f(hf)}" fill="none" stroke="var(--key)" stroke-width="1.4"/>`;
+        if (show !== "filter") g += `<rect x="${f(cx + 1)}" y="${f(yb - hs)}" width="${f(bw)}" height="${f(hs)}" fill="var(--key)" fill-opacity="0.85"/>`; }
+      g += T9(cx, yb + 11, on[ob[t2]], ob[t2] ? "var(--ink-3)" : "var(--no)", "middle", 9);
+      if (show !== "filter") [1, 0].forEach((z, row) => { const yy = top + 8 + row * 20;
+        g += `<circle cx="${f(cx)}" cy="${f(yy)}" r="7" fill="${vit[t2] === z && show !== "filter" && show !== "smooth" ? "var(--gold-soft)" : "var(--bg)"}" stroke="${amax[t2] === z && show !== "filter" ? "var(--key)" : "var(--line)"}" stroke-width="1.5"/>` + T9(cx, yy + 3, nm[z][0], "var(--ink-2)", "middle", 9); });
+      if (t2 > 0 && show !== "filter" && show !== "smooth") g += `<line x1="${f(cx - cw + 7)}" y1="${f(top + 8 + (1 - vit[t2 - 1]) * 20)}" x2="${f(cx - 7)}" y2="${f(top + 8 + (1 - vit[t2]) * 20)}" stroke="var(--gold)" stroke-width="2"/>`; }
+    const nmz = z => z.map(v => nm[v][0]).join("");
+    data.push(`data-filt="${filt.map(v => v.toFixed(9)).join(",")}" data-smooth="${smo.map(v => v.toFixed(9)).join(",")}" data-pobs="${pobs.toFixed(12)}" data-vit="${vit.join("")}" data-vitp="${pathP(vit).toExponential(9)}" data-amax="${amax.join("")}" data-amaxp="${pathP(amax).toExponential(9)}"`);
+    if (show === "filter") read.push([`filtered P(${nm[1]}): ${filt.map(r3).join(", ")}`, "var(--key)"]);
+    else read.push([`smoothed P(${nm[1]}): ${smo.map(r3).join(", ")}`, "var(--key)"]);
+    if (show === "viterbi" || show === "all") read.push([`Viterbi ${nmz(vit)}: ${r3(pathP(vit) / pobs)} · argmax ${nmz(amax)}: ${r3(pathP(amax) / pobs)}`, "var(--gold)"]);
+    else if (show === "smooth") read.push([`filtered (hollow): ${filt.map(r3).join(", ")}`, "var(--ink)"]);
+  } else if (mode === "gibbs" || mode === "lw") {
+    /* two samplers over a binary net, run with a fixed seed; the running estimate of
+       P(query = 1 | evidence) against the exact value by enumeration (gold). */
+    const net = s.net || {}, ids = tfBnIds(net), ev = s.ev || {}, q = s.query || ids[0], n = Math.max(1, Math.round(num(s.n, 200))), rnd = tfRand(num(s.seed, 7));
+    const [mg, pe] = tfBnMarg(net, ev), exact = mg[q], run = [];
+    let est = NaN, extra = "";
+    if (mode === "gibbs") {
+      const free = ids.filter(i => !(i in ev)), a = {};
+      ids.forEach(i => { a[i] = i in ev ? (ev[i] ? 1 : 0) : ((s.start || {})[i] ? 1 : 0); });
+      let hits = 0, moves = 0;
+      for (let it = 0; it < n; it++) { for (const X of free) { const b1 = Object.assign({}, a, { [X]: 1 }), b0 = Object.assign({}, a, { [X]: 0 });
+          const p1 = tfBnJoint(net, b1), p0 = tfBnJoint(net, b0), pr = p1 + p0 > 0 ? p1 / (p1 + p0) : a[X], nv = rnd() < pr ? 1 : 0;
+          if (nv !== a[X]) moves++; a[X] = nv; }
+        hits += a[q]; run.push(hits / (it + 1)); }
+      est = run[n - 1];
+      data.push(`data-moves="${moves}"`);
+      extra = moves === 0 ? "the chain never moved" : `${moves} flips in ${n} sweeps`;
+    } else {
+      const order = tfBnTopo(net); let sw = 0, sw1 = 0, sw2 = 0;
+      for (let it = 0; it < n; it++) { const a = {}; let w = 1;
+        for (const X of order) { const p = tfBnP1(net, X, a);
+          if (X in ev) { a[X] = ev[X] ? 1 : 0; w *= a[X] ? p : 1 - p; } else a[X] = rnd() < p ? 1 : 0; }
+        sw += w; sw2 += w * w; sw1 += a[q] ? w : 0; run.push(sw > 0 ? sw1 / sw : NaN); }
+      est = run[n - 1];
+      const ess = sw * sw / (sw2 || 1);
+      data.push(`data-meanw="${(sw / n).toFixed(9)}" data-ess="${ess.toFixed(6)}"`);
+      extra = `mean w ${r3(sw / n)} vs P(e) ${r3(pe)} · ESS ${ess < 10 ? r3(ess) : Math.round(ess)} of ${n}`;
+    }
+    const X = i => L + i / Math.max(1, n - 1) * (Rr - L), Y = v => bot - v * (bot - top), m = Math.max(1, Math.round(n * k));
+    g += `<line x1="${L}" y1="${bot}" x2="${Rr}" y2="${bot}" stroke="var(--line)"/><line x1="${L}" y1="${top}" x2="${L}" y2="${bot}" stroke="var(--line)"/>`
+      + T9(L - 4, top + 4, "1", "var(--ink-3)", "end", 9) + T9(L - 4, bot, "0", "var(--ink-3)", "end", 9)
+      + `<line x1="${L}" y1="${f(Y(exact))}" x2="${Rr}" y2="${f(Y(exact))}" stroke="var(--gold)" stroke-dasharray="5 3" stroke-width="1.6"/>`;
+    const pts = []; const stepN = Math.max(1, Math.floor(m / 300));
+    for (let i = 0; i < m; i += stepN) if (isFinite(run[i])) pts.push(`${f(X(i))},${f(Y(run[i]))}`);
+    if (isFinite(run[m - 1])) pts.push(`${f(X(m - 1))},${f(Y(run[m - 1]))}`);
+    g += `<polyline points="${pts.join(" ")}" fill="none" stroke="var(--key)" stroke-width="1.8"/>`;
+    data.push(`data-est="${isFinite(est) ? est.toFixed(9) : "none"}" data-exact="${exact.toFixed(9)}" data-pe="${pe.toFixed(9)}"`);
+    const evs = Object.entries(ev).map(([i, v]) => `${i}=${v ? 1 : 0}`).join(",");
+    read.push([`${n} ${mode === "gibbs" ? "sweeps" : "samples"}: P(${q}=1${evs ? "|" + (evs.length > 16 ? "evidence" : evs) : ""}) ≈ ${isFinite(est) ? r3(est) : "?"}; exact ${r3(exact)}`, "var(--key)"],
+              [extra, mode === "gibbs" && extra === "the chain never moved" ? "var(--no)" : "var(--ink)"]);
+  } else if (mode === "cpt") {
+    const pb = bot - 14;
+    /* CPT entries from counts: the MLE n1/n (hollow) and Laplace (n1 + α)/(n + 2α) (filled) */
+    const rows = s.rows || [], al = Math.max(0, num(s.alpha, 1)), cw = (Rr - L) / Math.max(1, rows.length);
+    const mle = rows.map(([, a, b]) => b > 0 ? a / b : NaN), sm = rows.map(([, a, b]) => (a + al) / (b + 2 * al));
+    const ll = ps => rows.reduce((t2, [, a, b], i) => t2 + (a ? a * Math.log(ps[i]) : 0) + (b - a ? (b - a) * Math.log(1 - ps[i]) : 0), 0);
+    g += `<line x1="${L}" y1="${pb}" x2="${Rr}" y2="${pb}" stroke="var(--line)"/><line x1="${L}" y1="${top}" x2="${Rr}" y2="${top}" stroke="var(--line)" stroke-dasharray="2 3"/>` + T9(L - 3, top + 4, "1", "var(--ink-3)", "end", 9);
+    rows.forEach(([lab, a, b], i) => { const cx = L + (i + 0.5) * cw, bw = Math.min(24, cw / 3), H = pb - top;
+      if (isFinite(mle[i])) g += `<rect x="${f(cx - bw - 1)}" y="${f(pb - H * mle[i] * k)}" width="${f(bw)}" height="${f(H * mle[i] * k)}" fill="none" stroke="var(--ink-3)" stroke-width="1.4"/>`;
+      g += `<rect x="${f(cx + 1)}" y="${f(pb - H * sm[i] * k)}" width="${f(bw)}" height="${f(H * sm[i] * k)}" fill="var(--key)" fill-opacity="0.85"/>`
+        + T9(cx, pb + 11, `${lab} ${a}/${b}`, "var(--ink-2)", "middle", 9); });
+    data.push(`data-mle="${mle.map(v => isFinite(v) ? v.toFixed(9) : "none").join(",")}" data-smooth="${sm.map(v => v.toFixed(9)).join(",")}" data-ll="${ll(mle).toFixed(9)}"`);
+    read.push([`α = ${r3(al)}: (n₁ + α)/(n + 2α); hollow = MLE n₁/n`, "var(--ink)"],
+              [`${al ? "smoothed" : "MLE"}: ${sm.map(r3).join(", ")}`, "var(--key)"]);
   }
   const side = g.match(/<!--side(?::([\d.]+))?-->/);
   let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
@@ -28290,6 +28554,169 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A Bayesian network is a graph plus one table per node: the node's distribution for each setting of its parents. Here a cold and an allergy both cause sneezing. Each node shows its probability of being 1.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bn",
+          "net": {
+           "nodes": [
+            [
+             "C",
+             0.12,
+             0.0
+            ],
+            [
+             "G",
+             0.88,
+             0.0
+            ],
+            [
+             "N",
+             0.5,
+             0.55
+            ]
+           ],
+           "parents": {
+            "C": [],
+            "G": [],
+            "N": [
+             "C",
+             "G"
+            ]
+           },
+           "cpt": {
+            "C": [
+             0.15
+            ],
+            "G": [
+             0.25
+            ],
+            "N": [
+             0.05,
+             0.7,
+             0.8,
+             0.95
+            ]
+           }
+          },
+          "query": "N",
+          "caption": "each node: P(node = 1)"
+         }
+        },
+        {
+         "say": "The graph is the claim that the joint factorizes, $P(c,g,n)=P(c)\\,P(g)\\,P(n\\mid c,g)$. A marginal is a sum of products, one term per parent setting, never a table of all eight cells.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(N=1) = Σ P(c) P(g) P(N=1 | c, g)",
+           "0.0319 + 0.1487 + 0.0900 + 0.0356",
+           "= 0.3063",
+           "4 products from 3 small tables"
+          ],
+          "caption": "P(C=1) = 0.15, P(G=1) = 0.25"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The saving is in the missing edges: one number per row of each table, $\\sum_i 2^{|\\text{pa}_i|}$, against $2^n-1$ for the full joint. This net needs 10; its full joint needs 31.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bn",
+          "net": {
+           "nodes": [
+            [
+             "A",
+             0.1,
+             0.0
+            ],
+            [
+             "B",
+             0.45,
+             0.5
+            ],
+            [
+             "C",
+             0.9,
+             0.0
+            ],
+            [
+             "D",
+             0.1,
+             1.0
+            ],
+            [
+             "E",
+             0.8,
+             1.0
+            ]
+           ],
+           "parents": {
+            "A": [],
+            "B": [
+             "A"
+            ],
+            "C": [],
+            "D": [
+             "A"
+            ],
+            "E": [
+             "B",
+             "C"
+            ]
+           },
+           "cpt": {
+            "A": [
+             0.5
+            ],
+            "B": [
+             0.3,
+             0.6
+            ],
+            "C": [
+             0.4
+            ],
+            "D": [
+             0.2,
+             0.7
+            ],
+            "E": [
+             0.1,
+             0.5,
+             0.6,
+             0.9
+            ]
+           }
+          },
+          "sub": false,
+          "caption": "E has two parents: four rows"
+         },
+         "ask": {
+          "q": "A binary node with three binary parents needs how many free numbers?",
+          "opts": [
+           "8",
+           "4"
+          ],
+          "correct": 0,
+          "why": "One P(node = 1) per parent configuration: 2³ = 8."
+         }
+        },
+        {
+         "say": "An arrow licenses dependence; it does not assert cause. $A\\to B$ and $B\\to A$, each with fitted tables, describe exactly the same joint. What a graph pins down is which independences hold.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "A → B:  P(a) P(b | a)",
+           "B → A:  P(b) P(a | b)",
+           "both equal P(a, b)",
+           "same joint, opposite arrows"
+          ],
+          "caption": "Bayes' rule turns one into the other"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -28388,6 +28815,268 @@ const EMBEDDED={
          "src": "cs228/authored:d-separation",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Which independences does a graph assert? Look at each path and each middle node. A chain or a fork is blocked by observing its middle. A collider runs backwards: blocked UNTIL its middle, or a descendant of it, is observed.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "chain  a → b → c: blocked if b observed",
+           "fork   a ← b → c: blocked if b observed",
+           "collider a → b ← c: blocked unless b",
+           "  or a descendant of b is observed"
+          ],
+          "caption": "d-separation's three cases"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With nothing observed, the only path from cold to allergy passes through the collider N, so it is blocked: the two causes are independent.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dsep",
+          "net": {
+           "nodes": [
+            [
+             "C",
+             0.12,
+             0.0
+            ],
+            [
+             "G",
+             0.88,
+             0.0
+            ],
+            [
+             "N",
+             0.5,
+             0.55
+            ],
+            [
+             "T",
+             0.5,
+             1.0
+            ]
+           ],
+           "parents": {
+            "C": [],
+            "G": [],
+            "N": [
+             "C",
+             "G"
+            ],
+            "T": [
+             "N"
+            ]
+           },
+           "cpt": {
+            "C": [
+             0.15
+            ],
+            "G": [
+             0.25
+            ],
+            "N": [
+             0.05,
+             0.7,
+             0.8,
+             0.95
+            ],
+            "T": [
+             0.1,
+             0.85
+            ]
+           }
+          },
+          "x": "C",
+          "y": "G",
+          "obs": [],
+          "caption": "red rim: where the path is blocked"
+         }
+        },
+        {
+         "say": "Observe only the tissues, T: a descendant of the collider. That opens the path. Buying tissues is partial news about sneezing, and a cold and an allergy now compete to explain it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dsep",
+          "net": {
+           "nodes": [
+            [
+             "C",
+             0.12,
+             0.0
+            ],
+            [
+             "G",
+             0.88,
+             0.0
+            ],
+            [
+             "N",
+             0.5,
+             0.55
+            ],
+            [
+             "T",
+             0.5,
+             1.0
+            ]
+           ],
+           "parents": {
+            "C": [],
+            "G": [],
+            "N": [
+             "C",
+             "G"
+            ],
+            "T": [
+             "N"
+            ]
+           },
+           "cpt": {
+            "C": [
+             0.15
+            ],
+            "G": [
+             0.25
+            ],
+            "N": [
+             0.05,
+             0.7,
+             0.8,
+             0.95
+            ],
+            "T": [
+             0.1,
+             0.85
+            ]
+           }
+          },
+          "x": "C",
+          "y": "G",
+          "obs": [
+           "T"
+          ],
+          "caption": "gold: observed; green: an active path"
+         },
+         "ask": {
+          "q": "In C → N ← G with N → T, you observe T. Are C and G independent?",
+          "opts": [
+           "no: T opens the collider",
+           "yes: N itself is not observed"
+          ],
+          "correct": 0,
+          "why": "Observing a collider's descendant unblocks the collider, just as observing it does."
+         }
+        },
+        {
+         "say": "Explaining away, in numbers. Sneezing raises the chance of a cold from 0.15 to 0.410. Then learn the allergy is real: it accounts for the sneezing, and a cold falls to 0.193.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bn",
+          "net": {
+           "nodes": [
+            [
+             "C",
+             0.12,
+             0.0
+            ],
+            [
+             "G",
+             0.88,
+             0.0
+            ],
+            [
+             "N",
+             0.5,
+             0.55
+            ]
+           ],
+           "parents": {
+            "C": [],
+            "G": [],
+            "N": [
+             "C",
+             "G"
+            ]
+           },
+           "cpt": {
+            "C": [
+             0.15
+            ],
+            "G": [
+             0.25
+            ],
+            "N": [
+             0.05,
+             0.7,
+             0.8,
+             0.95
+            ]
+           }
+          },
+          "ev": {
+           "N": 1
+          },
+          "query": "C",
+          "caption": "given N = 1"
+         }
+        },
+        {
+         "say": "Without the sneeze as evidence, learning about the allergy says nothing about a cold: $P(C{=}1\\mid G{=}1)$ is the prior 0.15 exactly. Only the shared effect couples them.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bn",
+          "net": {
+           "nodes": [
+            [
+             "C",
+             0.12,
+             0.0
+            ],
+            [
+             "G",
+             0.88,
+             0.0
+            ],
+            [
+             "N",
+             0.5,
+             0.55
+            ]
+           ],
+           "parents": {
+            "C": [],
+            "G": [],
+            "N": [
+             "C",
+             "G"
+            ]
+           },
+           "cpt": {
+            "C": [
+             0.15
+            ],
+            "G": [
+             0.25
+            ],
+            "N": [
+             0.05,
+             0.7,
+             0.8,
+             0.95
+            ]
+           }
+          },
+          "ev": {
+           "N": 1,
+           "G": 1
+          },
+          "query": "C",
+          "caption": "given N = 1 and G = 1: the cold is explained away"
+         }
         }
        ]
       }
@@ -28500,6 +29189,105 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A Markov random field drops the arrows: a non-negative potential on each clique, and $P(x)=\\frac{1}{Z}\\prod_c\\phi_c(x_c)$. Here Y prefers 1 at 3 : 1, and each edge scores 3 for agreement, 1 for not. Each bar is one configuration's weight.",
+         "fig": {
+          "kind": "algo",
+          "mode": "mrf",
+          "nodes": [
+           [
+            "X",
+            0.0,
+            0.5
+           ],
+           [
+            "Y",
+            0.5,
+            0.5
+           ],
+           [
+            "Z",
+            1.0,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "X",
+            "Y"
+           ],
+           [
+            "Y",
+            "Z"
+           ]
+          ],
+          "unary": {
+           "Y": [
+            1,
+            3
+           ]
+          },
+          "pair": [
+           3,
+           1
+          ],
+          "query": "X",
+          "caption": "blue: the configurations with X = 1"
+         }
+        },
+        {
+         "say": "The partition function $Z$ sums every configuration's weight: here 64. Then $P(X{=}1)=40/64$. X has no potential of its own; it is pulled toward 1 through the edge it shares with Y.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "weight(x, y, z) = φ(y) · ψ(x, y) · ψ(y, z)",
+           "Z = sum of 8 weights = 64",
+           "X = 1 configurations: 40",
+           "P(X=1) = 40/64 = 0.625"
+          ],
+          "caption": "φ(Y=1) = 3, ψ = 3 if equal else 1"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A potential is a weight, not a probability: its entries need not sum to 1 and no single one is a marginal. A Bayesian network needs no $Z$ because each of its factors is already a distribution.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "BN factor: P(x | pa), each row sums to 1",
+           "MRF potential: any non-negative numbers",
+           "Z = Σ over every configuration",
+           "computing Z is as hard as inference"
+          ],
+          "caption": "why a normalizer appears"
+         },
+         "ask": {
+          "q": "An edge potential has entries 3 and 1. Read on its own, that says",
+          "opts": [
+           "agreement is weighted 3 times disagreement",
+           "P(agree) = 3/4"
+          ],
+          "correct": 0,
+          "why": "Potentials are relative weights; a probability appears only after multiplying everything and dividing by Z."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Most models are written log-linearly, $P(x)\\propto\\exp(\\sum_k w_k f_k(x))$: each feature that fires multiplies the weight by $e^{w_k}$. The weights are unconstrained, and learning them is convex, but each gradient step needs an inference.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "φ = e^w  for each firing feature",
+           "w = ln 3 ≈ 1.099 ↔ agreement scores 3",
+           "∂ log-lik/∂w = data count − model expectation",
+           "the expectation costs one inference"
+          ],
+          "caption": "log-linear form"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -28598,6 +29386,243 @@ const EMBEDDED={
          "src": "cs228/authored:markov-blanket",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A node's Markov blanket is the set that shields it from everything else. Directed, it is the parents, the children, AND the children's other parents. Here R is in X's blanket only as K2's co-parent; S is outside.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bn",
+          "net": {
+           "nodes": [
+            [
+             "P",
+             0.15,
+             0.0
+            ],
+            [
+             "Q",
+             0.55,
+             0.0
+            ],
+            [
+             "X",
+             0.35,
+             0.5
+            ],
+            [
+             "R",
+             0.85,
+             0.5
+            ],
+            [
+             "K1",
+             0.1,
+             1.0
+            ],
+            [
+             "K2",
+             0.6,
+             1.0
+            ],
+            [
+             "S",
+             0.95,
+             1.0
+            ]
+           ],
+           "parents": {
+            "P": [],
+            "Q": [],
+            "X": [
+             "P",
+             "Q"
+            ],
+            "R": [],
+            "K1": [
+             "X"
+            ],
+            "K2": [
+             "X",
+             "R"
+            ],
+            "S": [
+             "R"
+            ]
+           },
+           "cpt": {
+            "P": [
+             0.5
+            ],
+            "Q": [
+             0.5
+            ],
+            "X": [
+             0.2,
+             0.5,
+             0.6,
+             0.9
+            ],
+            "R": [
+             0.4
+            ],
+            "K1": [
+             0.3,
+             0.8
+            ],
+            "K2": [
+             0.1,
+             0.5,
+             0.6,
+             0.9
+            ],
+            "S": [
+             0.2,
+             0.7
+            ]
+           }
+          },
+          "blanket": "X",
+          "sub": false,
+          "caption": "red rim: X; green: its blanket"
+         }
+        },
+        {
+         "say": "Why co-parents: observing K2 makes its parents X and R dependent, the collider again. Leave R out and a sampler's 'full conditional' for X is silently wrong.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(x | rest) ∝ P(x | P, Q)",
+           "  × P(K1 | x) × P(K2 | x, R)",
+           "every other factor cancels",
+           "so: parents, children, co-parents"
+          ],
+          "caption": "the blanket is what survives the cancellation"
+         },
+         "ask": {
+          "q": "A node has one parent, two children, and one child has another parent. Its blanket has",
+          "opts": [
+           "4 nodes",
+           "3 nodes"
+          ],
+          "correct": 0,
+          "why": "Parent + two children + the co-parent: the co-parent is there because the shared child, once known, couples the two parents."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Moralization turns a Bayesian network undirected: marry every pair of co-parents, then drop the arrows. Its separations are all true, but the marriage edges give up the independences only a collider could express.",
+         "fig": {
+          "kind": "algo",
+          "mode": "bn",
+          "net": {
+           "nodes": [
+            [
+             "P",
+             0.15,
+             0.0
+            ],
+            [
+             "Q",
+             0.55,
+             0.0
+            ],
+            [
+             "X",
+             0.35,
+             0.5
+            ],
+            [
+             "R",
+             0.85,
+             0.5
+            ],
+            [
+             "K1",
+             0.1,
+             1.0
+            ],
+            [
+             "K2",
+             0.6,
+             1.0
+            ],
+            [
+             "S",
+             0.95,
+             1.0
+            ]
+           ],
+           "parents": {
+            "P": [],
+            "Q": [],
+            "X": [
+             "P",
+             "Q"
+            ],
+            "R": [],
+            "K1": [
+             "X"
+            ],
+            "K2": [
+             "X",
+             "R"
+            ],
+            "S": [
+             "R"
+            ]
+           },
+           "cpt": {
+            "P": [
+             0.5
+            ],
+            "Q": [
+             0.5
+            ],
+            "X": [
+             0.2,
+             0.5,
+             0.6,
+             0.9
+            ],
+            "R": [
+             0.4
+            ],
+            "K1": [
+             0.3,
+             0.8
+            ],
+            "K2": [
+             0.1,
+             0.5,
+             0.6,
+             0.9
+            ],
+            "S": [
+             0.2,
+             0.7
+            ]
+           }
+          },
+          "moral": true,
+          "sub": false,
+          "caption": "dashed gold: the marriages"
+         }
+        },
+        {
+         "say": "Undirected separation has no special case: $X$ and $Y$ are independent given $Z$ when deleting $Z$ disconnects them. No colliders, so no explaining away: that is what moralizing loses.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "delete the observed nodes",
+           "still connected? → may depend",
+           "disconnected? → independent",
+           "undirected blanket = the neighbours"
+          ],
+          "caption": "separation in an MRF"
+         },
+         "steps": 4
         }
        ]
       }
@@ -28711,6 +29736,295 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Variable elimination never builds the joint. To remove $X$: multiply the factors mentioning $X$, sum $X$ out, put the new factor back. On a chain, left to right, each step is tiny: $P(Y_2{=}1)=0.5$, then $P(Y_3{=}1)=0.45$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(Y₁=1) = 0.6, next = 1 w.p. 0.7 after 1, 0.2 after 0",
+           "P(Y₂=1) = 0.6·0.7 + 0.4·0.2 = 0.5",
+           "P(Y₃=1) = 0.5·0.7 + 0.5·0.2 = 0.45",
+           "two-entry factors, never a table of 8"
+          ],
+          "caption": "a three-node chain"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The ORDER sets the cost. A hub H with four children: eliminate the leaves first and every new factor is small. Drag the steps and watch the factor pool (gold: just created).",
+         "fig": {
+          "kind": "algo",
+          "mode": "elim",
+          "net": {
+           "nodes": [
+            [
+             "H",
+             0.5,
+             0.0
+            ],
+            [
+             "L1",
+             0.05,
+             1.0
+            ],
+            [
+             "L2",
+             0.35,
+             1.0
+            ],
+            [
+             "L3",
+             0.65,
+             1.0
+            ],
+            [
+             "L4",
+             0.95,
+             1.0
+            ]
+           ],
+           "parents": {
+            "H": [],
+            "L1": [
+             "H"
+            ],
+            "L2": [
+             "H"
+            ],
+            "L3": [
+             "H"
+            ],
+            "L4": [
+             "H"
+            ]
+           },
+           "cpt": {
+            "H": [
+             0.3
+            ],
+            "L1": [
+             0.2,
+             0.9
+            ],
+            "L2": [
+             0.1,
+             0.6
+            ],
+            "L3": [
+             0.3,
+             0.8
+            ],
+            "L4": [
+             0.25,
+             0.7
+            ]
+           }
+          },
+          "order": [
+           "L4",
+           "L3",
+           "L2",
+           "H"
+          ],
+          "step": 0,
+          "caption": "leaves first",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 4,
+           "step": 1,
+           "label": "eliminations"
+          }
+         }
+        },
+        {
+         "say": "Now eliminate the hub first: its factor must mention all four children at once, 16 entries. Same answer, much bigger table; the best order's largest factor is the treewidth, and finding it is NP-hard.",
+         "fig": {
+          "kind": "algo",
+          "mode": "elim",
+          "net": {
+           "nodes": [
+            [
+             "H",
+             0.5,
+             0.0
+            ],
+            [
+             "L1",
+             0.05,
+             1.0
+            ],
+            [
+             "L2",
+             0.35,
+             1.0
+            ],
+            [
+             "L3",
+             0.65,
+             1.0
+            ],
+            [
+             "L4",
+             0.95,
+             1.0
+            ]
+           ],
+           "parents": {
+            "H": [],
+            "L1": [
+             "H"
+            ],
+            "L2": [
+             "H"
+            ],
+            "L3": [
+             "H"
+            ],
+            "L4": [
+             "H"
+            ]
+           },
+           "cpt": {
+            "H": [
+             0.3
+            ],
+            "L1": [
+             0.2,
+             0.9
+            ],
+            "L2": [
+             0.1,
+             0.6
+            ],
+            "L3": [
+             0.3,
+             0.8
+            ],
+            "L4": [
+             0.25,
+             0.7
+            ]
+           }
+          },
+          "order": [
+           "H",
+           "L4",
+           "L3",
+           "L2"
+          ],
+          "step": 0,
+          "caption": "hub first",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 4,
+           "step": 1,
+           "label": "eliminations"
+          }
+         },
+         "ask": {
+          "q": "Eliminating H first from the hub builds a factor over",
+          "opts": [
+           "L1, L2, L3, L4",
+           "H alone"
+          ],
+          "correct": 0,
+          "why": "Every factor mentioning H is multiplied, and H's children all appear in them; summing H out leaves all four."
+         }
+        },
+        {
+         "say": "Evidence zeroes the rows that contradict it; normalize only at the end. Given $L_2{=}1$, $P(L_1{=}1)$ rises from 0.410 to 0.704, because L2 is news about the hub.",
+         "fig": {
+          "kind": "algo",
+          "mode": "elim",
+          "net": {
+           "nodes": [
+            [
+             "H",
+             0.5,
+             0.0
+            ],
+            [
+             "L1",
+             0.05,
+             1.0
+            ],
+            [
+             "L2",
+             0.35,
+             1.0
+            ],
+            [
+             "L3",
+             0.65,
+             1.0
+            ],
+            [
+             "L4",
+             0.95,
+             1.0
+            ]
+           ],
+           "parents": {
+            "H": [],
+            "L1": [
+             "H"
+            ],
+            "L2": [
+             "H"
+            ],
+            "L3": [
+             "H"
+            ],
+            "L4": [
+             "H"
+            ]
+           },
+           "cpt": {
+            "H": [
+             0.3
+            ],
+            "L1": [
+             0.2,
+             0.9
+            ],
+            "L2": [
+             0.1,
+             0.6
+            ],
+            "L3": [
+             0.3,
+             0.8
+            ],
+            "L4": [
+             0.25,
+             0.7
+            ]
+           }
+          },
+          "order": [
+           "L4",
+           "L3",
+           "H"
+          ],
+          "ev": {
+           "L2": 1
+          },
+          "caption": "evidence L2 = 1"
+         },
+         "ask": {
+          "q": "Halfway through elimination a factor is (0.3, 0.1). You should",
+          "opts": [
+           "leave it: only the final factor is normalized",
+           "rescale it to (0.75, 0.25)"
+          ],
+          "correct": 0,
+          "why": "Intermediate factors are not distributions; rescaling one changes its weight against the others' and the result."
+         }
+        }
        ]
       },
       {
@@ -28809,6 +30123,127 @@ const EMBEDDED={
          "src": "cs228/authored:forward-algorithm",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A student is focused or distracted each week, and each week's quiz comes back good or bad. The forward pass gives FILTERED beliefs, $P(z_t\\mid o_{1:t})$: evidence so far. Hollow bars are P(focused).",
+         "fig": {
+          "kind": "algo",
+          "mode": "fb",
+          "init": 0.7,
+          "trans": [
+           0.85,
+           0.25
+          ],
+          "emit": [
+           0.9,
+           0.35
+          ],
+          "obs": [
+           1,
+           1,
+           0,
+           1
+          ],
+          "names": [
+           "distracted",
+           "focused"
+          ],
+          "onames": [
+           "bad",
+           "good"
+          ],
+          "show": "filter",
+          "caption": "focused 0.7 at the start; stays focused 0.85"
+         }
+        },
+        {
+         "say": "SMOOTHING uses all the evidence, $P(z_t\\mid o_{1:T})$, and needs a backward pass too. The good quiz in week 4 makes week 3's distraction less likely after the fact.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fb",
+          "init": 0.7,
+          "trans": [
+           0.85,
+           0.25
+          ],
+          "emit": [
+           0.9,
+           0.35
+          ],
+          "obs": [
+           1,
+           1,
+           0,
+           1
+          ],
+          "names": [
+           "distracted",
+           "focused"
+          ],
+          "onames": [
+           "bad",
+           "good"
+          ],
+          "show": "smooth",
+          "caption": "filled: smoothed; hollow: filtered"
+         },
+         "ask": {
+          "q": "Filtering and smoothing differ for week 3 because",
+          "opts": [
+           "smoothing also uses week 4's quiz",
+           "smoothing uses a different transition table"
+          ],
+          "correct": 0,
+          "why": "Filtering stops at week 3's evidence; smoothing conditions on the whole sequence."
+         }
+        },
+        {
+         "say": "The most likely SEQUENCE is not the sequence of most likely states. Smoothing puts week 3 at 0.486 focused, so step-by-step reads f f d f; Viterbi's f f f f is 2.96 times as probable, because switching twice is costly.",
+         "fig": {
+          "kind": "algo",
+          "mode": "fb",
+          "init": 0.7,
+          "trans": [
+           0.85,
+           0.25
+          ],
+          "emit": [
+           0.9,
+           0.35
+          ],
+          "obs": [
+           1,
+           1,
+           0,
+           1
+          ],
+          "names": [
+           "distracted",
+           "focused"
+          ],
+          "onames": [
+           "bad",
+           "good"
+          ],
+          "show": "viterbi",
+          "caption": "gold path: Viterbi; blue rims: step-by-step argmax"
+         }
+        },
+        {
+         "say": "The forward recursion, linear in the length where listing paths is exponential. Viterbi is the same recursion with max in place of the sum, plus back-pointers.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "α₁(z) = P(z) P(o₁ | z)",
+           "α_{t+1}(z′) = P(o_{t+1} | z′) Σ_z α_t(z) P(z′ | z)",
+           "P(o_{1:T}) = Σ_z α_T(z)",
+           "Viterbi: Σ → max, keep the argmax"
+          ],
+          "caption": "forward, and Viterbi"
+         },
+         "steps": 4
         }
        ]
       }
@@ -28921,6 +30356,177 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Gibbs sampling: fix the evidence, then redraw one variable at a time from its full conditional given all the others. Here we observe tissues and ask about a cold. Drag the sweeps: the running estimate settles on the exact answer (gold).",
+         "fig": {
+          "kind": "algo",
+          "mode": "gibbs",
+          "net": {
+           "nodes": [
+            [
+             "C",
+             0.12,
+             0.0
+            ],
+            [
+             "G",
+             0.88,
+             0.0
+            ],
+            [
+             "N",
+             0.5,
+             0.55
+            ],
+            [
+             "T",
+             0.5,
+             1.0
+            ]
+           ],
+           "parents": {
+            "C": [],
+            "G": [],
+            "N": [
+             "C",
+             "G"
+            ],
+            "T": [
+             "N"
+            ]
+           },
+           "cpt": {
+            "C": [
+             0.15
+            ],
+            "G": [
+             0.25
+            ],
+            "N": [
+             0.05,
+             0.7,
+             0.8,
+             0.95
+            ],
+            "T": [
+             0.1,
+             0.85
+            ]
+           }
+          },
+          "ev": {
+           "T": 1
+          },
+          "query": "C",
+          "n": 300,
+          "seed": 4,
+          "caption": "running estimate of P(C=1 | T=1)",
+          "control": {
+           "field": "n",
+           "min": 10,
+           "max": 5000,
+           "step": 10,
+           "label": "sweeps"
+          }
+         }
+        },
+        {
+         "say": "One full conditional by hand: N, with C=0, G=1, T=1. Only N's own table and its child's survive: 0.595 against 0.030, so $P(N{=}1\\mid\\cdot)=0.952$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "P(n | rest) ∝ P(n | C=0, G=1) P(T=1 | n)",
+           "n=1: 0.7 × 0.85 = 0.595",
+           "n=0: 0.3 × 0.1 = 0.030",
+           "P(N=1 | ·) = 0.595/0.625 = 0.952"
+          ],
+          "caption": "the Markov blanket is all it reads"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The sweeps form a Markov chain whose stationary distribution is the posterior. A deterministic constraint breaks it: with X₃ = X₁ XOR X₂ observed, changing one parent alone is impossible, so the chain never moves.",
+         "fig": {
+          "kind": "algo",
+          "mode": "gibbs",
+          "net": {
+           "nodes": [
+            [
+             "X1",
+             0.15,
+             0.0
+            ],
+            [
+             "X2",
+             0.85,
+             0.0
+            ],
+            [
+             "X3",
+             0.5,
+             1.0
+            ]
+           ],
+           "parents": {
+            "X1": [],
+            "X2": [],
+            "X3": [
+             "X1",
+             "X2"
+            ]
+           },
+           "cpt": {
+            "X1": [
+             0.5
+            ],
+            "X2": [
+             0.5
+            ],
+            "X3": [
+             0,
+             1,
+             1,
+             0
+            ]
+           }
+          },
+          "ev": {
+           "X3": 1
+          },
+          "query": "X1",
+          "n": 300,
+          "seed": 2,
+          "start": {
+           "X1": 1
+          },
+          "caption": "stuck at its start; exact answer 0.5"
+         },
+         "ask": {
+          "q": "A Gibbs chain over a model with a noiseless XOR constraint will",
+          "opts": [
+           "stay in one region and give the wrong answer",
+           "converge, only more slowly"
+          ],
+          "correct": 0,
+          "why": "Every single-variable move out of the start has probability 0: the chain is not irreducible, and no run length fixes that."
+         }
+        },
+        {
+         "say": "In practice: discard a burn-in, since early states remember the start; and remember successive states are correlated, so 5,000 sweeps are worth fewer independent draws.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "start anywhere consistent with evidence",
+           "sweep: redraw each free variable",
+           "discard the burn-in",
+           "estimate = share of kept states"
+          ],
+          "caption": "one Gibbs run"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -29019,6 +30625,214 @@ const EMBEDDED={
          "src": "cs228/authored:likelihood-weighting",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Likelihood weighting draws independent samples: fix the evidence, sample the rest from their tables in topological order, and weight each sample by the evidence's own probabilities. Drag the samples.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lw",
+          "net": {
+           "nodes": [
+            [
+             "C",
+             0.12,
+             0.0
+            ],
+            [
+             "G",
+             0.88,
+             0.0
+            ],
+            [
+             "N",
+             0.5,
+             0.55
+            ],
+            [
+             "T",
+             0.5,
+             1.0
+            ]
+           ],
+           "parents": {
+            "C": [],
+            "G": [],
+            "N": [
+             "C",
+             "G"
+            ],
+            "T": [
+             "N"
+            ]
+           },
+           "cpt": {
+            "C": [
+             0.15
+            ],
+            "G": [
+             0.25
+            ],
+            "N": [
+             0.05,
+             0.7,
+             0.8,
+             0.95
+            ],
+            "T": [
+             0.1,
+             0.85
+            ]
+           }
+          },
+          "ev": {
+           "T": 1
+          },
+          "query": "C",
+          "n": 100,
+          "seed": 6,
+          "caption": "weighted running estimate of P(C=1 | T=1)",
+          "control": {
+           "field": "n",
+           "min": 10,
+           "max": 5000,
+           "step": 10,
+           "label": "samples"
+          }
+         }
+        },
+        {
+         "say": "The expected weight IS the probability of the evidence: each sample's weight is $P(T{=}1\\mid n)$, and averaging over the prior gives $P(T{=}1)=0.3297$. That is why dividing by the total weight normalizes.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "weight = Π P(eᵢ | parents) over evidence",
+           "N=1 sample: 0.85;  N=0 sample: 0.1",
+           "E[weight] = P(T=1) = 0.3297",
+           "estimate = Σ w·[C=1] / Σ w"
+          ],
+          "caption": "no sample is ever rejected"
+         },
+         "steps": 4
+        },
+        {
+         "say": "It degrades with surprising evidence. Five children all say 1 about a rare root: the few samples where R=1 carry nearly all the weight, and the effective sample size collapses.",
+         "fig": {
+          "kind": "algo",
+          "mode": "lw",
+          "net": {
+           "nodes": [
+            [
+             "R",
+             0.5,
+             0.0
+            ],
+            [
+             "K1",
+             0.0,
+             1.0
+            ],
+            [
+             "K2",
+             0.25,
+             1.0
+            ],
+            [
+             "K3",
+             0.5,
+             1.0
+            ],
+            [
+             "K4",
+             0.75,
+             1.0
+            ],
+            [
+             "K5",
+             1.0,
+             1.0
+            ]
+           ],
+           "parents": {
+            "R": [],
+            "K1": [
+             "R"
+            ],
+            "K2": [
+             "R"
+            ],
+            "K3": [
+             "R"
+            ],
+            "K4": [
+             "R"
+            ],
+            "K5": [
+             "R"
+            ]
+           },
+           "cpt": {
+            "R": [
+             0.04
+            ],
+            "K1": [
+             0.15,
+             0.85
+            ],
+            "K2": [
+             0.15,
+             0.85
+            ],
+            "K3": [
+             0.15,
+             0.85
+            ],
+            "K4": [
+             0.15,
+             0.85
+            ],
+            "K5": [
+             0.15,
+             0.85
+            ]
+           }
+          },
+          "ev": {
+           "K1": 1,
+           "K2": 1,
+           "K3": 1,
+           "K4": 1,
+           "K5": 1
+          },
+          "query": "R",
+          "n": 2000,
+          "seed": 3,
+          "caption": "P(R=1) = 0.04 a priori"
+         },
+         "ask": {
+          "q": "Evidence at the bottom of a network affects the draws ABOVE it",
+          "opts": [
+           "only through the weights",
+           "by changing the sampled values"
+          ],
+          "correct": 0,
+          "why": "Ancestors are sampled from their priors as if nothing were observed; the evidence only reweights."
+         }
+        },
+        {
+         "say": "The steps, for one weighted sample. Rejection sampling is the special case that throws away every sample disagreeing with the evidence.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "w = 1; visit nodes in topological order",
+           "evidence node: fix it, w ×= P(e | parents)",
+           "other node: draw from P(x | parents)",
+           "keep (sample, w)"
+          ],
+          "caption": "likelihood weighting"
+         },
+         "steps": 4
         }
        ]
       }
@@ -29131,6 +30945,90 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "With complete data, the log-likelihood splits into one term per variable per parent configuration, so each table entry is its own count ratio. Hollow bars: the maximum-likelihood $n_1/n$ for each parent setting of one node.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cpt",
+          "rows": [
+           [
+            "00",
+            2,
+            16
+           ],
+           [
+            "01",
+            5,
+            8
+           ],
+           [
+            "10",
+            2,
+            2
+           ],
+           [
+            "11",
+            0,
+            4
+           ]
+          ],
+          "alpha": 0,
+          "caption": "counts n₁/n per parent setting; α = 0 is the MLE"
+         }
+        },
+        {
+         "say": "The denominators split the data: 30 rows across four settings leave two settings with 2 and 4 rows. Their MLEs are 1.000 and 0.000, certainty from a handful of rows.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "log L = Σ_rows Σ_i log P(xᵢ | paᵢ)",
+           "= Σ_i Σ_config [n₁ log θ + n₀ log(1 − θ)]",
+           "each bracket peaks at θ = n₁/n",
+           "here: log L = -11.321"
+          ],
+          "caption": "why no optimizer is needed"
+         },
+         "ask": {
+          "q": "Fitting a Bayesian network to COMPLETE data needs no iterative optimizer because",
+          "opts": [
+           "the likelihood splits into one count ratio per entry",
+           "the likelihood is linear"
+          ],
+          "correct": 0,
+          "why": "Each entry's term involves only its own parameter, and its maximum is the count ratio."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Each added binary parent doubles the settings and halves the data behind each entry: data fragmentation, the practical reason networks are kept sparse.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "k binary parents: 2ᵏ settings",
+           "30 rows, k = 2: about 8 per setting",
+           "k = 4: about 2 per setting",
+           "k = 6: most settings unseen"
+          ],
+          "caption": "fragmentation"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With MISSING values none of this holds: the likelihood stops splitting. EM fills in the missing values with expectations, refits by counts, and repeats, reaching a local optimum.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E: expected counts under current θ",
+           "M: θ = expected n₁ / expected n",
+           "repeat until log L stops rising",
+           "only a local optimum"
+          ],
+          "caption": "expectation–maximization"
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -29229,6 +31127,114 @@ const EMBEDDED={
          "src": "cs228/authored:smoothing",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "An MLE of 0 is fatal: one zero factor makes a whole joint 0, calling an ordinary case impossible. Laplace smoothing adds $\\alpha$ pseudo-counts to each outcome. Drag $\\alpha$ and watch the thin settings move most.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cpt",
+          "rows": [
+           [
+            "00",
+            2,
+            16
+           ],
+           [
+            "01",
+            5,
+            8
+           ],
+           [
+            "10",
+            2,
+            2
+           ],
+           [
+            "11",
+            0,
+            4
+           ]
+          ],
+          "alpha": 1,
+          "caption": "filled: smoothed; hollow: MLE",
+          "control": {
+           "field": "alpha",
+           "min": 0,
+           "max": 5,
+           "step": 0.5,
+           "label": "α"
+          }
+         }
+        },
+        {
+         "say": "At $\\alpha=1$ a binary entry is $(n_1+1)/(n+2)$: the 2-of-2 setting drops from 1 to 0.75 and the 0-of-4 setting rises from 0 to 0.167. Nothing is ever 0 or 1 again.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "θ̂ = (n₁ + α) / (n + 2α)",
+           "2 of 2:  3/4 = 0.750",
+           "0 of 4:  1/6 = 0.167",
+           "5 of 8:  6/10 = 0.600"
+          ],
+          "caption": "α = 1"
+         },
+         "steps": 4
+        },
+        {
+         "say": "It is not a hack: it is the posterior mean under a Beta($\\alpha,\\alpha$) prior, $\\alpha$ imaginary rows of each outcome. The prior's weight is fixed while data grows, so it fades: 5 of 8 gives 0.600, 500 of 800 gives 0.6247.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "prior Beta(α, α), data n₁ of n",
+           "posterior Beta(α + n₁, α + n − n₁)",
+           "its mean: (n₁ + α)/(n + 2α)",
+           "large n: → n₁/n"
+          ],
+          "caption": "the Bayesian reading"
+         },
+         "ask": {
+          "q": "Laplace smoothing at $\\alpha=1$ moves which estimate more?",
+          "opts": [
+           "one resting on 3 rows",
+           "one resting on 3,000 rows"
+          ],
+          "correct": 0,
+          "why": "The two pseudo-counts are fixed; against 3 rows they are a large share, against 3,000 almost none."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Choose $\\alpha$ by how much you trust the data's settings: smaller is a weaker prior. It regularizes exactly the fragmented entries that need it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "cpt",
+          "rows": [
+           [
+            "00",
+            2,
+            16
+           ],
+           [
+            "01",
+            5,
+            8
+           ],
+           [
+            "10",
+            2,
+            2
+           ],
+           [
+            "11",
+            0,
+            4
+           ]
+          ],
+          "alpha": 3,
+          "caption": "α = 3: a strong prior pulls every entry toward 1/2"
+         }
         }
        ]
       }
