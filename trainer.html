@@ -2795,6 +2795,327 @@ function tfLearn(s, t) {
      aria-label="${tfEsc(s.caption || "a machine-learning picture")}"`, s.caption);
 }
 
+/* ---- algo: CS 161's figure. One drawing per kind of argument the course makes.
+     growth     curves built from terms (c, "n2") — n, n log n, n², 2ⁿ, log₂ n! — up to N,
+                and for two curves the n₀ after which the first stays under the second
+     rtree      the recursion tree of T(n) = aT(n/b) + n^d: per level a^i nodes of size
+                n/b^i costing a^i (n/b^i)^d, and which end of the tree dominates
+     merge      bottom-up mergesort, one row per pass, counting inversions as it merges
+     pairs      randomized quicksort: P(ranks i, j are compared) = 2/(j − i + 1) as a grid
+     hash       keys into m slots by k mod m, chaining or linear probing, one insert a step
+     graph      bfs, dfs, topo, dijkstra, bellman, kruskal, prim on a drawn graph, a step
+                (event) at a time
+     intervals  greedy interval scheduling by earliest finish, shortest, or earliest start
+     dp         the LCS, edit-distance or 0/1-knapsack table filled cell by cell, with the
+                traceback at the end
+     huffman    the Huffman merges, a step at a time, and the code they give
+   Every printed value is computed from what is drawn and exposed as data-*. */
+const TF_GROW = {
+  "1": () => 1, logn: n => Math.log2(n), n: n => n, nlogn: n => n * Math.log2(n), n2: n => n * n,
+  n3: n => n * n * n, "2n": n => Math.pow(2, n), lgfact: n => tfLgamma(n + 1) / Math.LN2,
+};
+const TF_GROWL = { "1": "1", logn: "log n", n: "n", nlogn: "n log n", n2: "n²", n3: "n³", "2n": "2ⁿ", lgfact: "log₂ n!" };
+function tfAlgoGraph(s) {
+  /* runs the named algorithm and returns its events (what the step slider reveals) and its
+     results; adjacency follows the order edges are listed, so a deck controls tie-breaks */
+  const ids = (s.nodes || []).map(n => n[0]), E = (s.edges || []).map(e => ({ u: e[0], v: e[1], w: e.length > 2 ? e[2] : 1 }));
+  const dir = !!s.directed, adj = {}; ids.forEach(i => { adj[i] = []; });
+  E.forEach((e, k) => { adj[e.u].push({ to: e.v, w: e.w, k }); if (!dir) adj[e.v].push({ to: e.u, w: e.w, k }); });
+  const src = s.src ?? ids[0], ev = [], dist = {}, algo = s.algo || "bfs";
+  const res = { algo, ev, dist, tree: [] };
+  if (algo === "bfs") {
+    dist[src] = 0; const q = [src]; ev.push({ node: src });
+    while (q.length) { const u = q.shift(); for (const a of adj[u]) if (!(a.to in dist)) { dist[a.to] = dist[u] + 1; q.push(a.to); ev.push({ node: a.to, edge: a.k }); res.tree.push(a.k); } }
+  } else if (algo === "dfs" || algo === "topo") {
+    const seen = new Set(), fin = [];
+    const go2 = (u, k) => { seen.add(u); ev.push({ node: u, edge: k }); if (k !== undefined) res.tree.push(k);
+      for (const a of adj[u]) if (!seen.has(a.to)) go2(a.to, a.k); fin.push(u); };
+    const roots = algo === "topo" ? ids : [src, ...ids.filter(i => i !== src)];
+    for (const r of roots) if (!seen.has(r)) go2(r, undefined);
+    res.order = algo === "topo" ? fin.slice().reverse() : ev.map(e => e.node);
+    res.nontree = E.length - res.tree.length;
+  } else if (algo === "dijkstra") {
+    /* the textbook version: a finalised vertex is never updated, which is exactly what a
+       negative edge breaks */
+    const done = new Set(), pred = {}; dist[src] = 0;
+    while (true) {
+      let u = null; for (const i of ids) if (!done.has(i) && i in dist && (u === null || dist[i] < dist[u])) u = i;
+      if (u === null) break;
+      done.add(u); ev.push({ node: u, edge: pred[u] }); if (pred[u] !== undefined) res.tree.push(pred[u]);
+      for (const a of adj[u]) if (!done.has(a.to) && (!(a.to in dist) || dist[u] + a.w < dist[a.to])) { dist[a.to] = dist[u] + a.w; pred[a.to] = a.k; }
+    }
+    res.neg = E.some(e => e.w < 0);
+  } else if (algo === "bellman") {
+    ids.forEach(i => { dist[i] = Infinity; }); dist[src] = 0;
+    const rounds = Math.max(0, Math.round(s.step ?? ids.length - 1));
+    let settled = 0;
+    for (let r = 1; r <= ids.length - 1; r++) {
+      let ch = false;
+      for (const e of E) {
+        const rel = (a, b) => { if (dist[a] + e.w < dist[b]) { dist[b] = dist[a] + e.w; ch = true; } };
+        if (r <= rounds) { rel(e.u, e.v); if (!dir) rel(e.v, e.u); }
+      }
+      if (r <= rounds) { ev.push({ round: r }); if (ch) settled = r; }
+    }
+    res.settled = settled;
+  } else if (algo === "kruskal") {
+    const par = {}; ids.forEach(i => { par[i] = i; }); const find = x => par[x] === x ? x : (par[x] = find(par[x]));
+    E.map((e, k) => [e, k]).sort((a, b) => a[0].w - b[0].w || a[1] - b[1]).forEach(([e, k]) => {
+      const a = find(e.u), b = find(e.v); if (a !== b) { par[a] = b; res.tree.push(k); ev.push({ edge: k, node: e.v }); } });
+  } else if (algo === "prim") {
+    const inT = new Set([src]); ev.push({ node: src });
+    while (inT.size < ids.length) {
+      let best = null;
+      E.forEach((e, k) => { const cross = inT.has(e.u) !== inT.has(e.v); if (cross && (best === null || e.w < E[best].w)) best = k; });
+      if (best === null) break;
+      const e = E[best], nw = inT.has(e.u) ? e.v : e.u; inT.add(nw); res.tree.push(best); ev.push({ edge: best, node: nw });
+    }
+  }
+  res.weight = res.tree.reduce((a, k) => a + E[k].w, 0);
+  res.E = E; res.ids = ids;
+  return res;
+}
+function tfAlgoDp(s) {
+  const kind = s.dp || "lcs";
+  if (kind === "knap") {
+    const it = s.items || [], W = Math.round(s.W ?? 0), R = it.length + 1, C = W + 1;
+    const T = Array.from({ length: R }, () => new Array(C).fill(0));
+    for (let i = 1; i < R; i++) for (let c = 0; c < C; c++) {
+      const [w, v] = it[i - 1]; T[i][c] = T[i - 1][c]; if (w <= c) T[i][c] = Math.max(T[i][c], v + T[i - 1][c - w]); }
+    const path = []; let c = W;
+    for (let i = R - 1; i > 0; i--) { path.push([i, c]); if (T[i][c] !== T[i - 1][c]) c -= it[i - 1][0]; }
+    return { kind, T, R, C, rows: ["–", ...it.map(x => `${x[0]},${x[1]}`)], cols: Array.from({ length: C }, (_, j) => String(j)), path, ans: T[R - 1][C - 1] };
+  }
+  const a = s.a || "", b = s.b || "", R = a.length + 1, C = b.length + 1;
+  const T = Array.from({ length: R }, () => new Array(C).fill(0));
+  for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
+    if (kind === "edit") T[i][j] = !i ? j : !j ? i : Math.min(T[i - 1][j] + 1, T[i][j - 1] + 1, T[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    else T[i][j] = !i || !j ? 0 : a[i - 1] === b[j - 1] ? T[i - 1][j - 1] + 1 : Math.max(T[i - 1][j], T[i][j - 1]);
+  }
+  const path = []; let i = R - 1, j = C - 1;
+  while (i > 0 && j > 0) {
+    path.push([i, j]);
+    if (kind === "edit") { const d = T[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      if (T[i][j] === d) { i--; j--; } else if (T[i][j] === T[i - 1][j] + 1) i--; else j--; }
+    else if (a[i - 1] === b[j - 1]) { i--; j--; } else if (T[i - 1][j] >= T[i][j - 1]) i--; else j--;
+  }
+  return { kind, T, R, C, rows: ["", ...a], cols: ["", ...b], path, ans: T[R - 1][C - 1] };
+}
+function tfAlgoHuff(fr) {
+  let nodes = fr.map(([sym, f], i) => ({ sym, f, id: i, leaf: true })), nid = fr.length;
+  const merges = [];
+  while (nodes.length > 1) {
+    nodes.sort((x, y) => x.f - y.f || x.id - y.id);
+    const [l, r] = nodes.splice(0, 2), p = { f: l.f + r.f, id: nid++, l, r };
+    merges.push(p); nodes.push(p);
+  }
+  const codes = {}, walk = (n, c, d) => { n.depth = d; if (n.leaf) codes[n.sym] = c || "0"; else { walk(n.l, c + "0", d + 1); walk(n.r, c + "1", d + 1); } };
+  if (nodes.length) walk(nodes[0], "", 0);
+  const cost = fr.reduce((a, [sym, f]) => a + f * codes[sym].length, 0);
+  return { root: nodes[0], merges, codes, cost };
+}
+function tfAlgo(s, t) {
+  const k = tfE(t), mode = s.mode || "growth", f = v => v.toFixed(1), num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+  const r3 = v => String(+(+v).toFixed(3)).replace(/^-/, "−"), data = [], read = [];
+  const L = TF_PAD, Rr = TF_W - TF_PAD, top = 12, bot = TF_H - 36;
+  const T9 = (x, y, txt, col, anc, fz) => `<text x="${f(x)}" y="${f(y)}" font-size="${fz || 10}" text-anchor="${anc || "middle"}" fill="${col || "var(--ink)"}" font-family="var(--fm)">${tfAccents(String(txt))}</text>`;
+  let g = "";
+  const cols = ["var(--key)", "var(--no)", "var(--gold)", "var(--go)", "var(--ink-3)"];
+  if (mode === "growth") {
+    const N = Math.max(2, num(s.N, 20)), cs = s.curves || [];
+    const ev = (c, n) => c.terms.reduce((a, [co, nm]) => a + co * (TF_GROW[nm] || (() => NaN))(n), 0);
+    const lab = c => c.label || c.terms.map(([co, nm]) => (co === 1 ? "" : r3(co)) + (nm === "1" ? (co === 1 ? "1" : "") : TF_GROWL[nm])).join(" + ");
+    const ymax = Math.max(...cs.map(c => ev(c, N))) * 1.05 || 1, X = n => L + (n - 1) / (N - 1) * (Rr - L), Y = v => bot - v / ymax * (bot - top);
+    g += `<line x1="${L}" y1="${bot}" x2="${Rr}" y2="${bot}" stroke="var(--line)"/>`;
+    cs.forEach((c, i) => { const pts = []; for (let q = 0; q <= 200; q++) { const n = 1 + (N - 1) * q / 200; pts.push(`${f(X(n))},${f(Y(ev(c, n) * k))}`); }
+      g += `<polyline points="${pts.join(" ")}" fill="none" stroke="${cols[i % 5]}" stroke-width="2"/>`; });
+    /* end labels, spaced so none overlaps: four curves that
+       end within a pixel of each other at small n printed on top of one another (render) */
+    const lbs = cs.map((c, i) => [i, Y(ev(c, N) * k) - 5]).sort((p, q) => q[1] - p[1]);
+    let yPrev = Infinity;   /* bottom-up: the lowest label first, each one 11px above the last */
+    for (const [i, y0] of lbs) { const y = Math.max(top + 8, Math.min(bot - 3, y0, yPrev - 11)); yPrev = y;
+      g += `<text x="${Rr + 2}" y="${f(y)}" font-size="10" text-anchor="end" fill="${cols[i % 5]}" stroke="var(--bg)" stroke-width="3" paint-order="stroke" font-family="var(--fm)">${tfAccents(lab(cs[i]))}</text>`; }
+    data.push(`data-vals="${cs.map(c => ev(c, N).toExponential(9)).join(",")}"`);
+    if (cs.length === 2) {
+      let n0 = null; for (let n = Math.floor(N); n >= 1; n--) { if (ev(cs[0], n) <= ev(cs[1], n) + 1e-9) n0 = n; else break; }
+      data.push(`data-n0="${n0 === null ? "none" : n0}"`);
+      read.push([`at n = ${r3(N)}: ${lab(cs[0])} = ${r3(ev(cs[0], N))}, ${lab(cs[1])} = ${r3(ev(cs[1], N))}`, "var(--ink)"],
+                [n0 === null ? `${lab(cs[0])} is above at n = ${r3(N)}` : `${lab(cs[0])} ≤ ${lab(cs[1])} for n = ${n0}…${Math.floor(N)}`, n0 === null ? "var(--no)" : "var(--go)"]);
+    } else read.push([`at n = ${r3(N)}: ` + cs.map(c => `${lab(c)} = ${ev(c, N) < 1e6 ? r3(ev(c, N)) : ev(c, N).toExponential(1)}`).join(", "), "var(--ink)"]);
+  } else if (mode === "rtree") {
+    const a = num(s.a, 2), b = num(s.b, 2), d = num(s.d, 1), n = num(s.n, 16), Lv = Math.round(Math.log(n) / Math.log(b));
+    const lv = []; for (let i = 0; i <= Lv; i++) lv.push(Math.pow(a, i) * Math.pow(n / Math.pow(b, i), d));
+    const total = lv.reduce((x, y) => x + y, 0), mx = Math.max(...lv), rh = (bot - top) / (Lv + 1), bd = Math.pow(b, d);
+    const cs = Math.abs(a - bd) < 1e-12 ? "tie" : a < bd ? "top" : "leaves";
+    const shownL = Math.ceil((Lv + 1) * k);
+    for (let i = 0; i < shownL; i++) {
+      const y = top + i * rh, cnt = Math.pow(a, i), sq = Math.min(cnt, 16), w = Math.max(2, Math.min(8, 84 / sq - 1.5));
+      for (let q = 0; q < sq; q++) g += `<rect x="${f(L + q * (w + 1.5))}" y="${f(y + rh * 0.2)}" width="${f(w)}" height="${f(rh * 0.6)}" fill="var(--ink-3)" fill-opacity="0.6"/>`;
+      if (cnt > 16) g += T9(L + 16 * (w + 1.5) + 2, y + rh * 0.7, "…", "var(--ink-3)", "start", 10);
+      const bw = lv[i] / mx * (Rr - 186);
+      g += `<rect x="186" y="${f(y + rh * 0.15)}" width="${f(bw)}" height="${f(rh * 0.7)}" fill="${cs === "top" && i === 0 || cs === "leaves" && i === Lv ? "var(--no)" : "var(--key)"}" fill-opacity="0.8"/>`
+        + T9(180, y + rh * 0.65, `${r3(cnt)}×${r3(n / Math.pow(b, i))}${d === 1 ? "" : d === 2 ? "²" : "^" + d}`, "var(--ink-3)", "end", Math.min(10, rh * 0.8));
+    }
+    const ex = Math.log(a) / Math.log(b), sup = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+    const pw = e => Math.abs(e) < 1e-12 ? "1" : Math.abs(e - 1) < 1e-12 ? "n" : Number.isInteger(+e.toFixed(9)) ? "n" + String(Math.round(e)).replace(/\d/g, c => sup[c]) : `n^${r3(e)}`;
+    data.push(`data-levels="${lv.map(v => v.toFixed(6)).join(",")}" data-total="${total.toFixed(6)}" data-case="${cs}"`);
+    read.push([`a = ${r3(a)} vs bᵈ = ${r3(bd)}: ${cs === "top" ? `top dominates, Θ(${pw(d)})` : cs === "tie" ? `levels tie, Θ(${pw(d) === "1" ? "" : pw(d) + " "}log n)` : `leaves dominate, Θ(${pw(ex)})`}`, cs === "tie" ? "var(--key)" : "var(--no)"],
+              [`T(${r3(n)}) = Σ levels = ${r3(total)}  (${Lv + 1} levels)`, "var(--ink)"]);
+  } else if (mode === "merge") {
+    const arr = (s.arr || []).slice(), n = arr.length, P = Math.ceil(Math.log2(Math.max(1, n))), pass = Math.min(P, Math.max(0, Math.round(num(s.pass, P))));
+    const rows = [arr.slice()], invs = [0], cmps = [0]; let cur = arr.slice(), inv = 0, cmp = 0;
+    for (let w = 1; w < n; w *= 2) {
+      const nx = [];
+      for (let lo = 0; lo < n; lo += 2 * w) {
+        const A = cur.slice(lo, lo + w), B = cur.slice(lo + w, lo + 2 * w); let i = 0, j = 0;
+        while (i < A.length && j < B.length) { cmp++; if (A[i] <= B[j]) nx.push(A[i++]); else { inv += A.length - i; nx.push(B[j++]); } }
+        while (i < A.length) nx.push(A[i++]); while (j < B.length) nx.push(B[j++]);
+      }
+      cur = nx; rows.push(cur.slice()); invs.push(inv); cmps.push(cmp);
+    }
+    const rh = Math.min(30, (bot - top) / (P + 1)), cw = (Rr - L) / n, shown = Math.min(pass, Math.ceil(pass * k + 1e-9));
+    for (let r = 0; r <= shown; r++) {
+      const w = Math.pow(2, r), y = top + r * rh;
+      rows[r].forEach((v, i) => { g += `<rect x="${f(L + i * cw + 1)}" y="${f(y + 2)}" width="${f(cw - 2)}" height="${f(rh - 6)}" fill="${r === shown ? "var(--key-soft)" : "none"}" stroke="var(--line)"/>` + T9(L + (i + 0.5) * cw, y + rh / 2 + 2, v, "var(--ink)", "middle", Math.min(12, rh * 0.5)); });
+      for (let lo = 0; lo <= n; lo += w) g += `<line x1="${f(L + lo * cw)}" y1="${f(y + 1)}" x2="${f(L + lo * cw)}" y2="${f(y + rh - 3)}" stroke="var(--ink)" stroke-width="2"/>`;
+    }
+    data.push(`data-inv="${inv}" data-cmp="${cmp}" data-sorted="${cur.join(",")}" data-invpass="${invs.join(",")}"`);
+    read.push([`pass ${pass}: runs of ${Math.min(n, Math.pow(2, pass))}`, "var(--ink)"],
+              [`inversions counted so far: ${invs[pass]}  (comparisons ${cmps[pass]})`, "var(--key)"]);
+  } else if (mode === "pairs") {
+    const n = Math.max(2, Math.round(num(s.n, 6))), pk = s.pick || [1, n], pi = Math.min(n, Math.max(1, pk[0])), pj = Math.min(n, Math.max(1, pk[1]));
+    const X0 = 14, Y0 = 8, SZ = TF_H - 16, c = SZ / n;
+    let E = 0;
+    for (let i = 1; i <= n; i++) for (let j = i + 1; j <= n; j++) {
+      const p = 2 / (j - i + 1); E += p;
+      g += `<rect x="${f(X0 + (j - 1) * c)}" y="${f(Y0 + (i - 1) * c)}" width="${f(c - 1)}" height="${f(c - 1)}" fill="var(--key)" fill-opacity="${(p * k).toFixed(3)}"/>`;
+    }
+    for (let i = 1; i <= n; i++) g += `<rect x="${f(X0 + (i - 1) * c)}" y="${f(Y0 + (i - 1) * c)}" width="${f(c - 1)}" height="${f(c - 1)}" fill="var(--line)"/>`;
+    const lo = Math.min(pi, pj), hi = Math.max(pi, pj), pp = lo === hi ? 1 : 2 / (hi - lo + 1);
+    if (lo !== hi) g += `<rect x="${f(X0 + (hi - 1) * c)}" y="${f(Y0 + (lo - 1) * c)}" width="${f(c - 1)}" height="${f(c - 1)}" fill="none" stroke="var(--gold)" stroke-width="2.4"/>`;
+    data.push(`data-E="${E.toFixed(9)}" data-p="${pp.toFixed(9)}"`);
+    read.push([`n = ${n} ranks`, "var(--ink)"], ["P(i, j meet) = 2/(j − i + 1)", "var(--ink-3)"],
+              [`ranks ${lo}, ${hi}: 2/${hi - lo + 1} = ${r3(pp)}`, "var(--gold)"],
+              [`E[comparisons] = ${r3(E)}`, "var(--key)"]);
+    g += `<!--side-->`;
+  } else if (mode === "hash") {
+    const m = Math.max(1, Math.round(num(s.m, 7))), keys = s.keys || [], meth = s.method === "probe" ? "probe" : "chain";
+    const nIn = Math.min(keys.length, Math.max(0, Math.round(num(s.shown, keys.length)))), h = x => ((x % m) + m) % m;
+    const cw = Math.min(40, (Rr - L) / m), x0 = L + ((Rr - L) - cw * m) / 2, ys = top + 12;
+    const chains = Array.from({ length: m }, () => []), tab = new Array(m).fill(null);
+    let probes = 0, lastPath = [], pairs = 0;
+    for (let q = 0; q < nIn; q++) {
+      const key = keys[q], hh = h(key);
+      if (meth === "chain") { pairs += chains[hh].length; chains[hh].push(key); lastPath = [hh]; }
+      else { const path = []; let sl = hh; for (let c = 0; c < m; c++) { path.push(sl); probes++; if (tab[sl] === null) break; sl = (sl + 1) % m; }
+        if (tab[path[path.length - 1]] === null) tab[path[path.length - 1]] = key; lastPath = path; }
+    }
+    for (let i = 0; i < m; i++) {
+      g += `<rect x="${f(x0 + i * cw + 1)}" y="${f(ys)}" width="${f(cw - 2)}" height="18" fill="${lastPath[lastPath.length - 1] === i && nIn ? "var(--gold-soft)" : "none"}" stroke="var(--ink-3)"/>` + T9(x0 + (i + 0.5) * cw, ys - 3, i, "var(--ink-3)", "middle", 9);
+      if (meth === "probe" && tab[i] !== null) g += T9(x0 + (i + 0.5) * cw, ys + 13, tab[i], "var(--ink)", "middle", 11);
+      if (meth === "chain") chains[i].forEach((key, d) => { g += `<rect x="${f(x0 + i * cw + 3)}" y="${f(ys + 24 + d * 17)}" width="${f(cw - 6)}" height="14" rx="3" fill="var(--key-soft)" stroke="var(--key)"/>` + T9(x0 + (i + 0.5) * cw, ys + 35 + d * 17, key, "var(--ink)", "middle", 10); });
+    }
+    if (meth === "probe" && lastPath.length > 1) lastPath.slice(1).forEach((sl, q) => { const a = x0 + (lastPath[q] + 0.5) * cw, b = x0 + (sl + 0.5) * cw;
+      g += `<path d="M${f(a)},${f(ys + 20)} Q${f((a + b) / 2)},${f(ys + 38)} ${f(b)},${f(ys + 20)}" fill="none" stroke="var(--no)" stroke-width="1.6"/>`; });
+    const key = keys[nIn - 1];
+    data.push(`data-slots="${meth === "probe" ? tab.map(v => v === null ? "_" : v).join(",") : chains.map(c => c.join(" ")).join("|")}" data-pairs="${pairs}" data-probes="${probes}"`);
+    if (meth === "chain") read.push([`${nIn} keys, ${m} slots: load ${r3(nIn / m)}`, "var(--ink)"], [`colliding pairs: ${pairs}`, "var(--key)"]);
+    else read.push([nIn ? `${key} mod ${m} = ${h(key)}: ${lastPath.length} probe${lastPath.length === 1 ? "" : "s"}, lands in ${lastPath[lastPath.length - 1]}` : "empty table", "var(--no)"],
+                   [`probes so far: ${probes}`, "var(--ink)"]);
+  } else if (mode === "graph") {
+    const G = tfAlgoGraph(s), nE = G.ev.length, step = Math.min(nE, Math.max(0, Math.round(num(s.step, nE)))), shown = G.algo === "bellman" ? nE : Math.min(step, Math.ceil(step * k - 1e-9)), wl = s.weighted ?? G.E.some(e => e.w !== 1);
+    const pos = {}; (s.nodes || []).forEach(([id, x, y]) => { pos[id] = [16 + x * (TF_W - 32), 24 + y * (bot - 32)]; });
+    const evS = G.ev.slice(0, G.algo === "bellman" ? nE : shown), onE = new Set(evS.filter(e => e.edge !== undefined).map(e => e.edge)), onN = new Set(evS.filter(e => e.node !== undefined).map(e => e.node));
+    const last = evS.length ? evS[evS.length - 1] : null;
+    G.E.forEach((e, kk) => { const [x1, y1] = pos[e.u], [x2, y2] = pos[e.v], dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1;
+      const ux = dx / dl, uy = dy / dl, on = onE.has(kk) && G.algo !== "bellman", col = on ? "var(--key)" : "var(--line)";
+      const ax = x2 - ux * 11, ay = y2 - uy * 11;
+      g += `<line x1="${f(x1 + ux * 10)}" y1="${f(y1 + uy * 10)}" x2="${f(s.directed ? ax : x2 - ux * 10)}" y2="${f(s.directed ? ay : y2 - uy * 10)}" stroke="${col}" stroke-width="${on ? 2.6 : 1.4}"/>`;
+      if (s.directed) g += `<polygon points="${f(ax)},${f(ay)} ${f(ax - ux * 7 - uy * 3.5)},${f(ay - uy * 7 + ux * 3.5)} ${f(ax - ux * 7 + uy * 3.5)},${f(ay - uy * 7 - ux * 3.5)}" fill="${col}"/>`;
+      if (wl) g += `<text x="${f((x1 + x2) / 2 - uy * 7)}" y="${f((y1 + y2) / 2 + ux * 7 + 3)}" font-size="10" text-anchor="middle" fill="${e.w < 0 ? "var(--no)" : "var(--ink-3)"}" stroke="var(--bg)" stroke-width="3" paint-order="stroke" font-family="var(--fm)">${tfAccents(r3(e.w))}</text>`; });
+    G.ids.forEach(id => { const [x, y] = pos[id], on = onN.has(id), cur = last && last.node === id && G.algo !== "bellman";
+      g += `<circle cx="${f(x)}" cy="${f(y)}" r="10" fill="${on ? "var(--key-soft)" : "var(--bg)"}" stroke="${cur ? "var(--gold)" : on ? "var(--key)" : "var(--ink-3)"}" stroke-width="${cur ? 2.6 : 1.5}"/>` + T9(x, y + 3.5, id, "var(--ink)", "middle", 10);
+      const dv = G.dist[id];
+      if ((G.algo === "bfs" || G.algo === "dijkstra") && on || G.algo === "bellman") g += T9(x, y - 13, dv === undefined || dv === Infinity ? "∞" : r3(dv), "var(--no)", "middle", 10); });
+    data.push(`data-algo="${G.algo}" data-events="${nE}" data-dist="${G.ids.map(i => `${i}:${G.dist[i] === undefined || G.dist[i] === Infinity ? "inf" : G.dist[i]}`).join(",")}" data-tree="${G.tree.join(",")}" data-weight="${G.weight}"`);
+    if (G.order) data.push(`data-order="${G.order.join(",")}" data-nontree="${G.nontree}"`);
+    if (G.algo === "bellman") data.push(`data-settled="${G.settled}"`);
+    const nm = { bfs: "BFS", dfs: "DFS", topo: "topological order", dijkstra: "Dijkstra", bellman: "Bellman-Ford", kruskal: "Kruskal", prim: "Prim" }[G.algo];
+    const tgt = s.target;
+    const res = G.algo === "kruskal" || G.algo === "prim" ? `tree weight so far ${evS.filter(e => e.edge !== undefined).reduce((a, e) => a + G.E[e.edge].w, 0)}${shown === nE ? " — the MST" : ""}`
+      : G.algo === "topo" ? `order: ${G.order.join(" ")}` : G.algo === "dfs" ? `tree edges ${G.tree.length}, others ${G.nontree}`
+      : tgt !== undefined ? (G.algo !== "bellman" && !onN.has(tgt) ? `dist(${tgt}): not final yet` : `dist(${tgt}) = ${G.dist[tgt] === undefined || G.dist[tgt] === Infinity ? "∞" : r3(G.dist[tgt])}${G.neg ? "  (negative edge!)" : ""}`) : "";
+    read.push([G.algo === "bellman" ? `${nm}: ${nE} round${nE === 1 ? "" : "s"} of relaxing every edge` : `${nm}: step ${shown} of ${nE}`, "var(--ink)"], [res, G.neg ? "var(--no)" : "var(--key)"]);
+  } else if (mode === "intervals") {
+    const iv = s.ivs || [], rule = s.rule || "finish", n = iv.length;
+    const key = i => rule === "short" ? iv[i][1] - iv[i][0] : rule === "start" ? iv[i][0] : iv[i][1];
+    const ord = iv.map((_, i) => i).sort((a, b) => key(a) - key(b) || a - b), pick = [], seen = [];
+    for (const i of ord) { seen.push(i); if (pick.every(j => iv[j][1] <= iv[i][0] || iv[i][1] <= iv[j][0])) pick.push(i); }
+    const step = Math.min(n, Math.max(0, Math.round(num(s.step, n)))), sh = Math.min(step, Math.ceil(step * k - 1e-9));
+    const lo = Math.min(...iv.map(x => x[0])), hi = Math.max(...iv.map(x => x[1])), X = v => L + (v - lo) / (hi - lo) * (Rr - L), rh = Math.min(14, (bot - top - 12) / n);
+    const considered = new Set(seen.slice(0, sh)), picked = new Set(pick.filter(i => considered.has(i)));
+    for (let v = Math.ceil(lo); v <= hi; v++) g += `<line x1="${f(X(v))}" y1="${top}" x2="${f(X(v))}" y2="${f(top + n * rh)}" stroke="var(--grid)" stroke-opacity="0.6"/>`;
+    iv.forEach((x, i) => { const y = top + i * rh, on = picked.has(i), was = considered.has(i) && !on;
+      g += `<rect x="${f(X(x[0]))}" y="${f(y + 1.5)}" width="${f(X(x[1]) - X(x[0]))}" height="${f(rh - 3)}" rx="2" fill="${on ? "var(--key)" : was ? "var(--no)" : "var(--ink-3)"}" fill-opacity="${on ? 0.9 : was ? 0.25 : 0.35}"/>`; });
+    g += T9(L, top + n * rh + 10, r3(lo), "var(--ink-3)", "middle", 9) + T9(Rr, top + n * rh + 10, r3(hi), "var(--ink-3)", "middle", 9);
+    const pk = pick.filter(i => considered.has(i));
+    data.push(`data-count="${pick.length}" data-picked="${pick.join(",")}"`);
+    read.push([`${{ finish: "earliest finish", short: "shortest first", start: "earliest start" }[rule] || rule}: considered ${sh} of ${n}`, "var(--ink)"],
+              [`scheduled ${pk.length}: ${pk.map(i => `[${iv[i][0]},${iv[i][1]})`).join(" ")}`, "var(--key)"]);
+  } else if (mode === "dp") {
+    const D = tfAlgoDp(s), cells = (D.R - 1) * (D.C - (D.kind === "knap" ? 0 : 1)), step = Math.min(cells, Math.max(0, Math.round(num(s.step, cells))));
+    const sh = Math.min(step, Math.ceil(step * k - 1e-9)), cw = Math.min(26, 196 / (D.C + 1)), ch = Math.min(18, (TF_H - 12) / (D.R + 1));
+    const ox = 8 + cw, oy = 6 + ch, j0 = D.kind === "knap" ? 0 : 1, full = sh === cells;
+    const onPath = new Set(full ? D.path.map(p => p.join(",")) : []);
+    const fz = Math.min(11, ch * 0.62, cw * 0.5);
+    D.cols.forEach((c, j) => { g += T9(ox + (j + 0.5) * cw, oy - 4, c, "var(--ink-3)", "middle", fz); });
+    D.rows.forEach((r, i) => { g += T9(ox - 3, oy + (i + 0.5) * ch + 3.5, r, "var(--ink-3)", "end", D.kind === "knap" ? fz * 0.8 : fz); });
+    let lastCell = null;
+    for (let i = 0; i < D.R; i++) for (let j = 0; j < D.C; j++) {
+      const base = i === 0 || j < j0, idx = base ? -1 : (i - 1) * (D.C - j0) + (j - j0), vis = base || idx < sh;
+      if (!base && idx === sh - 1) lastCell = [i, j];
+      const ans = full && i === D.R - 1 && j === D.C - 1;
+      g += `<rect x="${f(ox + j * cw)}" y="${f(oy + i * ch)}" width="${f(cw)}" height="${f(ch)}" fill="${ans ? "var(--gold-soft)" : onPath.has(`${i},${j}`) ? "var(--key-soft)" : "none"}" stroke="var(--line)"/>`;
+      if (vis) g += T9(ox + (j + 0.5) * cw, oy + (i + 0.5) * ch + 3.5, D.T[i][j], base ? "var(--ink-3)" : "var(--ink)", "middle", fz);
+    }
+    if (lastCell && !full) g += `<rect x="${f(ox + lastCell[1] * cw)}" y="${f(oy + lastCell[0] * ch)}" width="${f(cw)}" height="${f(ch)}" fill="none" stroke="var(--gold)" stroke-width="2"/>`;
+    const tx = ox + D.C * cw + 12, nm = { lcs: "LCS", edit: "edit distance", knap: "best value" }[D.kind];
+    data.push(`data-ans="${D.ans}" data-last="${D.T[D.R - 1].join(",")}" data-path="${D.path.length}"`);
+    const rec = { lcs: ["match: ↖ + 1", "else: max(↑, ←)"], edit: ["min(↑ + 1, ← + 1,", "↖ + (a ≠ b))"], knap: ["max(↑, v + ↑ at c − w)", ""] }[D.kind];
+    read.push([`${sh} of ${cells} cells`, "var(--ink-3)"], [rec[0], "var(--ink)"], [rec[1], "var(--ink)"],
+              [full ? `${nm} = ${D.ans}` : lastCell ? `cell (${lastCell[0]}, ${lastCell[1]}) = ${D.T[lastCell[0]][lastCell[1]]}` : "", full ? "var(--gold)" : "var(--key)"]);
+    g += `<!--side:${f(tx)}-->`;
+  } else if (mode === "huffman") {
+    const fr = s.freqs || [], H = tfAlgoHuff(fr), M = H.merges.length, step = Math.min(M, Math.max(0, Math.round(num(s.step, M)))), sh = Math.min(step, Math.ceil(step * k - 1e-9));
+    const made = new Set(H.merges.slice(0, sh).map(p => p.id)), leaves = [];
+    const inord = n => { if (n.leaf) leaves.push(n); else { inord(n.l); inord(n.r); } }; if (H.root) inord(H.root);
+    const maxD = Math.max(1, ...leaves.map(l => l.depth)), cw = (Rr - L) / Math.max(1, leaves.length), dy = (bot - top - 8) / maxD;
+    const P = new Map(); leaves.forEach((l, i) => P.set(l, [L + (i + 0.5) * cw, top + 6 + l.depth * dy]));
+    const place = n => { if (n.leaf) return P.get(n); const a = place(n.l), b = place(n.r), p = [(a[0] + b[0]) / 2, top + 6 + n.depth * dy]; P.set(n, p); return p; };
+    if (H.root) place(H.root);
+    const draw = n => { if (n.leaf) return; draw(n.l); draw(n.r); if (!made.has(n.id)) return; const p = P.get(n);
+      [[n.l, "0"], [n.r, "1"]].forEach(([c, b]) => { const q = P.get(c); g += `<line x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(q[0])}" y2="${f(q[1])}" stroke="var(--key)" stroke-width="1.6"/>` + T9((p[0] + q[0]) / 2 + (b === "0" ? -5 : 5), (p[1] + q[1]) / 2, b, "var(--ink-3)", "middle", 9); });
+      g += `<circle cx="${f(p[0])}" cy="${f(p[1])}" r="9" fill="var(--bg)" stroke="var(--key)"/>` + T9(p[0], p[1] + 3.5, n.f, "var(--key)", "middle", 9); };
+    if (H.root) draw(H.root);
+    leaves.forEach(l => { const p = P.get(l); g += `<rect x="${f(p[0] - 13)}" y="${f(p[1] - 9)}" width="26" height="18" rx="3" fill="var(--gold-soft)" stroke="var(--gold)"/>` + T9(p[0], p[1] + 3.5, `${l.sym}:${l.f}`, "var(--ink)", "middle", 9); });
+    data.push(`data-cost="${H.cost}" data-codes="${fr.map(([sym]) => `${sym}=${H.codes[sym]}`).join(",")}"`);
+    read.push([sh === M ? fr.map(([sym]) => `${sym}=${H.codes[sym]}`).join(" ") : `merge ${sh} of ${M}: the two lightest join`, "var(--ink)"],
+              [sh === M ? `bits = Σ f · length = ${H.cost}` : `${fr.length - sh} trees left`, "var(--key)"]);
+  }
+  const side = g.match(/<!--side(?::([\d.]+))?-->/);
+  let out = g.replace(/<!--side(?::[\d.]+)?-->/, "");
+  if (side) {
+    const tx = side[1] ? +side[1] : 14 + TF_H - 16 + 14;
+    out += read.slice(0, 6).map((r, i) => { const nn = [...r[0]].length || 1, fz = Math.min(12, (TF_W - tx - 4) / (0.66 * nn));
+      return `<text x="${f(tx)}" y="${24 + i * 20}" font-size="${fz.toFixed(2)}" fill="${r[1]}" font-family="var(--fm)">${tfAccents(r[0])}</text>`; }).join("");
+  } else {
+    out += read.slice(0, 2).map((r, i) => { const nn = [...r[0]].length || 1, fz = Math.min(12, (TF_W - L - 4) / (0.66 * nn));
+      return `<text x="${L}" y="${TF_H - 20 + i * 15 - (read.length > 1 ? 4 : 0)}" font-size="${fz.toFixed(2)}" fill="${r[1]}" font-family="var(--fm)">${tfAccents(r[0])}</text>`; }).join("");
+  }
+  return tfSvg(out, `data-kind="algo" data-mode="${mode}" ${data.join(" ")}
+     aria-label="${tfEsc(s.caption || "an algorithm, drawn")}"`, s.caption);
+}
+
 function teachfig(spec, t) {
   if (!spec || !spec.kind) return "";
   const tt = (t === undefined || t === null) ? 1 : t;   /* figures ease it themselves */
@@ -2825,6 +3146,7 @@ function teachfig(spec, t) {
     case "plane": return tfPlane(spec, tt);
     case "ode": return tfOde(spec, tt);
     case "learn": return tfLearn(spec, tt);
+    case "algo": return tfAlgo(spec, tt);
     default: return "";
   }
 }
@@ -19469,6 +19791,126 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Running times are compared by how they GROW. Drag $n$: at small sizes the curves bunch together and constants matter; by $n=30$ the exponent has decided everything and $2^n$ is off the chart.",
+         "fig": {
+          "kind": "algo",
+          "mode": "growth",
+          "N": 12,
+          "curves": [
+           {
+            "terms": [
+             [
+              1,
+              "n"
+             ]
+            ]
+           },
+           {
+            "terms": [
+             [
+              1,
+              "nlogn"
+             ]
+            ]
+           },
+           {
+            "terms": [
+             [
+              1,
+              "n2"
+             ]
+            ]
+           },
+           {
+            "terms": [
+             [
+              1,
+              "2n"
+             ]
+            ]
+           }
+          ],
+          "caption": "n, n log n, n² and 2ⁿ",
+          "control": {
+           "field": "N",
+           "min": 4,
+           "max": 30,
+           "step": 1,
+           "label": "n"
+          }
+         }
+        },
+        {
+         "say": "$f=O(g)$ means: some constant $c$ and threshold $n_0$ make $f(n)\\le c\\,g(n)$ for every $n\\ge n_0$. For $2n^2+15n$ against $3n^2$ the threshold is $n_0=15$, and before it the inequality fails.",
+         "fig": {
+          "kind": "algo",
+          "mode": "growth",
+          "N": 30,
+          "curves": [
+           {
+            "terms": [
+             [
+              2,
+              "n2"
+             ],
+             [
+              15,
+              "n"
+             ]
+            ]
+           },
+           {
+            "terms": [
+             [
+              3,
+              "n2"
+             ]
+            ]
+           }
+          ],
+          "caption": "c = 3 works from n₀ = 15 on"
+         }
+        },
+        {
+         "say": "Counting a loop is a sum. A doubling loop runs once per power of two below its bound, so it is logarithmic.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "for i = 1..n: for j = 1..i:  1 + 2 + … + n",
+           "= n(n + 1)/2;  n = 8 gives 36   Θ(n²)",
+           "i = 1; while i < 100: i = 2i",
+           "i = 1, 2, 4, …, 64: 7 passes   Θ(log n)"
+          ],
+          "caption": "two loops counted exactly"
+         },
+         "steps": 4
+        },
+        {
+         "say": "$O$ is only an upper bound: an algorithm that is $O(n)$ is also $O(n^2)$. The tight statement is $\\Theta$: bounded above AND below by the same growth.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "O(g):  f ≤ c·g eventually",
+           "Ω(g):  f ≥ c·g eventually",
+           "Θ(g):  both",
+           "5n log n + 2n = Θ(n log n)"
+          ],
+          "caption": "three bounds, one picture each way"
+         },
+         "ask": {
+          "q": "A paper proves an algorithm is $O(n\\,\\operatorname{log}n)$ in the worst case. Is it also correct to call it $O(n^2)$?",
+          "opts": [
+           "yes — O is only an upper bound",
+           "no — that contradicts the paper"
+          ],
+          "correct": 0,
+          "why": "n log n ≤ n² for n ≥ 1, so anything under c·n log n is also under c·n²; the weaker statement is true, just less informative."
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -19551,6 +19993,68 @@ const EMBEDDED={
          "src": "cs161/authored:master-theorem",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Unroll $T(n)=2T(n/2)+n$ into a tree. Level $i$ has $2^i$ problems of size $n/2^i$, so every level costs exactly $n$; with $\\operatorname{log}_2n+1$ levels the total is $\\Theta(n\\,\\operatorname{log}n)$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rtree",
+          "a": 2,
+          "b": 2,
+          "d": 1,
+          "n": 16,
+          "caption": "mergesort: every level costs n"
+         }
+        },
+        {
+         "say": "Change the branching. With $T(n)=T(n/2)+n$ each level costs half the one above, a geometric series dominated by the top: $\\Theta(n)$. With $T(n)=4T(n/2)+n$ each level doubles, and the leaves dominate.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rtree",
+          "a": 1,
+          "b": 2,
+          "d": 1,
+          "n": 32,
+          "caption": "one branch: the root's work is most of it"
+         }
+        },
+        {
+         "say": "Here are the leaves winning: $4^{\\operatorname{log}_2n}=n^2$ leaves, each costing 1, outweigh the $n$ at the root. The red bar is the level that sets the answer.",
+         "fig": {
+          "kind": "algo",
+          "mode": "rtree",
+          "a": 4,
+          "b": 2,
+          "d": 1,
+          "n": 16,
+          "caption": "four branches: the leaves dominate"
+         }
+        },
+        {
+         "say": "The master theorem is this comparison of $a$ (how fast the problems multiply) with $b^d$ (how fast each one's cost shrinks).",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "T(n) = a T(n/b) + nᵈ",
+           "a < bᵈ:  Θ(nᵈ)          top dominates",
+           "a = bᵈ:  Θ(nᵈ log n)    levels tie",
+           "a > bᵈ:  Θ(n^(log_b a)) leaves dominate"
+          ],
+          "caption": "level i costs nᵈ (a/bᵈ)ⁱ"
+         },
+         "ask": {
+          "q": "$T(n)=2T(n/4)+n$ solves to",
+          "opts": [
+           "$\\Theta(n)$",
+           "$\\Theta(n\\,\\operatorname{log}n)$",
+           "$\\Theta(n^2)$"
+          ],
+          "correct": 0,
+          "why": "a = 2 and b^d = 4, so a < b^d: the levels shrink by 1/2 each and the top's n dominates."
+         },
+         "steps": 4
         }
        ]
       }
@@ -19648,6 +20152,90 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Mergesort splits, sorts each half, and merges. Bottom-up, each row merges runs of the size above it. Drag the pass to watch the runs double.",
+         "fig": {
+          "kind": "algo",
+          "mode": "merge",
+          "arr": [
+           5,
+           1,
+           8,
+           3,
+           7,
+           2,
+           6,
+           4
+          ],
+          "pass": 0,
+          "caption": "thick lines: run boundaries",
+          "control": {
+           "field": "pass",
+           "min": 0,
+           "max": 3,
+           "step": 1,
+           "label": "pass"
+          }
+         }
+        },
+        {
+         "say": "Merging can COUNT inversions for free: taking an element from the right run jumps it over everything left in the left run, and each of those is one inversion. This array has 14.",
+         "fig": {
+          "kind": "algo",
+          "mode": "merge",
+          "arr": [
+           5,
+           1,
+           8,
+           3,
+           7,
+           2,
+           6,
+           4
+          ],
+          "caption": "the running count, pass by pass"
+         }
+        },
+        {
+         "say": "Karatsuba multiplies $n$-digit numbers with three half-size products instead of four. Worked on $12\\times34$, with halves $a,b=1,2$ and $c,d=3,4$:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "ac = 3,   bd = 8",
+           "(a + b)(c + d) = 3·7 = 21",
+           "middle = 21 − 3 − 8 = 10",
+           "xy = 300 + 100 + 8 = 408"
+          ],
+          "caption": "(a+b)(c+d) − ac − bd = ad + bc"
+         },
+         "steps": 4
+        },
+        {
+         "say": "Three half-size products give $T(n)=3T(n/2)+O(n)$, so for 8-digit numbers there are three levels of halving and $3^3=27$ single-digit products, where the schoolbook method needs $8^2=64$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "schoolbook:  4 products a level → n²",
+           "Karatsuba:   3 products a level",
+           "8 digits:    3³ = 27  vs  8² = 64",
+           "growth:      n^(log₂ 3) ≈ n^1.585"
+          ],
+          "caption": "one product saved per level compounds"
+         },
+         "ask": {
+          "q": "Merging two sorted lists of lengths 5 and 5 takes at most how many comparisons?",
+          "opts": [
+           "9",
+           "10",
+           "25"
+          ],
+          "correct": 0,
+          "why": "Each comparison outputs one element, and the last element needs none once the other list is empty: 10 − 1 = 9."
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -19742,6 +20330,78 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Randomized quicksort compares two elements only if one is the first pivot chosen from the ranks between them. Of those $j-i+1$ ranks, 2 work, so they meet with probability $\\frac{2}{j-i+1}$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pairs",
+          "n": 8,
+          "pick": [
+           2,
+           7
+          ],
+          "caption": "darker: more likely to be compared"
+         }
+        },
+        {
+         "say": "Summing over all pairs gives the expected comparisons, $2(n+1)H_n-4n$. For $n=8$ that is 16.921. Drag $n$: the total grows like $2n\\ln n$.",
+         "fig": {
+          "kind": "algo",
+          "mode": "pairs",
+          "n": 8,
+          "pick": [
+           1,
+           2
+          ],
+          "caption": "neighbours always meet",
+          "control": {
+           "field": "n",
+           "min": 2,
+           "max": 20,
+           "step": 1,
+           "label": "n"
+          }
+         }
+        },
+        {
+         "say": "A fixed pivot rule has bad inputs. First-element pivots on a sorted array split off one element at a time.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "pivot 1: compare with n − 1 others",
+           "then n − 2, n − 3, …, 1",
+           "total n(n − 1)/2",
+           "n = 8: 28 comparisons   Θ(n²)"
+          ],
+          "caption": "sorted input, first-element pivot"
+         },
+         "ask": {
+          "q": "Randomized quicksort's expected $O(n\\,\\operatorname{log}n)$ is an average over",
+          "opts": [
+           "its own random pivot choices, for every input",
+           "random inputs"
+          ],
+          "correct": 0,
+          "why": "The randomness is inside the algorithm, so the bound holds for the worst input too; no assumption about the data is made."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Median of medians picks a pivot guaranteed to be near the middle, giving $T(n)\\le T(n/5)+T(7n/10)+cn$. The two pieces add to $\\frac{9}{10}n$, so the work per level shrinks geometrically.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "1/5 + 7/10 = 9/10 < 1",
+           "level costs: cn, 0.9cn, 0.81cn, …",
+           "sum ≤ cn / (1 − 0.9) = 10cn",
+           "selection in O(n), deterministically"
+          ],
+          "caption": "a shrinking total is linear"
+         },
+         "steps": 4
         }
        ]
       }
@@ -19838,6 +20498,96 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A comparison sort is a binary decision tree: each comparison branches two ways, and each of the $n!$ orderings needs its own leaf. A tree with $n!$ leaves has height at least $\\operatorname{log}_2n!$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "leaves ≥ n!  ⇒  height ≥ log₂ n!",
+           "n = 5:  log₂ 120 = 6.91",
+           "so some input needs 7 comparisons",
+           "log₂ n! ≥ (n/2) log₂(n/2) = Ω(n log n)"
+          ],
+          "caption": "the decision-tree argument"
+         },
+         "steps": 4
+        },
+        {
+         "say": "$\\operatorname{log}_2n!$ and $n\\,\\operatorname{log}_2n$ grow together: they differ by about $1.44n$, a lower-order term. No comparison sort beats $n\\,\\operatorname{log}n$ by more than a constant.",
+         "fig": {
+          "kind": "algo",
+          "mode": "growth",
+          "N": 16,
+          "curves": [
+           {
+            "terms": [
+             [
+              1,
+              "lgfact"
+             ]
+            ]
+           },
+           {
+            "terms": [
+             [
+              1,
+              "nlogn"
+             ]
+            ]
+           }
+          ],
+          "caption": "log₂ n! hugs n log₂ n",
+          "control": {
+           "field": "N",
+           "min": 4,
+           "max": 64,
+           "step": 1,
+           "label": "n"
+          }
+         }
+        },
+        {
+         "say": "Counting sort never compares. It counts each key, turns the counts into prefix sums (where each key's block ends), and places. Keys $2,0,2,1,0$ in range $0..2$:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "counts   C = [2, 1, 2]",
+           "prefix   C = [2, 3, 5]",
+           "key 0 fills slots 1–2, key 1 slot 3",
+           "O(n + k) for n keys in range 0..k"
+          ],
+          "caption": "the keys are used as indices"
+         },
+         "steps": 4
+        },
+        {
+         "say": "So the lower bound is about a MODEL, not about sorting. Counting and radix sort read key digits as array indices, which a comparison sort is not allowed to do.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           2,
+           1,
+           2
+          ],
+          "labels": [
+           "key 0",
+           "key 1",
+           "key 2"
+          ],
+          "caption": "counts, before the prefix sums"
+         },
+         "ask": {
+          "q": "Counting sort runs in $O(n+k)$. Why is this not a contradiction of the $\\Omega(n\\,\\operatorname{log}n)$ bound?",
+          "opts": [
+           "it is not a comparison sort",
+           "the bound is for the average case only"
+          ],
+          "correct": 0,
+          "why": "The decision-tree argument assumes the only access to keys is comparing them; indexing by a key's value is outside that model."
+         }
+        }
        ]
       },
       {
@@ -19920,6 +20670,100 @@ const EMBEDDED={
          "src": "cs161/authored:universal-hashing",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "A hash table sends key $k$ to slot $h(k)$, here $k\\operatorname{mod}7$. With chaining, a slot holds a list. Step through the inserts: collisions grow chains.",
+         "fig": {
+          "kind": "algo",
+          "mode": "hash",
+          "m": 7,
+          "method": "chain",
+          "keys": [
+           15,
+           8,
+           22,
+           4,
+           11,
+           30,
+           1
+          ],
+          "shown": 3,
+          "caption": "each box below a slot is one chained key",
+          "control": {
+           "field": "shown",
+           "min": 0,
+           "max": 7,
+           "step": 1,
+           "label": "keys inserted"
+          }
+         }
+        },
+        {
+         "say": "Linear probing keeps keys in the table: on a collision, try the next slot, wrapping at the end. The red arcs are the probes of the latest insert; clusters make later inserts walk further.",
+         "fig": {
+          "kind": "algo",
+          "mode": "hash",
+          "m": 7,
+          "method": "probe",
+          "keys": [
+           9,
+           16,
+           23,
+           5,
+           2
+          ],
+          "shown": 3,
+          "caption": "probes for the latest key",
+          "control": {
+           "field": "shown",
+           "min": 1,
+           "max": 5,
+           "step": 1,
+           "label": "keys inserted"
+          }
+         }
+        },
+        {
+         "say": "Universal hashing picks $h$ at random from a family where any two keys collide with probability at most $1/m$. Expected collisions then follow from linearity, for EVERY set of keys:",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E[collisions] = C(n, 2) · 1/m",
+           "n = 30, m = 60:  435/60 = 7.25",
+           "chain of x: 1 + (n − 1)/m expected",
+           "lookup O(1 + n/m), whatever the keys"
+          ],
+          "caption": "linearity of expectation over pairs"
+         },
+         "steps": 4
+        },
+        {
+         "say": "A fixed $h$ always has a bad input: by pigeonhole, $n$ keys can all map to one slot, and an adversary who knows $h$ will find them. Choosing $h$ at random after the keys are fixed is what defeats the adversary.",
+         "fig": {
+          "kind": "algo",
+          "mode": "hash",
+          "m": 7,
+          "method": "chain",
+          "keys": [
+           3,
+           10,
+           17,
+           24,
+           31
+          ],
+          "caption": "a fixed h, a chosen input"
+         },
+         "ask": {
+          "q": "Why choose the hash function at random from a universal family?",
+          "opts": [
+           "no fixed input is bad for most choices of h",
+           "random functions spread keys perfectly evenly"
+          ],
+          "correct": 0,
+          "why": "For any fixed function some input collides badly; randomising over the family makes the expected cost small for every input."
+         }
         }
        ]
       }
@@ -20017,6 +20861,295 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Breadth-first search explores in layers: everything at distance 1, then 2, and so on. The red numbers are BFS distances, and the blue edges form the BFS tree. Step through it.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "A",
+            0,
+            0.5
+           ],
+           [
+            "B",
+            0.28,
+            0
+           ],
+           [
+            "C",
+            0.28,
+            1
+           ],
+           [
+            "D",
+            0.56,
+            0.5
+           ],
+           [
+            "E",
+            0.8,
+            0
+           ],
+           [
+            "F",
+            0.8,
+            1
+           ],
+           [
+            "G",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "A",
+            "C"
+           ],
+           [
+            "B",
+            "D"
+           ],
+           [
+            "C",
+            "D"
+           ],
+           [
+            "B",
+            "E"
+           ],
+           [
+            "D",
+            "F"
+           ],
+           [
+            "E",
+            "G"
+           ],
+           [
+            "F",
+            "G"
+           ]
+          ],
+          "algo": "bfs",
+          "src": "A",
+          "step": 3,
+          "caption": "the gold ring is the vertex just reached",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 7,
+           "step": 1,
+           "label": "step"
+          }
+         }
+        },
+        {
+         "say": "Depth-first search goes as deep as it can before backing up. On the same graph its tree is long and thin, and the edges it never uses close cycles.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "A",
+            0,
+            0.5
+           ],
+           [
+            "B",
+            0.28,
+            0
+           ],
+           [
+            "C",
+            0.28,
+            1
+           ],
+           [
+            "D",
+            0.56,
+            0.5
+           ],
+           [
+            "E",
+            0.8,
+            0
+           ],
+           [
+            "F",
+            0.8,
+            1
+           ],
+           [
+            "G",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B"
+           ],
+           [
+            "A",
+            "C"
+           ],
+           [
+            "B",
+            "D"
+           ],
+           [
+            "C",
+            "D"
+           ],
+           [
+            "B",
+            "E"
+           ],
+           [
+            "D",
+            "F"
+           ],
+           [
+            "E",
+            "G"
+           ],
+           [
+            "F",
+            "G"
+           ]
+          ],
+          "algo": "dfs",
+          "src": "A",
+          "step": 7,
+          "caption": "a DFS tree of the same graph",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 7,
+           "step": 1,
+           "label": "step"
+          }
+         }
+        },
+        {
+         "say": "In a DAG, reversed DFS finish order is a topological order: every edge points forward. Getting dressed: pants before belt and shoes, shirt before tie, everything before the jacket. One valid order is printed below.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "un",
+            0,
+            0.1
+           ],
+           [
+            "sh",
+            0,
+            0.5
+           ],
+           [
+            "so",
+            0,
+            0.9
+           ],
+           [
+            "pa",
+            0.35,
+            0.1
+           ],
+           [
+            "ti",
+            0.35,
+            0.6
+           ],
+           [
+            "be",
+            0.68,
+            0.3
+           ],
+           [
+            "sk",
+            0.68,
+            0.9
+           ],
+           [
+            "ja",
+            1,
+            0.45
+           ]
+          ],
+          "edges": [
+           [
+            "un",
+            "pa"
+           ],
+           [
+            "pa",
+            "be"
+           ],
+           [
+            "sh",
+            "be"
+           ],
+           [
+            "sh",
+            "ti"
+           ],
+           [
+            "ti",
+            "ja"
+           ],
+           [
+            "be",
+            "ja"
+           ],
+           [
+            "so",
+            "sk"
+           ],
+           [
+            "pa",
+            "sk"
+           ]
+          ],
+          "directed": true,
+          "algo": "topo",
+          "caption": "un undershorts, pa pants, sh shirt, ti tie, be belt, so socks, sk shoes, ja jacket"
+         }
+        },
+        {
+         "say": "BFS counts EDGES, so it finds shortest paths only when every edge costs the same. With weights 1 and 2, split each 2-edge with a dummy vertex and BFS works again — or use Dijkstra.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "BFS distance = number of edges",
+           "weights all 1:  edges = cost",
+           "weight 2 → two 1-edges in series",
+           "general weights → Dijkstra"
+          ],
+          "caption": "when layers are distances"
+         },
+         "ask": {
+          "q": "Kosaraju's algorithm runs DFS twice. On the second pass, the graph is",
+          "opts": [
+           "reversed, processed in decreasing finish time",
+           "the same, in increasing finish time"
+          ],
+          "correct": 0,
+          "why": "Reversing the edges keeps each strongly connected component and stops a search from leaking into components that come later."
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -20099,6 +21232,264 @@ const EMBEDDED={
          "src": "cs161/authored:dijkstra",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Dijkstra repeatedly finalises the closest vertex not yet final, then relaxes its edges. Step through it: red numbers are current distances, blue edges the shortest-path tree.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.3,
+            0
+           ],
+           [
+            "b",
+            0.3,
+            1
+           ],
+           [
+            "c",
+            0.62,
+            0.15
+           ],
+           [
+            "d",
+            0.62,
+            0.85
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            2
+           ],
+           [
+            "s",
+            "b",
+            6
+           ],
+           [
+            "a",
+            "b",
+            3
+           ],
+           [
+            "a",
+            "c",
+            5
+           ],
+           [
+            "b",
+            "d",
+            1
+           ],
+           [
+            "c",
+            "d",
+            2
+           ],
+           [
+            "c",
+            "t",
+            4
+           ],
+           [
+            "d",
+            "t",
+            7
+           ]
+          ],
+          "directed": true,
+          "algo": "dijkstra",
+          "src": "s",
+          "target": "t",
+          "step": 2,
+          "caption": "each step finalises one vertex",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 6,
+           "step": 1,
+           "label": "step"
+          }
+         }
+        },
+        {
+         "say": "Its proof needs non-negative weights: once a vertex is the closest, no detour can be shorter. A negative edge breaks that. Here Dijkstra finalises $a$ at 3, then the edge $b\\to a$ of $-4$ shows a path of length 1.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.9,
+            0.05
+           ],
+           [
+            "b",
+            0.9,
+            0.95
+           ]
+          ],
+          "edges": [
+           [
+            "s",
+            "a",
+            3
+           ],
+           [
+            "s",
+            "b",
+            5
+           ],
+           [
+            "b",
+            "a",
+            -4
+           ]
+          ],
+          "directed": true,
+          "algo": "dijkstra",
+          "src": "s",
+          "target": "a",
+          "caption": "the reported 3 is wrong; the true distance is 1"
+         }
+        },
+        {
+         "say": "Bellman-Ford relaxes EVERY edge, $V-1$ rounds. A shortest path has at most $V-1$ edges, and round $i$ fixes all paths of $i$ edges, so negative edges are fine. Drag the rounds.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "s",
+            0,
+            0.5
+           ],
+           [
+            "a",
+            0.3,
+            0
+           ],
+           [
+            "b",
+            0.3,
+            1
+           ],
+           [
+            "c",
+            0.62,
+            0.15
+           ],
+           [
+            "d",
+            0.62,
+            0.85
+           ],
+           [
+            "t",
+            1,
+            0.5
+           ]
+          ],
+          "edges": [
+           [
+            "d",
+            "t",
+            7
+           ],
+           [
+            "c",
+            "t",
+            4
+           ],
+           [
+            "c",
+            "d",
+            2
+           ],
+           [
+            "b",
+            "d",
+            1
+           ],
+           [
+            "a",
+            "c",
+            5
+           ],
+           [
+            "a",
+            "b",
+            3
+           ],
+           [
+            "s",
+            "b",
+            6
+           ],
+           [
+            "s",
+            "a",
+            2
+           ]
+          ],
+          "directed": true,
+          "algo": "bellman",
+          "src": "s",
+          "step": 1,
+          "caption": "edges relaxed sink-first: slow",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 5,
+           "step": 1,
+           "label": "rounds"
+          }
+         }
+        },
+        {
+         "say": "Dijkstra's invariant: every finalised vertex has its true distance. When $u$ is picked, any other path to $u$ leaves the final set somewhere, and with non-negative weights it is already at least $d(u)$ there.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "pick u with the least d among non-final",
+           "another path leaves the final set at x→y",
+           "its length ≥ d(y) ≥ d(u)",
+           "needs every weight ≥ 0"
+          ],
+          "caption": "the exchange step in the proof"
+         },
+         "ask": {
+          "q": "A graph has a negative edge but no negative cycle. Which algorithm is guaranteed correct?",
+          "opts": [
+           "Bellman-Ford",
+           "Dijkstra"
+          ],
+          "correct": 0,
+          "why": "Bellman-Ford's argument counts edges on a path and never assumes a finalised distance is final; Dijkstra's proof needs non-negative weights."
+         },
+         "steps": 4
         }
        ]
       }
@@ -20194,6 +21585,151 @@ const EMBEDDED={
          "src": "cs161/authored:huffman",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "Interval scheduling: as many non-overlapping intervals as possible. Greedy by EARLIEST FINISH takes the interval that frees the room soonest. Step through it: blue is kept, faint red rejected.",
+         "fig": {
+          "kind": "algo",
+          "mode": "intervals",
+          "ivs": [
+           [
+            0,
+            3
+           ],
+           [
+            1,
+            5
+           ],
+           [
+            2,
+            4
+           ],
+           [
+            4,
+            7
+           ],
+           [
+            3,
+            8
+           ],
+           [
+            6,
+            9
+           ],
+           [
+            5,
+            10
+           ],
+           [
+            8,
+            11
+           ],
+           [
+            9,
+            12
+           ],
+           [
+            10,
+            13
+           ]
+          ],
+          "rule": "finish",
+          "step": 4,
+          "caption": "sorted by finish time, one decision a step",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 10,
+           "step": 1,
+           "label": "intervals considered"
+          }
+         }
+        },
+        {
+         "say": "Shortest-first sounds sensible and fails: one short interval can block two long ones that fit together.",
+         "fig": {
+          "kind": "algo",
+          "mode": "intervals",
+          "ivs": [
+           [
+            0,
+            4
+           ],
+           [
+            3,
+            6
+           ],
+           [
+            5,
+            9
+           ]
+          ],
+          "rule": "short",
+          "caption": "the short middle interval blocks both outer ones"
+         }
+        },
+        {
+         "say": "The exchange argument: take any optimal schedule and swap its first interval for greedy's first. Greedy's finishes no later, so nothing overlaps and the count is unchanged. Repeat on the rest.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "OPT = (o₁, o₂, …),  greedy picks g₁",
+           "finish(g₁) ≤ finish(o₁)",
+           "(g₁, o₂, …) is still feasible, same size",
+           "induct on what is left"
+          ],
+          "caption": "greedy stays ahead"
+         },
+         "ask": {
+          "q": "Why does earliest-finish-first schedule as many intervals as any other method?",
+          "opts": [
+           "its first choice can replace any optimal schedule's first",
+           "it always picks the shortest interval"
+          ],
+          "correct": 0,
+          "why": "The exchange argument: the earliest finisher can be swapped into an optimal schedule without creating an overlap."
+         },
+         "steps": 4
+        },
+        {
+         "say": "Huffman coding builds a prefix code by merging the two lightest trees, again and again. Step through the merges; frequent symbols end up near the root with short codes.",
+         "fig": {
+          "kind": "algo",
+          "mode": "huffman",
+          "freqs": [
+           [
+            "a",
+            30
+           ],
+           [
+            "b",
+            25
+           ],
+           [
+            "c",
+            20
+           ],
+           [
+            "d",
+            15
+           ],
+           [
+            "e",
+            10
+           ]
+          ],
+          "step": 2,
+          "caption": "gold: symbols with frequencies; blue: merged weights",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 4,
+           "step": 1,
+           "label": "merges"
+          }
+         }
         }
        ]
       },
@@ -20294,6 +21830,327 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "Kruskal adds edges lightest first, skipping any edge that would close a cycle. Step through it: every edge it keeps is the lightest across some cut.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "A",
+            0,
+            0.45
+           ],
+           [
+            "B",
+            0.3,
+            0
+           ],
+           [
+            "C",
+            0.3,
+            0.95
+           ],
+           [
+            "D",
+            0.62,
+            0.4
+           ],
+           [
+            "E",
+            0.95,
+            0.05
+           ],
+           [
+            "F",
+            0.95,
+            0.9
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B",
+            3
+           ],
+           [
+            "A",
+            "C",
+            5
+           ],
+           [
+            "B",
+            "C",
+            4
+           ],
+           [
+            "B",
+            "D",
+            2
+           ],
+           [
+            "C",
+            "D",
+            6
+           ],
+           [
+            "B",
+            "E",
+            7
+           ],
+           [
+            "D",
+            "E",
+            3
+           ],
+           [
+            "D",
+            "F",
+            8
+           ],
+           [
+            "E",
+            "F",
+            1
+           ],
+           [
+            "C",
+            "F",
+            9
+           ]
+          ],
+          "algo": "kruskal",
+          "step": 2,
+          "caption": "blue: kept so far",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 5,
+           "step": 1,
+           "label": "edges added"
+          }
+         }
+        },
+        {
+         "say": "Prim grows one tree from a start vertex, each time adding the lightest edge leaving it. A different order of safe edges, the same total.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "A",
+            0,
+            0.45
+           ],
+           [
+            "B",
+            0.3,
+            0
+           ],
+           [
+            "C",
+            0.3,
+            0.95
+           ],
+           [
+            "D",
+            0.62,
+            0.4
+           ],
+           [
+            "E",
+            0.95,
+            0.05
+           ],
+           [
+            "F",
+            0.95,
+            0.9
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B",
+            3
+           ],
+           [
+            "A",
+            "C",
+            5
+           ],
+           [
+            "B",
+            "C",
+            4
+           ],
+           [
+            "B",
+            "D",
+            2
+           ],
+           [
+            "C",
+            "D",
+            6
+           ],
+           [
+            "B",
+            "E",
+            7
+           ],
+           [
+            "D",
+            "E",
+            3
+           ],
+           [
+            "D",
+            "F",
+            8
+           ],
+           [
+            "E",
+            "F",
+            1
+           ],
+           [
+            "C",
+            "F",
+            9
+           ]
+          ],
+          "algo": "prim",
+          "src": "A",
+          "step": 3,
+          "caption": "the tree grows from A",
+          "control": {
+           "field": "step",
+           "min": 1,
+           "max": 6,
+           "step": 1,
+           "label": "vertices in the tree"
+          }
+         }
+        },
+        {
+         "say": "Both rest on the cut property: split the vertices into two sides; the lightest edge crossing is in some MST. Swap argument: an MST without it has another crossing edge on the cycle it closes, and swapping can only help.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "e = lightest edge across a cut",
+           "T an MST without e;  T + e has a cycle",
+           "that cycle crosses the cut again at f",
+           "T − f + e is a tree, weight ≤ T's"
+          ],
+          "caption": "the cut property, in four lines"
+         },
+         "steps": 4
+        },
+        {
+         "say": "With distinct weights the lightest crossing edge of every cut is unique, so the MST is unique. Negative weights change nothing: both algorithms only ever compare weights.",
+         "fig": {
+          "kind": "algo",
+          "mode": "graph",
+          "nodes": [
+           [
+            "A",
+            0,
+            0.45
+           ],
+           [
+            "B",
+            0.3,
+            0
+           ],
+           [
+            "C",
+            0.3,
+            0.95
+           ],
+           [
+            "D",
+            0.62,
+            0.4
+           ],
+           [
+            "E",
+            0.95,
+            0.05
+           ],
+           [
+            "F",
+            0.95,
+            0.9
+           ]
+          ],
+          "edges": [
+           [
+            "A",
+            "B",
+            3
+           ],
+           [
+            "A",
+            "C",
+            5
+           ],
+           [
+            "B",
+            "C",
+            4
+           ],
+           [
+            "B",
+            "D",
+            2
+           ],
+           [
+            "C",
+            "D",
+            6
+           ],
+           [
+            "B",
+            "E",
+            7
+           ],
+           [
+            "D",
+            "E",
+            3
+           ],
+           [
+            "D",
+            "F",
+            8
+           ],
+           [
+            "E",
+            "F",
+            1
+           ],
+           [
+            "C",
+            "F",
+            9
+           ]
+          ],
+          "algo": "kruskal",
+          "caption": "the finished MST"
+         },
+         "ask": {
+          "q": "Some edge weights are negative. Kruskal and Prim",
+          "opts": [
+           "still find an MST",
+           "fail, like Dijkstra"
+          ],
+          "correct": 0,
+          "why": "The cut property only compares weights; adding a constant to every weight changes no comparison, so negative weights are harmless."
+         }
+        }
        ]
       }
      ]
@@ -20390,6 +22247,75 @@ const EMBEDDED={
          "tag": "derive",
          "note": ""
         }
+       ],
+       "teach": [
+        {
+         "say": "A longest common subsequence fills a table: cell $(i,j)$ is the LCS of the first $i$ and $j$ characters. A match extends the diagonal; otherwise take the better of up and left. Step through the cells.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "lcs",
+          "a": "GTACAG",
+          "b": "TCAGTA",
+          "step": 9,
+          "caption": "the gold cell is the one just filled",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 36,
+           "step": 1,
+           "label": "cells filled"
+          }
+         }
+        },
+        {
+         "say": "Edit distance is the same table with a different rule: insert or delete costs 1 (up, left), a substitution 1 and a match 0 (diagonal). The blue cells trace one cheapest edit back to the start.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "edit",
+          "a": "sunday",
+          "b": "saturday",
+          "caption": "sunday → saturday: 3 edits"
+         }
+        },
+        {
+         "say": "The recursion for counting ways to climb stairs by 1 or 2 repeats itself exponentially; memoised, it is a line of additions.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "W(n) = W(n − 1) + W(n − 2)",
+           "W(1) = 1,  W(2) = 2",
+           "W: 1, 2, 3, 5, 8, 13",
+           "6 stairs: 13 ways, in O(n)"
+          ],
+          "caption": "the same subproblem, solved once"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The recipe: name the subproblem, write the recurrence, find an order where each cell's inputs come first, fill the table, then trace back for the solution itself.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "1. subproblem: what one cell means",
+           "2. recurrence: a cell from smaller cells",
+           "3. order: fill dependencies first",
+           "4. answer + traceback"
+          ],
+          "caption": "designing a dynamic program"
+         },
+         "ask": {
+          "q": "Memoising a recursion speeds it up when",
+          "opts": [
+           "the same subproblems recur many times",
+           "the recursion is deep but never repeats"
+          ],
+          "correct": 0,
+          "why": "A memo only saves work on a repeated call; distinct subproblems are each solved once either way."
+         },
+         "steps": 4
+        }
        ]
       },
       {
@@ -20472,6 +22398,109 @@ const EMBEDDED={
          "src": "cs161/authored:knapsack",
          "tag": "derive",
          "note": ""
+        }
+       ],
+       "teach": [
+        {
+         "say": "0/1 knapsack: cell $(i,c)$ is the best value from the first $i$ items in capacity $c$. Each item is skipped (up) or taken ($v_i$ plus the row above at $c-w_i$). Rows are labelled weight,value.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "knap",
+          "items": [
+           [
+            2,
+            3
+           ],
+           [
+            3,
+            4
+           ],
+           [
+            4,
+            6
+           ],
+           [
+            1,
+            1
+           ]
+          ],
+          "W": 6,
+          "step": 10,
+          "caption": "items (2,3), (3,4), (4,6), (1,1); capacity 6",
+          "control": {
+           "field": "step",
+           "min": 0,
+           "max": 28,
+           "step": 1,
+           "label": "cells filled"
+          }
+         }
+        },
+        {
+         "say": "Filled, the corner holds the best value, 9, and the blue cells trace which items were taken: the weight-2 and weight-4 items.",
+         "fig": {
+          "kind": "algo",
+          "mode": "dp",
+          "dp": "knap",
+          "items": [
+           [
+            2,
+            3
+           ],
+           [
+            3,
+            4
+           ],
+           [
+            4,
+            6
+           ],
+           [
+            1,
+            1
+           ]
+          ],
+          "W": 6,
+          "caption": "the corner is the answer"
+         }
+        },
+        {
+         "say": "Fractions change everything. Fractional knapsack is solved greedily by value per unit weight, and so is nothing else here: greedy coin change fails for coins $1,5,6$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "fractional: sort by v/w, fill, split the last",
+           "coins 1, 5, 6; make 10:",
+           "greedy 6 + 1 + 1 + 1 + 1 = 5 coins",
+           "DP finds 5 + 5 = 2 coins"
+          ],
+          "caption": "greedy is right only with an exchange argument"
+         },
+         "steps": 4
+        },
+        {
+         "say": "The table has $n\\times(W+1)$ cells, so the DP is $O(nW)$. That is not polynomial: $W$ is a number written in $\\operatorname{log}W$ bits, and doubling the bits squares the table.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "input size: n items + log₂ W bits",
+           "time: n · W = n · 2^(bits)",
+           "pseudo-polynomial",
+           "0/1 knapsack is NP-hard"
+          ],
+          "caption": "polynomial in the value, not the length"
+         },
+         "ask": {
+          "q": "The 0/1 knapsack DP runs in $O(nW)$. In terms of input length it is",
+          "opts": [
+           "exponential in the bits of W",
+           "polynomial"
+          ],
+          "correct": 0,
+          "why": "W takes log₂ W bits to write, so W = 2^(bits): the running time is exponential in that part of the input."
+         },
+         "steps": 4
         }
        ]
       }
