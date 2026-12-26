@@ -11901,6 +11901,179 @@ const EMBEDDED={
        ]
       },
       {
+       "id": "kruskal",
+       "name": "Kruskal–Wallis: one-way ANOVA on the ranks",
+       "idea": "$H$ is SSB computed on the ranks and rescaled; under $H_0$ every assignment of ranks to groups is equally likely, so $H\\to\\chi^2_{k-1}$ in distribution whatever $F$ is.",
+       "items": [
+        {
+         "id": "an-kw-h",
+         "kind": "num",
+         "stem": "Three groups of three; ranking all nine together gives group A ranks $\\{1,2,4\\}$, B $\\{3,5,6\\}$ and C $\\{7,8,9\\}$. What is the Kruskal–Wallis $H$ (2 dp)?",
+         "answer": 6.49,
+         "tol": 0.005,
+         "src": "anova/Kruskal–Wallis",
+         "tag": "compute",
+         "f": "The mean ranks are $7/3,\\ 14/3,\\ 8$ against $(N+1)/2=5$, so $\\sum n_i(\\bar R_i-5)^2=3(\\tfrac{64}9+\\tfrac19+9)=48.67$, and $H=\\frac{12}{9\\cdot10}\\cdot48.67=6.49$. Against $\\chi^2_{2;.95}=5.99$ that rejects. Answering $48.67$ stops at SSB on the ranks and leaves out the $12/(N(N+1))$ that rescales it to the $\\chi^2$ yardstick.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 48.666667,
+           "what": "SSB on the ranks, unscaled",
+           "why": "H rescales it by 12/(N(N + 1)) so that it is referred to χ²(k − 1)."
+          }
+         ]
+        },
+        {
+         "id": "an-kw-perms",
+         "kind": "num",
+         "stem": "The exact Kruskal–Wallis test for three groups of three permutes the group labels. How many distinct assignments of the nine ranks to the three groups are equally likely under $H_0$?",
+         "answer": 1680,
+         "tol": 0.5,
+         "src": "anova/Kruskal–Wallis",
+         "tag": "compute",
+         "f": "$\\frac{9!}{3!\\,3!\\,3!}=1680$. Order within a group does not change $H$, so the $9!=362880$ orderings collapse by $3!$ per group. The most extreme split, $\\{1,2,3\\},\\{4,5,6\\},\\{7,8,9\\}$, can go to the groups in $3!=6$ ways, so the smallest attainable exact $p$ is $6/1680\\approx0.0036$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 362880.0,
+           "what": "9!, counting orderings within a group",
+           "why": "H ignores order inside a group, so divide by 3! for each."
+          }
+         ]
+        },
+        {
+         "id": "an-kw-null",
+         "kind": "mcq",
+         "stem": "Kruskal–Wallis rejects. What has it shown?",
+         "src": "anova/Kruskal–Wallis",
+         "tag": "pitfall",
+         "note": "",
+         "options": [
+          {
+           "t": "The $k$ groups do not all share one distribution",
+           "f": "Correct. The null is $F_1=\\dots=F_k$, and the test is distribution-free because under it every assignment of ranks is equally likely. Groups with equal means but different shapes or spreads can also make it reject."
+          },
+          {
+           "t": "The $k$ group means are not all equal",
+           "f": "That is the $F$ test's null under normality. Ranks never see the means; Kruskal–Wallis tests equality of DISTRIBUTIONS."
+          },
+          {
+           "t": "The data are not normal",
+           "f": "It makes no normality assumption, so it cannot test one; it compares the groups to each other."
+          },
+          {
+           "t": "The group variances are not all equal",
+           "f": "Unequal spreads can contribute to a rejection, but the null being tested is that the whole distributions coincide."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "an-kw-outlier",
+         "kind": "mcq",
+         "stem": "One group's largest observation, $12.4$, is mistyped as $3000$, and it was already the largest of all $N$ values. What happens to $H$?",
+         "src": "anova/Kruskal–Wallis",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "Nothing: its rank is still $N$",
+           "f": "Correct. $H$ depends on the data only through the ranks, and the largest value keeps rank $N$ however large it gets. The one-way $F$ on the raw values would be dragged by both $SSB$ and $SSW$."
+          },
+          {
+           "t": "$H$ grows, since that group's mean rank rises",
+           "f": "The rank was already $N$; making the value larger cannot raise it further."
+          },
+          {
+           "t": "$H$ falls, since the outlier inflates the within-group spread",
+           "f": "There is no within-group spread in $H$: the total variance of the ranks $1,\\dots,N$ is fixed, which is why the scaling is a constant."
+          },
+          {
+           "t": "It depends on which group holds the value",
+           "f": "Whichever group holds it, its rank was $N$ before and after, so every $\\bar R_i$ is unchanged."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "The one-way $F$ needs normal errors. Kruskal–Wallis drops that by ranking all $N$ observations together and running the same between-groups comparison on the ranks instead of the values.",
+         "fig": {
+          "kind": "dots",
+          "groups": [
+           2,
+           3,
+           6
+          ],
+          "spread": 1.2,
+          "n": 6,
+          "seed": 3,
+          "show": [
+           "grand",
+           "group"
+          ],
+          "caption": "three groups; only the ORDER of the points will be used"
+         }
+        },
+        {
+         "say": "It is SSB on the ranks, rescaled. The ranks $1,\\dots,N$ always have mean $(N+1)/2$ and a fixed spread, so the denominator is a constant rather than an estimate.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "R̄ᵢ = mean rank in group i,   (N+1)/2 = overall",
+           "SSB(ranks) = Σ nᵢ (R̄ᵢ − (N+1)/2)²",
+           "H = 12 / (N(N+1)) · SSB(ranks)  →  χ²(k−1)"
+          ],
+          "caption": "the F numerator, with a known yardstick"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Why it is distribution-free: under $H_0:F_1=\\dots=F_k$ the labels carry no information, so every way of handing the ranks out to the groups is equally likely — whatever $F$ is. Permuting the labels gives the exact null.",
+         "ask": {
+          "q": "Under H₀, the null distribution of H depends on the common distribution F:",
+          "opts": [
+           "not at all, if F is continuous",
+           "through its variance"
+          ],
+          "correct": 0,
+          "why": "Ranks of a continuous sample are a uniformly random permutation whatever F is, and H is a function of the ranks alone."
+         }
+        },
+        {
+         "say": "For large groups the permutation null is close to $\\chi^2_{k-1}$: $k$ mean ranks, one constraint because the ranks sum to $N(N+1)/2$.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 5.99,
+            "label": "5% cutoff"
+           }
+          ],
+          "df": 2,
+          "shade": 5.99,
+          "caption": "χ²₂, the reference for three groups"
+         }
+        },
+        {
+         "say": "The price and the prize are one fact. $H$ sees only the order, so it is blind to HOW far apart values are — and so an outlier cannot move it. Change the largest value to 3000 and its rank is still $N$.",
+         "ask": {
+          "q": "The second-largest value, in another group, is raised until it just passes the largest. H:",
+          "opts": [
+           "can change",
+           "cannot change"
+          ],
+          "correct": 0,
+          "why": "Order is all H sees: passing the largest swaps ranks N − 1 and N between two groups, which moves both mean ranks. Growing without passing anyone changes nothing."
+         }
+        }
+       ]
+      },
+      {
        "id": "fpower",
        "name": "The power of the $F$ test",
        "beyond": true,
@@ -14869,7 +15042,7 @@ const EMBEDDED={
      {
       "t": "Kruskal--Wallis",
       "unit": "anova",
-      "lesson": null,
+      "lesson": "kruskal",
       "src": "part2.tex:81",
       "when": "$k$ groups, no normality: SSB on the ranks, $\\to\\chi^2_{k-1}$. It tests equal DISTRIBUTIONS, not equal means.",
       "cue": "$k$ groups, no normality"
@@ -15086,7 +15259,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 117,
+   "item_count": 121,
    "authored_items": 21,
    "builds_on": [
     {
