@@ -6662,7 +6662,10 @@ function numSlip(q, a){
   /* A COUNT's trap is itself a count: it claims only a whole number within the count's own
      tolerance. The relative window above, t/|x| scaled by the trap, let a typed 3 on a
      2-answer item "be" its trap at 4, and a typed 1.73 "be" a trap at 2. */
-  const nearTrap = (v) => intAns ? v !== 0 && Number.isInteger(a) && Math.abs(a - v) <= t : near(v);
+  /* A trap AT ZERO ("the two errors are independent, so 0") has no relative window, so it
+     claims a typed value within the item's own absolute tolerance of 0. */
+  const nearTrap = (v) => v === 0 ? Math.abs(a) <= t
+    : intAns ? Number.isInteger(a) && Math.abs(a - v) <= t : near(v);
   for(const [i, tr] of (q.traps || []).entries()) if(nearTrap(tr.v)) return {what: tr.what, why: tr.why, trap: i};
   const cand = [];
   const add = (v, what, why) => { if(isFinite(v) && Math.abs(v - x) > 2 * t && near(v)) cand.push({what, why}); };
@@ -10220,6 +10223,33 @@ const EMBEDDED={
           {
            "t": "No UMVUE exists, since $\\lambda^2$ is not linear in $\\lambda$",
            "f": "Lehmann–Scheffé needs only one unbiased estimator and a complete sufficient statistic; nothing requires the target to be linear."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-complete-poly",
+         "kind": "mcq",
+         "stem": "$T\\sim\\text{Bin}(n,p)$, $0<p<1$. To prove $T$ complete you suppose $E_p\\,g(T)=\\sum_t g(t)C(n,t) p^t(1-p)^{n-t}=0$ for EVERY $p$. Which step finishes the proof?",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "Divide by $(1-p)^n$ and put $r=p/(1-p)$: $\\sum_t g(t)C(n,t) r^t=0$ for all $r>0$, a polynomial with infinitely many roots, so every coefficient is $0$ and $g=0$ everywhere",
+           "f": "Correct — the review's 'polynomial coefficients' argument, which is NOT on the sheet. The map $p\\to r$ covers all of $(0,\\infty)$, and a degree-$n$ polynomial vanishing on an interval is the zero polynomial; $C(n,t)>0$ then gives $g(t)=0$."
+          },
+          {
+           "t": "Take $p=1/2$: then $\\sum_t g(t)C(n,t)=0$, so $g=0$",
+           "f": "One value of $p$ gives ONE linear equation in the $n+1$ unknowns $g(0),\\dots,g(n)$. Completeness needs the identity for every $p$, which is what turns it into $n+1$ coefficient equations."
+          },
+          {
+           "t": "$T$ is sufficient by factorisation, and a sufficient statistic is complete",
+           "f": "Sufficiency does not imply completeness — the whole sample is sufficient and never complete for $n\\ge2$. The two are verified separately, which is the review's pitfall."
+          },
+          {
+           "t": "Every term of the sum is positive, so the sum can vanish only if $g=0$",
+           "f": "The terms are $g(t)$ times a positive weight, and $g$ can take either sign; positive and negative terms can cancel at a given $p$. Only the all-$p$ identity rules that out."
           }
          ],
          "correct": 0
@@ -14158,6 +14188,29 @@ const EMBEDDED={
          "tag": "pitfall",
          "f": "$\\sqrt{1+h_0}/\\sqrt{h_0}=\\sqrt{1.15}/\\sqrt{0.15}\\approx 1.072/0.387\\approx 2.77$. The same $t$ and $s$ cancel, so the ratio is the multipliers alone — and it is large precisely because $h_0$ is small. Where the data is thick, predicting an individual is still hard; predicting the mean is not.",
          "unit": ""
+        },
+        {
+         "id": "re-pred-cov",
+         "kind": "num",
+         "stem": "Simple regression, $n=20$, $\\bar x=5$, $S_{xx}=40$, $\\sigma^2=4$. You predict two NEW responses, at $x_0=7$ and $x_1=3$, each with its own independent noise. What is $\\operatorname{Cov}(Y_0-\\hat\\mu_0,\\;Y_1-\\hat\\mu_1)$?",
+         "answer": -0.2,
+         "tol": 0.005,
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "Write each error as new noise minus estimation error: $Y_k-\\hat\\mu_k=\\varepsilon_k-x_k^\\top(\\hat\\beta-\\beta)$. The new noises are independent of each other and of training, so the only SHARED piece is $\\hat\\beta$: $\\operatorname{Cov}=\\sigma^2x_0^\\top Vx_1=\\sigma^2(\\tfrac1n+\\tfrac{(x_0-\\bar x)(x_1-\\bar x)}{S_{xx}})=4(0.05-0.1)=-0.2$. Negative: points on opposite sides of $\\bar x$ feel a slope error in opposite directions. Answering $0$ treats the errors as independent and forgets the shared $\\hat\\beta$; $0.6$ drops the sign of $(x_1-\\bar x)$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.0,
+           "what": "zero, as if the two errors were independent",
+           "why": "Both errors contain the same β̂, so they covary by σ²x₀ᵀVx₁."
+          },
+          {
+           "v": 0.6,
+           "what": "the covariance with the sign of (x₁ − x̄) dropped",
+           "why": "x₁ = 3 sits BELOW x̄ = 5, so the slope term is negative."
+          }
+         ]
         }
        ],
        "read": "Everything in regression is one projection. $\\hat Y=HY$ puts $Y$ onto\nthe column space of $X$, and every result says what that projection estimates, how\nvariable it is, or how to compare two nested subspaces.\n\nTwo consequences do most of the work. The residual df is $n-p$ where $p$ COUNTS THE\nINTERCEPT, because $s^2=SSE/(n-p)$ is unbiased — the trace argument gives\n$E[SSE]=\\sigma^2(n-\\operatorname{tr}H)=\\sigma^2(n-p)$ with no normality needed. And a\nconfidence interval for the MEAN response at $x_0$ uses $\\sqrt{h_0}$, while a PREDICTION\ninterval for a new observation uses $\\sqrt{1+h_0}$ — the extra $1$ is the new\nobservation's own noise.\n\nWorked: $n=20$, $\\bar x=5$, $S_{xx}=40$, $x_0=7$. Then\n$h_0=\\frac{1}{20}+\\frac{(7-5)^2}{40}=0.15$, so the prediction interval is\n$\\sqrt{1.15}/\\sqrt{0.15}\\approx2.77$ times wider than the confidence interval. It is\nwidest where the data is thinnest, but even at the centre the ratio stays large — because\npredicting an individual is a different question from predicting a mean.",
@@ -14309,6 +14362,33 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$F=t^2=6.25$. For a single added predictor the nested $F$ test and the two-sided $t$ test are the same test — the FWL split shows $SSE_R-SSE_F=\\hat\\beta_x^2\\,\\tilde x^\\top\\tilde x$, and dividing by $s^2$ gives exactly $T^2$.",
          "unit": ""
+        },
+        {
+         "id": "re-hpz",
+         "kind": "mcq",
+         "stem": "Col($Z$) $\\subset$ Col($X$), with projections $P_Z$ and $H$. To show $H-P_Z$ is itself a projection (the step behind the extra-sum-of-squares $\\chi^2_q$), what do you need?",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "It is symmetric, and idempotent because $HP_Z=P_ZH=P_Z$ when Col($Z$) $\\subset$ Col($X$)",
+           "f": "Correct. $(H-P_Z)^2=H-HP_Z-P_ZH+P_Z=H-P_Z-P_Z+P_Z=H-P_Z$, and the middle terms collapse ONLY because projecting onto the bigger space leaves Col($Z$) alone. Its rank is its trace, $p-\\operatorname{dim}Z=q$."
+          },
+          {
+           "t": "Nothing more: a difference of two projections is always a projection",
+           "f": "False in general: two projections onto unrelated lines differ by a matrix with a negative eigenvalue. The nesting is exactly what makes it work."
+          },
+          {
+           "t": "$H^2=H$ and $P_Z^2=P_Z$, so $(H-P_Z)^2=H-P_Z$",
+           "f": "That expansion forgets the cross terms $-HP_Z-P_ZH$. They are what needs the nesting; idempotence of each piece alone is not enough."
+          },
+          {
+           "t": "Its trace is $q$, which is an integer",
+           "f": "The trace gives the RANK once you know it is a projection; an integer trace does not make a matrix idempotent."
+          }
+         ],
+         "correct": 0
         }
        ],
        "teach": [
@@ -15576,7 +15656,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 130,
+   "item_count": 133,
    "authored_items": 21,
    "builds_on": [
     {
