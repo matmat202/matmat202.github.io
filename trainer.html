@@ -205,6 +205,7 @@ button:disabled{opacity:.55;cursor:default}
 .opt{display:block;width:100%;text-align:left;margin-bottom:8px;padding:11px 13px}
 .opt.right{background:var(--go-soft);border-color:var(--go)}
 .opt.wrong{background:var(--no-soft);border-color:var(--no)}
+.opt.picked{border-color:var(--accent,#2c5f8a);box-shadow:inset 0 0 0 1px var(--accent,#2c5f8a)}
 /* crossed out (strikeToggle): still pressable -- a paper-exam strike is a note, not a lock */
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
@@ -427,7 +428,10 @@ const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{
                             {r: reason, note, ts, off}. Never read by the scheduler. `off` is
                             a tombstone, not a delete, so an unreport on one device survives a
                             merge with another that still holds the report (newest ts wins). */
-                         reports:{}});
+                         reports:{},
+                         /* PRACTICE-EXAM SITTINGS, by "<course>/<exam id>": [{ts, r, n, m, x}]
+                            oldest first. Evidence, so sync.py merges it as a union. */
+                         examHist:{}});
 let S = load();
 /* DEFAULTS IS THE ONLY PLACE THESE ARE NAMED, and a stored blob is MERGED over it rather
    than returned as-is. The previous version returned the stored object untouched, so a
@@ -4716,6 +4720,47 @@ function textSizeRow(){
    simulate the paper -- there the options are printed and a cover would only spend the
    clock. "Show the options" is not a pick and grades nothing. */
 const COVKEY="trainer.cover";
+/* "WHY?" BEFORE THE FEEDBACK. Explaining a choice BEFORE seeing the key (self-explanation)
+   is a well-studied learning effect, and it is the opposite of "I guessed", which is asked
+   after the key. Optional and per DEVICE, like covering the options: a typed line on a
+   phone is a cost a reader should opt into. The text is the session's only -- it is never
+   in S, never synced, never scored -- because it exists to be compared with the feedback
+   a second later, not to be kept. Never in an exam (no feedback to compare with), never on
+   a second try (the key is already known). */
+const WHYKEY="trainer.why";
+function whyOn(){ try{ return localStorage.getItem(WHYKEY)==="1"; }catch(e){ return false; } }
+function setWhy(on){
+  try{ if(on) localStorage.setItem(WHYKEY,"1"); else localStorage.removeItem(WHYKEY); }catch(e){}
+  render();
+}
+function whyRow(){
+  const on=whyOn();
+  return `<div class="textsize" role="group" aria-label="ask why before the feedback"><span class="src">Ask "why?" first</span>${
+    [["1","On",on],["0","Off",!on]].map(([v,t,p])=>`<button class="tf-verb${p?" on":""}" data-why="${v}" aria-pressed="${p}">${t}</button>`).join("")}</div>`;
+}
+/* True while the current question has an answer picked and its "why" is being asked:
+   the answer is chosen but NOT graded, so nothing else may move the question on. */
+function whyPending(){ return !!(sess && sess.whyAt===sess.i && !sess.whyDone); }
+function whyAsk(q,a){
+  if(!whyOn() || !sess || sess.exam || sess.whyAt===sess.i) return false;
+  sess.whyAt=sess.i; sess.whyDone=false; sess.whyText="";
+  if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
+    b.disabled=true; if(+b.dataset.n===a) b.classList.add("picked"); });
+  else if(q.kind==="num"){ const i=document.getElementById("numin"), g=document.getElementById("numgo"); if(i) i.disabled=true; if(g) g.disabled=true; }
+  else { el.querySelectorAll(".opt[data-s]").forEach(b=>b.disabled=true);
+         for(const id of ["ordergo","orderundo"]){ const g=document.getElementById(id); if(g) g.disabled=true; } }
+  document.getElementById("fb").innerHTML=
+    `<div class="whybox" id="whybox"><label for="whyin"><b>Why did you pick that?</b> One line, before you see the answer.</label>
+       <input id="whyin" type="text" maxlength="200" autocomplete="off" style="width:100%;box-sizing:border-box;margin:6px 0">
+       <div class="rowbtns"><button class="primary" id="whygo">Check my answer</button><button id="whyskip">Skip</button></div></div>`;
+  const go=t=>{ if(sess.whyDone) return; sess.whyDone=true; sess.whyText=t; answer(q,a); };
+  const inp=document.getElementById("whyin");
+  document.getElementById("whygo").onclick=()=>go(inp.value.trim().slice(0,200));
+  document.getElementById("whyskip").onclick=()=>go("");
+  inp.onkeydown=ev=>{ if(ev.key==="Enter"){ ev.preventDefault(); ev.stopPropagation(); go(inp.value.trim().slice(0,200)); } };
+  inp.focus();
+  return true;
+}
 function coverOn(){ try{ return localStorage.getItem(COVKEY)==="1"; }catch(e){ return false; } }
 function setCover(on){
   try{ if(on) localStorage.setItem(COVKEY,"1"); else localStorage.removeItem(COVKEY); }catch(e){}
@@ -4848,7 +4893,7 @@ const KEYHELP = [
   ["Questions", "Enter or Space", "Show the options when they are covered"],
   ["Questions", "S", "Skip for now: move it to the end of the session"],
   ["Questions", "Backspace", "Take back the last step placed in an ordering"],
-  ["Questions", "Enter", "Check an ordering or a number; then continue"],
+  ["Questions", "Enter", "Check an ordering, a number, or your typed \"why?\"; then continue"],
   ["Questions", "Space or →", "Continue after an answer"],
   ["Slides", "← →", "Previous and next slide"],
   ["Anywhere", "?", "This list"],
@@ -4913,8 +4958,9 @@ let syncTimer = null;
    the rule the server would have used -- max, because the furthest slide reached is the
    evidence, exactly as in sync.py's merge. */
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {};
   S = Object.assign(DEFAULTS(), merged);
+  S.examHist = histMerge(merged.examHist || {}, keepHist);
   if(!merged.at) S.at = keepAt;
   else for(const k in keepAt) S.at[k] = Math.max(S.at[k] | 0, keepAt[k] | 0);
   S.reports = reportMerge(merged.reports || {}, keepRep);
@@ -5252,12 +5298,13 @@ function home(){
        ${ring(unitMastery(u))}
      </div>`).join("")}
    ${shelf()}
-   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}${revLenRow()}<div class="rowbtns" style="margin-top:10px"><button id="go-backup">Back up or restore progress</button><button id="go-keys">Keyboard shortcuts</button></div></footer>`;
+   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}${whyRow()}${revLenRow()}<div class="rowbtns" style="margin-top:10px"><button id="go-backup">Back up or restore progress</button><button id="go-keys">Keyboard shortcuts</button></div></footer>`;
   { const gb=document.getElementById("go-backup"); if(gb) gb.onclick=()=>{ view={name:"backup"}; render(); }; }
   { const gk=document.getElementById("go-keys"); if(gk) gk.onclick=()=>keyHelpShow(); }
   el.querySelectorAll("button[data-rl]").forEach(b=>b.onclick=()=>setRevLen(+b.dataset.rl));
   el.querySelectorAll("button[data-ts]").forEach(b=>b.onclick=()=>setText(+b.dataset.ts));
   el.querySelectorAll("button[data-cov]").forEach(b=>b.onclick=()=>setCover(b.dataset.cov==="1"));
+  el.querySelectorAll("button[data-why]").forEach(b=>b.onclick=()=>setWhy(b.dataset.why==="1"));
   const ed=document.getElementById("examdate");
   if(ed) ed.onchange=()=>{
     /* Clearing the field removes the anchor rather than storing "", which would sit in
@@ -5643,6 +5690,7 @@ function examsView(){
          pl.total<pl.full ? `Drawn fresh each sitting from ${pl.full} questions.`
                           : "Every question in the covered units."} ${esc(emphasis(pl))}</p>
        <p class="comp" style="margin:4px 0 0;font-size:12.5px;color:var(--ink-3)">${esc(composition(pl))}</p>
+       ${histLine(x)}
        <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button></div></div>`;
    }).join("")}
    <div class="rowbtns"><button id="back">Back</button></div>`;
@@ -5650,6 +5698,7 @@ function examsView(){
   el.querySelectorAll("button[data-x]").forEach(b=>b.onclick=()=>{
     const x=C.exams.find(e=>e.id===b.dataset.x);
     startSession(drawFor(x), x.name, "", true, "", "", x.minutes);
+    sess.examId = x.id;            // after: startSession builds a fresh sess
   });
 }
 /* THE NAMED EXAM LEADS. Home lets the learner say which paper the date is for, and the
@@ -6290,6 +6339,7 @@ function strikeToggle(n){
 function answer(q,a){
   { const sk=document.getElementById("skipq"); if(sk) sk.hidden=true; }
   if(sess && isSecond()) return answerSecond(q,a);
+  if(whyAsk(q,a)) return;
   if(q.kind==="mcq" && sess){
     sess.struck={i:sess.i, on:[], done:true, t:{}};
     el.querySelectorAll(".opt.struck").forEach(b=>{ b.classList.remove("struck"); b.removeAttribute("aria-description"); });
@@ -6301,6 +6351,7 @@ function answer(q,a){
   const entry={q,a,ok, before, xpBefore, after: ok ? snap(S.items[q.id]) : null,
                xpFull: (S.items[q.id]||{}).xpLast, guessed:false};
   entry.ms = qSpent(q);
+  entry.why = sess.whyAt===sess.i ? (sess.whyText||"") : null;     // session only, never S
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
      -- and until now it was discarded at the end of the session. Counting it is what turns
@@ -6405,7 +6456,7 @@ function answer(q,a){
        gap worth knowing about — an item you are wrong about and confident about is one you
        would never have chosen to revise.</div>` : "";
   document.getElementById("fb").innerHTML=
-    `${cocky}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
+    `${cocky}${entry.why?`<p class="src" id="whysaid">You said: “${esc(entry.why)}”</p>`:""}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
      ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
      <div class="src">source: ${esc(q.src)}</div>
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
@@ -6485,7 +6536,7 @@ function next(){ sess.i++; sess.struck=null; sess.pick=null; sess.shuf=null; ses
    come back after), never in the second try, never once the question is graded. Exams may
    skip: that is exactly what the paper allows, and the clock still runs. */
 function canSkip(){
-  if(!sess || sess.expired || isSecond() || sess.base) return false;
+  if(!sess || sess.expired || isSecond() || sess.base || whyPending()) return false;
   const q=sess.items[sess.i];
   if(!q || sess.i >= sess.items.length-1) return false;
   if((sess.skipped||[]).includes(q.id)) return false;
@@ -6629,8 +6680,75 @@ function pacingCard(){
     <p class="src">${sess.endsAt?"The paper allows":"Your average was"} about ${esc(fmtDur(per))} a question.</p>
     <ul class="revisit">${slow.map(x=>`<li>Question ${x.k+1}: ${esc(fmtDur(x.ms))}${x.ms>2*per?" — over twice the pace":""}</li>`).join("")}</ul></div>`;
 }
+/* PRACTICE-EXAM SCORE HISTORY. A sitting's results used to vanish when you left them, so
+   nothing said "62% on the midterm last week, 78% today" -- the one trend that says
+   whether revision is working. Recorded ONCE per sitting (resultsView can render again),
+   only for a real exam with at least one answer, keyed by course AND paper because two
+   courses can each have a `midterm`. The score is r of the WHOLE paper, as the results
+   pill says: a question not reached is not a right answer. HISTMAX must match sync.py's
+   HIST_MAX, or the two sides trim to different lengths and every sync rewrites the list. */
+const HISTMAX = 20;
+function histKey(cid, xid){ return cid + "/" + xid; }
+function histRows(rows){
+  const by = {};
+  for(const r of rows){
+    const c = by[r.ts], k = x => [x.r, x.n, x.m, x.x ? 1 : 0];
+    if(!c || cmpArr(k(r), k(c)) > 0) by[r.ts] = r;
+  }
+  return Object.keys(by).map(Number).sort((a, b) => a - b).map(t => by[t]).slice(-HISTMAX);
+}
+function cmpArr(a, b){ for(let i = 0; i < a.length; i++) if(a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; }
+function histMerge(a, b){
+  const out = {};
+  for(const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})]))
+    out[k] = histRows([...((a || {})[k] || []), ...((b || {})[k] || [])]);
+  return out;
+}
+function examHist(cid, xid){ return ((S.examHist || {})[histKey(cid, xid)] || []).slice(); }
+function recordSitting(){
+  if(!sess || !sess.exam || !sess.examId || sess.recorded || !sess.answers.length) return;
+  sess.recorded = true;
+  S.examHist = S.examHist || {};
+  const k = histKey(C.id, sess.examId), had = S.examHist[k] || [];
+  /* ts IS the sitting's identity in the merge, so two sittings must never share one. */
+  const now = Math.max(Date.now(), had.length ? had[had.length - 1].ts + 1 : 0);
+  sess.sitTs = now;
+  S.examHist[k] = histRows([...had, {ts: now, r: sess.right, n: sessN(),
+    m: Math.round((now - (sess.startedAt || now)) / 6e4), x: !!sess.expired}]);
+  save(); syncSoon();
+}
+function pctOf(e){ return e.n ? Math.round(100 * e.r / e.n) : 0; }
+/* "today", "yesterday", else "Dec 20" -- LOCAL days, the same cut "Coming due" uses. */
+function sitDay(ts, now = Date.now()){
+  const day = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const off = Math.round((day(now) - day(ts)) / 864e5);
+  return off === 0 ? "today" : off === 1 ? "yesterday"
+       : new Date(ts).toLocaleDateString("en-US", {month: "short", day: "numeric"});
+}
+function sitText(e){ return `${pctOf(e)}% ${sitDay(e.ts)}${e.x ? " (time ran out)" : ""}`; }
+/* The exams list: the last five sittings of this paper, oldest first, and the best. */
+function histLine(x){
+  const h = examHist(C.id, x.id);
+  if(!h.length) return "";
+  const best = Math.max(...h.map(pctOf));
+  return `<p class="src hist" id="hist-${esc(x.id)}" style="margin:4px 0 0">Your sittings: ${
+    esc(h.slice(-5).map(sitText).join(" · "))}${h.length > 1 ? ` — best ${best}%` : ""}</p>`;
+}
+/* Results: this sitting against the ones before it. */
+function histCard(){
+  if(!sess.exam || !sess.examId || !sess.sitTs) return "";
+  const h = examHist(C.id, sess.examId), i = h.findIndex(e => e.ts === sess.sitTs);
+  if(i < 0) return "";
+  const cur = h[i], prev = h.slice(0, i);
+  if(!prev.length) return `<p class="src" id="histcard">Your first sitting of this paper: ${pctOf(cur)}%. Sit it again later to see the trend.</p>`;
+  const last = prev[prev.length - 1], d = pctOf(cur) - pctOf(last);
+  const move = d > 0 ? `up ${d} point${d === 1 ? "" : "s"}` : d < 0 ? `down ${-d} point${d === -1 ? "" : "s"}` : "level";
+  return `<div class="card" id="histcard"><b>This paper over time</b>
+    <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p></div>`;
+}
 function resultsView(){
   stopClock();
+  recordSitting();
   const n=sessN(), r=sess.right;
   const wrong=sess.answers.filter(x=>!x.ok);
   const sec=sess.second||[], secR=sec.filter(x=>x.ok).length;
@@ -6654,6 +6772,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
+   ${histCard()}
    ${pacingCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
