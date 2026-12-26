@@ -84,12 +84,22 @@
   padding-left:9px;margin:10px 0 0;max-width:62ch}
 button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
   padding:6px 4px;min-height:32px;text-decoration:underline;cursor:pointer}
-.tf-dots{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
-.tf-dot{width:7px;height:7px;border-radius:50%;background:var(--line);flex:0 0 auto}
-.tf-dot.done{background:var(--ink-3)}
-.tf-dot.on{background:var(--key);transform:scale(1.35)}
+/* The dots are BUTTONS: tapping one jumps to that slide. The visible dot stays 7px; the
+   target is 24x24 (WCAG 2.2 target size) and the row loses its gap to pay for it, so a
+   12-slide deck is 288px -- one row at phone width. */
+.tf-dots{display:flex;gap:0;margin:0 0 12px -8px;flex-wrap:wrap}
+.tf-dot{width:24px;height:24px;min-height:0;padding:0;border:0;background:none;flex:0 0 auto;
+  cursor:pointer;display:grid;place-items:center;border-radius:50%}
+.tf-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--line)}
+.tf-dot.done::before{background:var(--ink-3)}
+.tf-dot.on::before{background:var(--key);transform:scale(1.35)}
+.tf-dot:hover:not(.on)::before{background:var(--ink-2)}
+.tf-dot:focus-visible{outline:2px solid var(--key);outline-offset:-4px}
 .tf-nav{margin-bottom:10px}
-@media (prefers-reduced-motion:reduce){.tf-dot.on{transform:none;outline:2px solid var(--key);outline-offset:1px}}
+.sh-q{font-size:17px;margin:6px 0 4px}
+.sh-list{margin:0;padding-left:18px;line-height:1.55}
+.sh-list li{margin:0 0 10px}
+@media (prefers-reduced-motion:reduce){.tf-dot.on::before{transform:none;outline:2px solid var(--key);outline-offset:1px}}
 
 *{box-sizing:border-box}
 /* Native date pickers and selects follow the theme only when told the page has both. */
@@ -4830,6 +4840,7 @@ function home(){
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
      ${unseenDecks()?`<button id="go-lesson">Lessons (${unseenDecks()} new)</button>`:""}
+     ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
@@ -4874,6 +4885,8 @@ function home(){
   if(gp) gp.onclick=()=>{view={name:"plan"};render();};
   document.getElementById("go-exams").onclick=()=>{view={name:"exams"};render();};
   document.getElementById("go-how").onclick=()=>{view={name:"how"};render();};
+  const gsh=document.getElementById("go-sheet");
+  if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
   const gc=document.getElementById("go-courses");
   if(gc) gc.onclick=()=>{view={name:"courses"};render();};
   const gm=document.getElementById("go-misses");
@@ -4892,6 +4905,86 @@ function home(){
                  l.read || "", `${C.id}:${u.id}:${l.id}`, 0, l.teach || [], l.beyond,
                  l.alt || null);
   });
+}
+
+/* THE REFERENCE SHEET, AS A SELECTION SURFACE. The course prints a sheet and the review is
+   explicit that a printed formula is never asked as recall: "Know WHEN to use it". So the
+   page is two lists -- what the sheet HAS, each with the condition that selects it, and what
+   the review says is "Not on the sheet, so be ready to do it" -- and above them a drill that
+   asks the one question the exam actually tests here: reach for the sheet, or produce it?
+   Deliberately not the sheet's text: that is the instructor's eight pages (stats200_sheet.py
+   says why). Formative like a slide's check: no XP, no schedule, nothing recorded. */
+function sheetRows(c){
+  const sh = c && c.sheet; if(!sh) return [];
+  return sh.on.map((r, j) => ({id: "on" + j, on: true, r}))
+    .concat(sh.off.map((r, j) => ({id: "off" + j, on: false, r})));
+}
+function sheetStart(){
+  return {name: "sheet", order: shuffle(sheetRows(C).map(x => x.id)), i: 0, right: 0, pick: null};
+}
+/* One answer to the drill, kept out of the click handler so the stub DOM can reach it.
+   `onSheet` is the learner's claim; a second answer to the same card is ignored. */
+function sheetAnswer(onSheet){
+  if(view.name !== "sheet" || view.pick !== null) return;
+  const row = sheetRows(C).find(x => x.id === view.order[view.i]);
+  if(!row) return;
+  view.pick = !!onSheet;
+  if(view.pick === row.on) view.right++;
+  render();
+}
+function sheetNext(){
+  if(view.name !== "sheet" || view.pick === null) return;
+  view.i++; view.pick = null; render();
+}
+function openLesson(uid, lid){
+  const u = C.units.find(x => x.id === uid), l = u && u.lessons.find(x => x.id === lid);
+  if(!l) return;
+  startSession(l.items.slice(), `${u.name} — ${l.name}`, l.idea, false,
+               l.read || "", `${C.id}:${u.id}:${l.id}`, 0, l.teach || [], l.beyond, l.alt || null);
+}
+function sheetView(){
+  const sh = C.sheet, rows = sheetRows(C), n = view.order.length;
+  const lessonName = (uid, lid) => { const u = C.units.find(x => x.id === uid);
+    const l = u && lid && u.lessons.find(x => x.id === lid); return l ? l.name : ""; };
+  const go = (r) => r.lesson ? `<button class="link" data-su="${esc(r.unit)}" data-sl="${esc(r.lesson)}">${tex(lessonName(r.unit, r.lesson))}</button>`
+                             : `<span class="src">${esc((C.units.find(x => x.id === r.unit) || {}).name || "")} · in the review, no lesson</span>`;
+  let drill;
+  if(view.i >= n) drill = `<div class="card sh-drill"><p class="sh-q"><b>${view.right} of ${n}</b> sorted right.</p>
+       <p class="src">${view.right === n ? "Every one. The sheet will not cost you time on the day."
+         : "The misses are the ones worth a second look below — each says what selects it."}</p>
+       <div class="rowbtns"><button class="primary" id="sh-again">Shuffle and go again</button></div></div>`;
+  else {
+    const row = rows.find(x => x.id === view.order[view.i]), done = view.pick !== null, ok = done && view.pick === row.on;
+    drill = `<div class="card sh-drill">
+      <p class="src">${view.i + 1} of ${n} · ${view.right} right so far</p>
+      <p class="sh-q">${tex(row.r.t)}</p>
+      <p class="src">Printed on the sheet, or yours to produce?</p>
+      <div class="rowbtns">
+        <button class="opt${done && row.on ? " right" : ""}${done && view.pick && !row.on ? " wrong" : ""}" id="sh-on"${done ? " disabled" : ""}>On the sheet</button>
+        <button class="opt${done && !row.on ? " right" : ""}${done && !view.pick && row.on ? " wrong" : ""}" id="sh-off"${done ? " disabled" : ""}>Do it yourself</button>
+      </div>
+      ${done ? `<div class="fb ${ok ? "right" : "wrong"}"><b>${row.on ? "Printed." : "Not printed."}</b>
+          ${tex(row.on ? row.r.when : row.r.why)}<br>${go(row.r)}</div>
+        <div class="rowbtns"><button class="primary" id="sh-next">${view.i + 1 < n ? "Next" : "See the score"}</button></div>` : ""}
+    </div>`;
+  }
+  el.innerHTML = `
+   <h1>The reference sheet</h1>
+   <p class="sub">${tex(sh.rule)}</p>
+   ${drill}
+   <h2>On the sheet — know when</h2>
+   <div class="card"><ul class="sh-list">${sh.on.map(r => `<li><b>${tex(r.t)}</b>. ${tex(r.when)}<br>${go(r)}</li>`).join("")}</ul></div>
+   <h2>Not on the sheet — be ready to do it</h2>
+   <div class="card"><ul class="sh-list">${sh.off.map(r => `<li><b>${tex(r.t)}</b>. ${tex(r.why)}<br>${go(r)}</li>`).join("")}</ul></div>
+   <p class="src">From ${esc(sh.src)}.</p>
+   <div class="rowbtns"><button id="sh-back">Back</button></div>`;
+  const on = id => { const b = document.getElementById(id); return b ? (f => { b.onclick = f; }) : (() => {}); };
+  on("sh-on")(() => sheetAnswer(true));
+  on("sh-off")(() => sheetAnswer(false));
+  on("sh-next")(() => sheetNext());
+  on("sh-again")(() => { view = sheetStart(); render(); });
+  on("sh-back")(() => { view = {name: "home"}; render(); });
+  el.querySelectorAll("button[data-sl]").forEach(b => b.onclick = () => openLesson(b.dataset.su, b.dataset.sl));
 }
 
 function howView(){
@@ -5681,6 +5774,29 @@ function tfPlay(slot, from, to, ms){
   tfTimer = requestAnimationFrame(step);
 }
 
+/* JUMPING TO A SLIDE -- the progress dots, and Next/Back, which are jumps of one. Outside
+   the click handler for the same reason as tfSetVersion below. `from` is the slide you
+   LEFT, carried on the view so the figure morphs from what was on screen: before this,
+   the morph always started at slide i-1, so Back from 5 to 4 replayed 3 -> 4, and a dot
+   jump from 9 to 3 would have animated from slide 2, a figure the reader never saw. A jump
+   out of range, or to where you already are, does nothing (a re-render would restart the
+   figure's draw-in under you). */
+function tfJump(j, from){
+  const deck = (sess && sess.teach) || [];
+  j = j | 0;
+  if(j < 0 || j >= deck.length || (j === (view.s | 0) && !(view.k | 0) && view.name === "read")) return;
+  tfStop();
+  if(sess.key){ S.at[sess.key] = j; save(); }
+  view = {name: "read", s: j, k: 0, from: from | 0};
+  render();
+}
+/* Which slide the figure on slide i should morph FROM: the one you left if the view knows
+   it, else the one before (a fresh open, a resume, a version switch). Never slide i itself. */
+function tfSource(deck, i, from){
+  if(from != null && from !== i && deck[from]) return deck[from];
+  return i > 0 ? deck[i - 1] : null;
+}
+
 /* SWITCHING BETWEEN TWO VERSIONS OF ONE LESSON, kept out of the click handler so it can be
    tested: the view's DOM stub hands back an empty node list for every query, so anything
    living inside an onclick is unreachable from a test and only looks covered.
@@ -5707,7 +5823,6 @@ function teachView(){
   const n = deck.length;
   const i = Math.max(0, Math.min(n - 1, view.s | 0));
   const sl = deck[i];
-  const prev = i > 0 ? deck[i - 1] : null;
   const last = i === n - 1;
   /* STEPS. One figure can advance through several stages of a derivation without the
      paragraph changing -- an algebra reveal is the case this exists for. `view.k` is the
@@ -5758,8 +5873,9 @@ function teachView(){
         </div>` : ""}
      </div>
    </div>
-   <div class="tf-dots" role="presentation">${deck.map((s, j) =>
-      `<span class="tf-dot${j === i ? " on" : ""}${j < i ? " done" : ""}"></span>`).join("")}</div>
+   <div class="tf-dots" role="group" aria-label="jump to a slide">${deck.map((s, j) =>
+      `<button class="tf-dot${j === i ? " on" : ""}${j < i ? " done" : ""}" data-s="${j}"
+        aria-label="slide ${j + 1} of ${n}"${j === i ? ` aria-current="step"` : ""}></button>`).join("")}</div>
    <div class="rowbtns tf-nav">
      ${i > 0 || k > 0 ? `<button id="tf-prev">Back</button>` : `<button id="tf-quit">Leave</button>`}
      <button class="primary" id="tf-next">${
@@ -5773,7 +5889,7 @@ function teachView(){
   const paint = t => { if(slot) slot.innerHTML = teachfig(specNow(), t === undefined ? figT : t); };
   if(sl.fig && slot){
     if(steps > 1 || ctl) paint();      /* a staged or steered figure draws at its stage */
-    else tfPlay(slot, prev && prev.fig ? prev.fig : null, sl.fig, 900);
+    else { const src = tfSource(deck, i, view.from); tfPlay(slot, src && src.fig ? src.fig : null, sl.fig, 900); }
   }
   if(ctl){
     const inp = document.getElementById("tf-ctl"), out = document.getElementById("tf-out");
@@ -5792,14 +5908,9 @@ function teachView(){
      a reload and syncs with everything else. */
   for(const b of el.querySelectorAll(".tf-verb"))
     b.onclick = () => tfSetVersion(b.dataset.ver, i);
-  const go = d => {
-    tfStop();
-    const j = i + d;
-    if(j < 0 || j >= n) return;
-    mark(j);
-    view = {name: "read", s: j, k: 0};
-    render();
-  };
+  const go = d => tfJump(i + d, i);
+  for(const b of el.querySelectorAll(".tf-dot"))
+    b.onclick = () => tfJump(+b.dataset.s, i);
   const nx = document.getElementById("tf-next");
   if(nx) nx.onclick = () => {
     if(k < steps - 1){ tfStop(); view = {name: "read", s: i, k: k + 1}; render(); return; }
@@ -6053,6 +6164,7 @@ function render(){
   if(view.name==="which") return whichView();
   if(view.name==="exams") return examsView();
   if(view.name==="how") return howView();
+  if(view.name==="sheet") return sheetView();
   return home();
 }
 const EMBEDDED={
@@ -11429,6 +11541,264 @@ const EMBEDDED={
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
+   "sheet": {
+    "src": "Final Review, part3.tex “Exam strategy” and the grey “on the sheet” notes",
+    "rule": "A formula on the reference sheet is never asked as recall. Know WHEN it applies.",
+    "on": [
+     {
+      "t": "SRS",
+      "unit": "sampling",
+      "lesson": "srs",
+      "src": "part1.tex",
+      "when": "Any SRS mean or total from a finite population: $\\operatorname{Var}\\bar y=(1-f)S^2/n$, where the $1-f$ is there because you sample WITHOUT replacement."
+     },
+     {
+      "t": "stratified",
+      "unit": "sampling",
+      "lesson": "neyman",
+      "src": "part1.tex:99",
+      "when": "Strata are given and sampled separately: $\\bar y_{st}=\\sum_hW_h\\bar y_h$, its variance summed stratum by stratum. Allocation (proportional, Neyman) is the question of which $n_h$ to plug in."
+     },
+     {
+      "t": "ratio first-order error",
+      "unit": "sampling",
+      "lesson": "ratio",
+      "src": "part1.tex:120",
+      "when": "An estimator that is a RATIO of sample means, with $\\bar X$ known: linearise to $(\\bar y-\\bar Y)-R(\\bar x-\\bar X)$ and take the variance of that, which is the difference estimator with $c=R$."
+     },
+     {
+      "t": "Fisher information",
+      "unit": "estimation",
+      "lesson": "crlb",
+      "src": "part1.tex:170",
+      "when": "You need the variance of an MLE, or the bound: $I(\\theta)=E[u^2]=-E[\\partial^2_\\theta\\log f]$, with $I_n=nI$. The sheet's Bernoulli, Poisson, Exponential and Normal values save the computation."
+     },
+     {
+      "t": "CRLB",
+      "unit": "estimation",
+      "lesson": "crlb",
+      "src": "part3.tex:130",
+      "when": "Asked whether an UNBIASED estimator is efficient, or for a lower bound on its variance. It says nothing about a biased one."
+     },
+     {
+      "t": "NP",
+      "unit": "testing",
+      "lesson": "np",
+      "src": "part3.tex:130",
+      "when": "Simple null against simple alternative: reject for large likelihood ratio. The sheet states the lemma; finding the region and its power is still yours."
+     },
+     {
+      "t": "Karlin--Rubin",
+      "unit": "testing",
+      "lesson": "np",
+      "src": "part1.tex:236",
+      "when": "A ONE-sided composite alternative and a family with monotone likelihood ratio in $T$ (any one-parameter exponential family with increasing $\\eta$): the tail test in $T$ is UMP. Two-sided: usually no UMP test."
+     },
+     {
+      "t": "Wilks",
+      "unit": "testing",
+      "lesson": null,
+      "src": "part1.tex:242",
+      "when": "A GLRT with an interior null and large $n$: $-2\\log\\Lambda\\to\\chi^2$ on $\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0$ df. $G^2$ and the regression $F$ are this in disguise."
+     },
+     {
+      "t": "the $t$",
+      "unit": "testing",
+      "lesson": null,
+      "src": "part1.tex:250",
+      "when": "Normal means, $\\sigma$ unknown. Pooled two-sample $t$ on $n+m-2$ df needs EQUAL variances; paired data are a one-sample $t$ on the differences."
+     },
+     {
+      "t": "Welch",
+      "unit": "testing",
+      "lesson": null,
+      "src": "part1.tex:250",
+      "when": "Two independent normal samples whose variances you will not assume equal: Satterthwaite df instead of $n+m-2$."
+     },
+     {
+      "t": "Mann--Whitney",
+      "unit": "testing",
+      "lesson": null,
+      "src": "part1.tex:253",
+      "when": "Two samples, no normality: $E U=nm/2$, $\\operatorname{Var}U=nm(n+m+1)/12$ under one common continuous distribution."
+     },
+     {
+      "t": "Kruskal--Wallis",
+      "unit": "anova",
+      "lesson": null,
+      "src": "part2.tex:81",
+      "when": "$k$ groups, no normality: SSB on the ranks, $\\to\\chi^2_{k-1}$. It tests equal DISTRIBUTIONS, not equal means."
+     },
+     {
+      "t": "ANOVA",
+      "unit": "anova",
+      "lesson": "oneway",
+      "src": "part3.tex:130",
+      "when": "$k$ group means with a common variance: $F=MSB/MSW$ on $(k-1,N-k)$. The table is printed; that the ratio is exact is the projection theorem, which is not."
+     },
+     {
+      "t": "RCBD",
+      "unit": "anova",
+      "lesson": "designs",
+      "src": "part3.tex:130",
+      "when": "One observation per treatment-by-block cell, additive model: block out the nuisance, and the error df drop to $(a-1)(b-1)$."
+     },
+     {
+      "t": "Tukey",
+      "unit": "anova",
+      "lesson": "tukey",
+      "src": "part2.tex:77",
+      "when": "ALL pairwise comparisons of $k$ means at once. The SE is $\\sqrt{MSW/r}$, of ONE mean: the $\\sqrt2$ is inside $q$. No significant $F$ needed first."
+     },
+     {
+      "t": "Pearson",
+      "unit": "categorical",
+      "lesson": "pearsonz",
+      "src": "part3.tex:130",
+      "when": "Counts against fitted counts: $X^2=\\sum(O-E)^2/E$, df = free cells minus fitted parameters."
+     },
+     {
+      "t": "$G^2$",
+      "unit": "categorical",
+      "lesson": "gsq",
+      "src": "part2.tex:167",
+      "when": "The likelihood-ratio version of $X^2$, $2\\sum O\\log(O/E)$ -- same df, and it agrees with $X^2$ near the null. It is Wilks applied to a table."
+     },
+     {
+      "t": "hypergeometric",
+      "unit": "categorical",
+      "lesson": "exact",
+      "src": "part3.tex:130",
+      "when": "A $2\\times2$ table with BOTH margins conditioned on: the one free cell is hypergeometric, and that is Fisher's exact test."
+     },
+     {
+      "t": "conditional binomial laws",
+      "unit": "categorical",
+      "lesson": "exact",
+      "src": "part3.tex:130",
+      "when": "Two independent Poisson counts: given their total $n$, one is $\\text{Bin}(n,\\lambda_1/(\\lambda_1+\\lambda_2))$, so the nuisance rate is gone, and $H_0:\\lambda_1=\\lambda_2$ makes it $\\text{Bin}(n,1/2)$."
+     },
+     {
+      "t": "OLS",
+      "unit": "regression",
+      "lesson": "projection",
+      "src": "part3.tex:130",
+      "when": "$\\hat\\beta=(X^\\top X)^{-1}X^\\top Y$, $\\operatorname{Cov}\\hat\\beta=\\sigma^2(X^\\top X)^{-1}$. Printed; reading it as a projection is not."
+     },
+     {
+      "t": "FWL",
+      "unit": "regression",
+      "lesson": "collinearity",
+      "src": "part3.tex:130",
+      "when": "“Holding the others fixed”: a coefficient is the regression of the residualised $Y$ on the residualised $x_j$."
+     },
+     {
+      "t": "the omitted-variable identity",
+      "unit": "regression",
+      "lesson": "meaning",
+      "src": "part3.tex:71",
+      "when": "A predictor that belongs in the model has been left out: $E\\hat\\alpha_1=\\beta_1+\\beta_2S_{12}/S_{11}$, so the bias vanishes iff $\\beta_2=0$ or $S_{12}=0$."
+     },
+     {
+      "t": "GLH",
+      "unit": "regression",
+      "lesson": "nested",
+      "src": "part3.tex:130",
+      "when": "Testing several linear constraints $C\\beta=0$ at once. A nested model is the special case."
+     },
+     {
+      "t": "leverage",
+      "unit": "regression",
+      "lesson": "leverage",
+      "src": "part3.tex:96",
+      "when": "How far a point's $x$ sits from the others: $h_{ii}\\in[0,1]$, $\\sum h_{ii}=p$, and $\\operatorname{Var}e_i=\\sigma^2(1-h_{ii})$ -- high leverage means a SMALL residual."
+     },
+     {
+      "t": "CI/PI",
+      "unit": "regression",
+      "lesson": "inference",
+      "src": "part3.tex:96",
+      "when": "At a new $x_0$: the MEAN response uses $\\sqrt{h_0}$, a new OBSERVATION $\\sqrt{1+h_0}$. Read which one is asked for."
+     },
+     {
+      "t": "PRESS",
+      "unit": "regression",
+      "lesson": "leverage",
+      "src": "part3.tex:96",
+      "when": "Leave-one-out prediction error without refitting: $d_i=e_i/(1-h_{ii})$, $\\text{PRESS}=\\sum d_i^2$."
+     },
+     {
+      "t": "partial $F$",
+      "unit": "regression",
+      "lesson": "nested",
+      "src": "part3.tex:130",
+      "when": "A full model against a nested one: the denominator is always the FULL model's $SSE/(n-p_F)$."
+     },
+     {
+      "t": "$R^2_{adj}$",
+      "unit": "regression",
+      "lesson": "r2",
+      "src": "part3.tex:96",
+      "when": "Comparing models of different size: $1-[SSE/(n-p)]/[SST/(n-1)]$, and it rises iff the partial $F>1$."
+     }
+    ],
+    "off": [
+     {
+      "t": "Linearising a NEW estimator and simplifying its variance in terms of $\\rho$ and $RS_x/S_y$",
+      "unit": "sampling",
+      "lesson": "ratio",
+      "why": "The sheet has the ratio estimator's formula, not the move. A new estimator needs the Taylor step done by hand, then the algebra into $\\rho$ and $RS_x/S_y$."
+     },
+     {
+      "t": "Computing $E[\\delta\\mid T]$ by symmetry or counting",
+      "unit": "estimation",
+      "lesson": "umvue",
+      "why": "Rao--Blackwellising is a computation the sheet cannot do for you: the symmetry or the counting argument is the whole answer."
+     },
+     {
+      "t": "Proving completeness",
+      "unit": "estimation",
+      "lesson": "umvue",
+      "why": "Polynomial or power-series coefficients: if $E_\\theta g(T)=0$ for all $\\theta$, every coefficient vanishes. A proof, so nothing to look up."
+     },
+     {
+      "t": "Finding an NP rejection region and its power, and comparing two tests' power",
+      "unit": "testing",
+      "lesson": "np",
+      "why": "The lemma is printed, the workflow is not: write the LR, reduce it to a statistic, find the cut-off at level $\\alpha$, then the power."
+     },
+     {
+      "t": "The Tukey and Holm “why it controls FWER” arguments",
+      "unit": "anova",
+      "lesson": "tukey",
+      "why": "The intervals are printed; WHY one bound covers every pair (the max of the studentised differences) and why Holm's steps hold the rate are arguments you produce."
+     },
+     {
+      "t": "Listing tables and computing an exact conditional $p$-value; expanding Pearson with both cells",
+      "unit": "categorical",
+      "lesson": "exact",
+      "why": "The hypergeometric law is printed, but enumerating the tables at least as extreme, and expanding $X^2$ over both cells, is arithmetic you do."
+     },
+     {
+      "t": "Projection algebra: identifying $P_Zv$, showing $H-P_Z$ is a projection, FWL invariances",
+      "unit": "regression",
+      "lesson": "projection",
+      "why": "Symmetric and idempotent is the check, and nothing on the sheet does it for you."
+     },
+     {
+      "t": "Variances and covariances of prediction errors that share estimation error",
+      "unit": "regression",
+      "lesson": "inference",
+      "why": "Two predictions from one fit share $\\hat\\beta$, so their errors covary. Write each error as noise plus estimation error and expand."
+     },
+     {
+      "t": "Expected quadratic forms via traces",
+      "unit": "regression",
+      "lesson": "sse",
+      "why": "A trap of the two lists: $E[Y^\\top AY]=\\operatorname{tr}(A\\Sigma)+\\mu^\\top A\\mu$ IS printed (part1.tex:68), but applying it -- the rank of the projection, which $\\mu$ survives it -- is the work the review says to be ready for."
+     }
+    ]
+   },
    "item_count": 79,
    "authored_items": 14
   },
