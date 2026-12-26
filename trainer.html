@@ -5913,6 +5913,22 @@ function examBeliefs(x, open){
   const ids=new Set(poolFor(x).map(q=>q.id));
   return open.filter(r=>ids.has(r.q.id));
 }
+/* UNWRITTEN UNITS ON A PAPER: of the units this exam covers that the recall view accepts
+   (two lessons or more), those with no write-out from memory in PLAN_RECALL_DAYS, by the
+   same recallFresh the This week card uses. Weakest first by unitMastery, ties in authored
+   order (the sort is stable), so "Write one out" opens the unit a blank page would hurt most. */
+function examUnwritten(x){
+  const us=C.units.filter(u=>x.covers.includes(u.id) && u.lessons.length>=2);
+  const stale=us.filter(u=>!recallFresh(recallLast(C, u)));
+  stale.sort((a,b)=>unitMastery(a)-unitMastery(b));
+  return {n: us.length, stale};
+}
+function examUnwrittenLine(x){
+  const w=examUnwritten(x);
+  if(!w.stale.length) return "";
+  const k=w.stale.length;
+  return `<p class="src unwritten" style="margin:6px 0 0">${k===w.n ? (k===1 ? "The unit" : `All ${k} units`) : `${k} of the ${w.n} units`} this paper covers ${k===1 ? "has" : "have"} not been written out from memory in ${PLAN_RECALL_DAYS} days.</p>`;
+}
 function examsView(){
   const open=missRows().kept;
   el.innerHTML=`<h1>Practice exams</h1>
@@ -5931,12 +5947,17 @@ function examsView(){
                           : "Every question in the covered units."} ${esc(emphasis(pl))}</p>
        <p class="comp" style="margin:4px 0 0;font-size:12.5px;color:var(--ink-3)">${esc(composition(pl))}</p>
        ${histLine(x)}
+       ${examUnwrittenLine(x)}
        ${examBeliefs(x, open).length?`<p class="src beliefs" style="margin:6px 0 0">${(n=>n===1?"1 wrong answer you return to is":`${n} wrong answers you return to are`)(examBeliefs(x, open).length)}
          on this paper's questions.</p>`:""}
-       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button>${examBeliefs(x, open).length?`<button data-bx="${x.id}">Drill those first</button>`:""}</div></div>`;
+       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button>${examBeliefs(x, open).length?`<button data-bx="${x.id}">Drill those first</button>`:""}${examUnwritten(x).stale.length?`<button data-wx="${x.id}">Write one out</button>`:""}</div></div>`;
    }).join("")}
    <div class="rowbtns"><button id="back">Back</button></div>`;
   document.getElementById("back").onclick=()=>{view={name:"home"};render();};
+  el.querySelectorAll("button[data-wx]").forEach(b=>b.onclick=()=>{
+    const x=C.exams.find(e=>e.id===b.dataset.wx), u=examUnwritten(x).stale[0];
+    if(u){ view=recallStart(u.id); render(); }
+  });
   el.querySelectorAll("button[data-bx]").forEach(b=>b.onclick=()=>{
     const x=C.exams.find(e=>e.id===b.dataset.bx);
     startSession(missDrill(examBeliefs(x, open), revLen()), "Before " + x.name,
