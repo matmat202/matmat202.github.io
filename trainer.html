@@ -6386,7 +6386,7 @@ function numSlip(q, a){
      tolerance. The relative window above, t/|x| scaled by the trap, let a typed 3 on a
      2-answer item "be" its trap at 4, and a typed 1.73 "be" a trap at 2. */
   const nearTrap = (v) => intAns ? v !== 0 && Number.isInteger(a) && Math.abs(a - v) <= t : near(v);
-  for(const tr of (q.traps || [])) if(nearTrap(tr.v)) return {what: tr.what, why: tr.why};
+  for(const [i, tr] of (q.traps || []).entries()) if(nearTrap(tr.v)) return {what: tr.what, why: tr.why, trap: i};
   const cand = [];
   const add = (v, what, why) => { if(isFinite(v) && Math.abs(v - x) > 2 * t && near(v)) cand.push({what, why}); };
   if(ax){
@@ -6504,6 +6504,18 @@ function answer(q,a){
   if(!ok && q.kind==="mcq" && Number.isInteger(a)){
     const it=S.items[q.id]; it.miss = it.miss || {};
     it.miss[a] = (it.miss[a]||0) + 1; save();
+  }
+  /* A NAMED NUMERIC TRAP IS A DISTRACTOR TOO. An item's own `traps` are wrong values the
+     course vouches for ("dropping the FPC gives 2.000"), so landing on one is the same
+     returned-to belief an mcq option records -- keyed 't'+index so it can never collide
+     with an option index, and only for a TRAP: a generic transform guess (the square, the
+     wrong sign) is numSlip's inference, not the course's, and records nothing. */
+  if(!ok && q.kind==="num"){
+    const sl=numSlip(q, a);
+    if(sl && Number.isInteger(sl.trap)){
+      const it=S.items[q.id]; it.miss = it.miss || {};
+      const k="t"+sl.trap; it.miss[k] = (it.miss[k]||0) + 1; save();
+    }
   }
   /* THE PREDICTION, SCORED. Read once, here, from a value set before any of this ran --
      which is the entire reason the control sits above the options rather than beside the
@@ -7591,9 +7603,19 @@ function missView(){
      so equal counts now favour the course you are in. That is the intended tie-break. */
   const rows=[];
   for(const r of locatedItems()){
-    const it=S.items[r.q.id]; if(!it||!it.miss||r.q.kind!=="mcq") continue;
-    for(const [n,count] of Object.entries(it.miss))
-      rows.push({q:r.q, c:r.c, where:r.where, n:+n, count, opt:r.q.options[+n]});
+    const it=S.items[r.q.id]; if(!it||!it.miss) continue;
+    if(r.q.kind==="mcq"){
+      for(const [n,count] of Object.entries(it.miss))
+        rows.push({q:r.q, c:r.c, where:r.where, n:+n, count, opt:r.q.options[+n]});
+    } else if(r.q.kind==="num"){
+      /* 't'+index keys from answer(); a key whose trap the content no longer has drops
+         out at the opt filter below, as a stale option index does. */
+      for(const [k,count] of Object.entries(it.miss)){
+        const m=/^t(\d+)$/.exec(k); if(!m) continue;
+        const tr=(r.q.traps||[])[+m[1]];
+        rows.push({q:r.q, c:r.c, where:r.where, n:k, count, opt:tr, trap:true});
+      }
+    }
   }
   rows.sort((x,y)=>y.count-x.count);
   const kept=rows.filter(r=>r.opt);
@@ -7611,10 +7633,12 @@ function missView(){
        <button class="primary" id="miss-go">Practise these ${drill.length} question${drill.length===1?"":"s"}</button><button id="miss-print">Print these</button></div>`:""}
    ${top.length?top.map(r=>`
      <div class="card">
-       <div class="src">${esc(r.where)} · chosen ${r.count}&times;</div>
+       <div class="src">${esc(r.where)} · ${r.trap?"typed":"chosen"} ${r.count}&times;</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
-       <div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
-       <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>
+       ${r.trap?`<div class="fb wrong"><b>You typed ${esc(String(r.opt.v))}:</b> ${tex(r.opt.what)}. ${tex(r.opt.why)}</div>
+       <div class="fb right"><b>The answer:</b> ${esc(String(r.q.answer))}</div>`
+       :`<div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
+       <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>`}
        ${noteOf(r.q.id)?`<p class="src mynote">${noteLine(noteOf(r.q.id))}</p>`:""}
      </div>`).join(""):`<div class="card">Nothing yet. This fills in as you answer —
        it needs the same wrong option picked at least once to have anything to show.</div>`}
@@ -7629,7 +7653,7 @@ function missView(){
   if(mp) mp.onclick=()=>{ view={name:"worksheet", items:drill, title:"What you keep missing", back:{name:"misses"}}; render(); };
   const mg=document.getElementById("miss-go");
   if(mg) mg.onclick=()=>startSession(drill, "What you keep missing",
-    "Each of these you have answered with the same wrong option before. The explanation names the mistake — read it even when you get it right.", false);
+    "Each of these you have answered with the same wrong answer before. The explanation names the mistake — read it even when you get it right.", false);
   document.getElementById("miss-back").onclick=()=>{view={name:"home"};render();};
 }
 
