@@ -5764,7 +5764,15 @@ function howView(){
   document.getElementById("back").onclick=()=>{view={name:"home"};render();};
 }
 
+/* OPEN BELIEFS ON A PAPER: the still-uncorrected rows of "What you keep missing" whose
+   question this exam can set (poolFor: its covered units plus the mixed items it may draw).
+   Counted as rows, (item, wrong answer) pairs, the same unit as home's missCount(). */
+function examBeliefs(x, open){
+  const ids=new Set(poolFor(x).map(q=>q.id));
+  return open.filter(r=>ids.has(r.q.id));
+}
 function examsView(){
+  const open=missRows().kept;
   el.innerHTML=`<h1>Practice exams</h1>
    <p class="sub">Optional. No feedback until the end, the way a real paper works —
      then every question is reviewed in full.</p>
@@ -5781,10 +5789,17 @@ function examsView(){
                           : "Every question in the covered units."} ${esc(emphasis(pl))}</p>
        <p class="comp" style="margin:4px 0 0;font-size:12.5px;color:var(--ink-3)">${esc(composition(pl))}</p>
        ${histLine(x)}
-       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button></div></div>`;
+       ${examBeliefs(x, open).length?`<p class="src beliefs" style="margin:6px 0 0">${(n=>n===1?"1 wrong answer you return to is":`${n} wrong answers you return to are`)(examBeliefs(x, open).length)}
+         on this paper's questions.</p>`:""}
+       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button>${examBeliefs(x, open).length?`<button data-bx="${x.id}">Drill those first</button>`:""}</div></div>`;
    }).join("")}
    <div class="rowbtns"><button id="back">Back</button></div>`;
   document.getElementById("back").onclick=()=>{view={name:"home"};render();};
+  el.querySelectorAll("button[data-bx]").forEach(b=>b.onclick=()=>{
+    const x=C.exams.find(e=>e.id===b.dataset.bx);
+    startSession(missDrill(examBeliefs(x, open), revLen()), "Before " + x.name,
+      "Each of these you have answered with the same wrong answer before, and this paper can set it. Read the explanation even when you get it right.", false);
+  });
   el.querySelectorAll("button[data-x]").forEach(b=>b.onclick=()=>{
     const x=C.exams.find(e=>e.id===b.dataset.x);
     startSession(drawFor(x), x.name, "", true, "", "", x.minutes);
@@ -7636,7 +7651,9 @@ function missDrill(rows, n){
   }
   return [...best.values()].sort((a,b)=>b.count-a.count).map(r=>r.q).slice(0, n);
 }
-function missView(){
+/* The rows of "What you keep missing", split by isCorrected. ONE function, because the list
+   and each practice-exam card both read it and must agree on what is still open. */
+function missRows(){
   /* READS locatedItems(), because this list had the SAME defect the flag lists did and a
      worse reach: it walked units -> lessons -> items, every one of the 82 mixed items
      exists only in c.mixed, and all 82 are multiple choice -- so EVERY misconception
@@ -7674,6 +7691,10 @@ function missView(){
      still shown, struck through, because the record of having held it is the reward. */
   const kept=known.filter(r=>!isCorrected(S.items[r.q.id]));
   const fixed=known.filter(r=>isCorrected(S.items[r.q.id]));
+  return {kept, fixed};
+}
+function missView(){
+  const {kept, fixed}=missRows();
   const top=kept.slice(0,3);
   /* "how often", not "more than once": one wrong pick records a count of 1 and the list
      shows it -- which is what the empty state has always said. The old line claimed a
