@@ -206,6 +206,8 @@ button:disabled{opacity:.55;cursor:default}
 /* crossed out (strikeToggle): still pressable -- a paper-exam strike is a note, not a lock */
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
+.repform{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.repform .pbtn{margin:0 6px 6px 0}
 .fb{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:12px 0 0;
   font-size:14.5px;color:var(--ink-2)}
 .fb.right{border-color:var(--go)} .fb.wrong{border-color:var(--no)}
@@ -405,7 +407,12 @@ const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{
                          /* which version of a lesson that ships two is being read, by deck
                             key. Absent means the first one, so an old save needs no
                             migration and a lesson that ships one version never uses it. */
-                         ver:{}});
+                         ver:{},
+                         /* PROBLEMS THE READER REPORTED with a question, by item id:
+                            {r: reason, note, ts, off}. Never read by the scheduler. `off` is
+                            a tombstone, not a delete, so an unreport on one device survives a
+                            merge with another that still holds the report (newest ts wins). */
+                         reports:{}});
 let S = load();
 /* DEFAULTS IS THE ONLY PLACE THESE ARE NAMED, and a stored blob is MERGED over it rather
    than returned as-is. The previous version returned the stored object untouched, so a
@@ -4660,10 +4667,11 @@ let syncTimer = null;
    the rule the server would have used -- max, because the furthest slide reached is the
    evidence, exactly as in sync.py's merge. */
 function adoptMerged(merged){
-  const keepAt = S.at || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {};
   S = Object.assign(DEFAULTS(), merged);
   if(!merged.at) S.at = keepAt;
   else for(const k in keepAt) S.at[k] = Math.max(S.at[k] | 0, keepAt[k] | 0);
+  S.reports = reportMerge(merged.reports || {}, keepRep);
   save();
 }
 
@@ -4971,6 +4979,7 @@ function home(){
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
+     ${reportRows().length?`<button id="go-reports">Questions you reported (${reportRows().length})</button>`:""}
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
      ${calTotal()?`<button id="go-calib">Calibration${cockyCount()?` (${cockyCount()} confident misses)`:""}</button>`:""}
    </div>
@@ -5024,6 +5033,8 @@ function home(){
   if(gc) gc.onclick=()=>{view={name:"courses"};render();};
   const gm=document.getElementById("go-misses");
   if(gm) gm.onclick=()=>{view={name:"misses"};render();};
+  const grp=document.getElementById("go-reports");
+  if(grp) grp.onclick=()=>{view={name:"reports"};render();};
   const gs=document.getElementById("go-shaky");
   if(gs) gs.onclick=()=>{view={name:"shaky"};render();};
   const gk=document.getElementById("go-calib");
@@ -5825,6 +5836,7 @@ function sessionKey(ev){
   if(view.name!=="session" || !sess || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const t=ev.target, typing=t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" || t.isContentEditable);
   const nx=document.getElementById("nextq");
+  if(t && t.closest && t.closest("#reportbox")) return;     // its own field and buttons
   if(nx){
     if(typing && ev.key!=="Enter") return;
     if(ev.key==="Enter" || ev.key===" " || ev.key==="ArrowRight"){ ev.preventDefault(); nx.click(); }
@@ -6025,8 +6037,10 @@ function answer(q,a){
      <div class="src">source: ${esc(q.src)}</div>
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
-       ${ok?guessBtn(entry,"guessq"):""}</div>`;
+       ${ok?guessBtn(entry,"guessq"):""}</div>
+     <div id="reportbox" class="reportbox">${reportInner(q.id, false)}</div>`;
   if(ok) wireGuess(entry,"guessq");
+  wireReport(q.id);
   const mr=document.getElementById("missread");
   if(mr&&miss) mr.onclick=()=>missOpen(miss);
   document.getElementById("nextq").onclick=next;
@@ -6544,6 +6558,116 @@ function locatedItems(){
   return out;
 }
 function flaggedItems(pred){ return locatedItems().filter(r=>pred(S.items[r.q.id])); }
+/* REPORT A PROBLEM WITH A QUESTION. The user asked for the content to keep improving; until
+   this, a wrong answer key or an unclear stem could only be reported out of band, and was
+   forgotten by the time the session ended. A report is a note FOR THE AUTHOR: it never
+   touches the schedule, mastery or XP (an item is not easier because its key is wrong),
+   and it is offered only after grading -- before, "the key is wrong" is a guess about an
+   answer not yet seen. Synced in S, so a report made on the phone is listed on the laptop. */
+const REPORT_REASONS = [["key", "The marked answer is wrong"], ["unclear", "The question is unclear"],
+                        ["typo", "A typo or broken maths"], ["other", "Something else"]];
+function reportOf(id){ const r = (S.reports || {})[id]; return r && !r.off ? r : null; }
+function reportSet(id, r, note){
+  if(!REPORT_REASONS.some(x => x[0] === r)) return false;
+  (S.reports = S.reports || {})[id] = {r, note: String(note || "").slice(0, 300), ts: Date.now(), off: false};
+  save(); syncSoon(); return true;
+}
+function reportClear(id){
+  const r = (S.reports || {})[id]; if(!r || r.off) return false;
+  S.reports[id] = {r: r.r, note: "", ts: Date.now(), off: true};
+  save(); syncSoon(); return true;
+}
+/* newest ts wins, per id -- sync.py's merge, for a server that predates the field */
+function reportMerge(a, b){
+  const out = Object.assign({}, a);
+  for(const k in b) if(!out[k] || (+b[k].ts || 0) > (+out[k].ts || 0)) out[k] = b[k];
+  return out;
+}
+function reportRows(){
+  const seen = new Set(), out = [];
+  for(const row of locatedItems()){
+    const r = reportOf(row.q.id);
+    if(r && !seen.has(row.q.id)){ seen.add(row.q.id); out.push(Object.assign({rep: r}, row)); }
+  }
+  return out.sort((a, b) => b.rep.ts - a.rep.ts);
+}
+function reportReason(r){ return (REPORT_REASONS.find(x => x[0] === r) || [, r])[1]; }
+function reportInner(id, open){
+  const r = reportOf(id);
+  if(!open) return r
+    ? `<p class="src">Reported: ${esc(reportReason(r.r))}${r.note ? ` — “${esc(r.note)}”` : ""}
+       · <button class="link" id="rep-edit">Edit</button> · <button class="link" id="rep-off">Withdraw</button></p>`
+    : `<p class="src"><button class="link" id="rep-open">Report a problem with this question</button></p>`;
+  const cur = r ? r.r : "";
+  return `<fieldset class="repform"><legend class="src">What is wrong with it?</legend>
+     ${REPORT_REASONS.map(([k, t]) => `<button class="pbtn" data-rr="${k}" aria-pressed="${cur === k}">${esc(t)}</button>`).join("")}
+     <input type="text" id="rep-note" maxlength="300" autocomplete="off" placeholder="Optional: what should it say?"
+            aria-label="what is wrong, optional" value="${esc(r ? r.note : "")}" style="font:inherit;font-size:16px;width:100%;margin-top:8px">
+     <div class="rowbtns"><button class="primary" id="rep-save"${cur ? "" : " disabled"}>Save the report</button>
+       <button id="rep-cancel">Cancel</button></div></fieldset>`;
+}
+function wireReport(id){
+  const box = document.getElementById("reportbox"); if(!box) return;
+  let pick = (reportOf(id) || {}).r || "";
+  const draw = open => { box.innerHTML = reportInner(id, open); wire(open); };
+  const wire = open => {
+    const g = i => document.getElementById(i);
+    if(!open){
+      if(g("rep-open")) g("rep-open").onclick = () => draw(true);
+      if(g("rep-edit")) g("rep-edit").onclick = () => draw(true);
+      if(g("rep-off")) g("rep-off").onclick = () => { reportClear(id); pick = ""; draw(false); };
+      return;
+    }
+    box.querySelectorAll("button[data-rr]").forEach(b => b.onclick = () => {
+      pick = b.dataset.rr;
+      box.querySelectorAll("button[data-rr]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      g("rep-save").disabled = false;
+    });
+    const save_ = () => { if(pick && reportSet(id, pick, g("rep-note").value)) draw(false); };
+    g("rep-save").onclick = save_;
+    /* stopPropagation, not just the #reportbox guard in sessionKey: saving re-renders the
+       box, so by the time Enter bubbles to document its target is DETACHED, closest() finds
+       no #reportbox, and the same keypress pressed Continue (caught by report_page.cjs). */
+    g("rep-note").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); save_(); } });
+    g("rep-cancel").onclick = () => draw(false);
+    if(g("rep-note").focus) g("rep-note").focus();
+  };
+  wire(false);
+}
+/* The list, and a plain-text copy of it: the reports are for whoever edits the content, and
+   pasting them is the shortest path from this page to that person. */
+function reportText(rows){
+  return rows.map((x, n) => `${n + 1}. [${x.q.id}] ${x.where}\n   ${reportReason(x.rep.r)}${x.rep.note ? `: ${x.rep.note}` : ""}\n   Q: ${x.q.stem}`).join("\n\n");
+}
+function reportsView(){
+  const rows = reportRows();
+  el.innerHTML = `
+   <h1>Questions you reported</h1>
+   <p class="sub">Problems you marked after answering. They change nothing about your
+     schedule; they are a list for fixing the questions.</p>
+   ${rows.length ? `<div class="rowbtns" style="margin-bottom:14px"><button class="primary" id="rep-copy">Copy them as text</button></div>` : ""}
+   ${rows.length ? rows.map((x, n) => `
+     <div class="card"><div class="src">${esc(x.where)}</div>
+       <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
+       <p class="src"><b>${esc(reportReason(x.rep.r))}</b>${x.rep.note ? ` — “${esc(x.rep.note)}”` : ""}</p>
+       <div class="rowbtns"><button data-rask="${n}">Ask it again</button><button data-roff="${n}">Withdraw</button></div>
+     </div>`).join("") : `<div class="card">Nothing reported. After answering a question, “Report a
+       problem with this question” sits under Continue.</div>`}
+   <div class="rowbtns"><button id="rep-back">Back</button></div>`;
+  el.querySelectorAll("button[data-roff]").forEach(b => b.onclick = () => { reportClear(rows[+b.dataset.roff].q.id); render(); });
+  el.querySelectorAll("button[data-rask]").forEach(b => b.onclick = () => {
+    const x = rows[+b.dataset.rask]; if(x.c !== C) setCourse(x.c);
+    startSession([x.q], "A question you reported", "", false);
+  });
+  const cp = document.getElementById("rep-copy");
+  if(cp) cp.onclick = () => {
+    const txt = reportText(rows);
+    const show = () => { const f = document.createElement("textarea"); f.id = "rep-text"; f.readOnly = true; f.value = txt;
+      f.rows = 8; f.style.width = "100%"; f.setAttribute("aria-label", "your reports as text"); cp.replaceWith(f); try{ f.focus(); f.select(); }catch(e){} };
+    try{ navigator.clipboard.writeText(txt).then(() => { cp.textContent = "Copied"; }, show); } catch(e){ show(); }
+  };
+  document.getElementById("rep-back").onclick = () => { view = {name: "home"}; render(); };
+}
 function shakyItems(){ return flaggedItems(isShaky); }
 function cockyItems(){ return flaggedItems(isCocky); }
 function shakyView(){
@@ -6678,6 +6802,7 @@ function renderView(){
   if(view.name==="plan") return planView();
   if(view.name==="misses") return missView();
   if(view.name==="shaky") return shakyView();
+  if(view.name==="reports") return reportsView();
   if(view.name==="calib") return calibView();
   if(view.name==="which") return whichView();
   if(view.name==="exams") return examsView();
