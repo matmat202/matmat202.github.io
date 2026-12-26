@@ -206,6 +206,7 @@ button:disabled{opacity:.55;cursor:default}
 /* crossed out (strikeToggle): still pressable -- a paper-exam strike is a note, not a lock */
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
+.covered{margin:12px 0 4px}
 .repform{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0 0}
 .repform .pbtn{margin:0 6px 6px 0}
 .fb{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:12px 0 0;
@@ -4639,6 +4640,26 @@ function textSizeRow(){
   return `<div class="textsize" role="group" aria-label="text size"><span class="src">Text size</span>${
     TEXT_STEPS.map(v=>`<button class="tf-verb${v===now?" on":""}" data-ts="${v}" aria-pressed="${v===now}">${v}%</button>`).join("")}</div>`;
 }
+/* COVER THE OPTIONS. Recall before recognition: with the choices hidden, the reader has to
+   produce an answer before seeing four candidates -- and a blank exam paper offers none, so
+   picking from a list overstates what they can do there. Per DEVICE like text size (its own
+   key, never in S), and off by default: it costs a press per question. Not in exams, which
+   simulate the paper -- there the options are printed and a cover would only spend the
+   clock. "Show the options" is not a pick and grades nothing. */
+const COVKEY="trainer.cover";
+function coverOn(){ try{ return localStorage.getItem(COVKEY)==="1"; }catch(e){ return false; } }
+function setCover(on){
+  try{ if(on) localStorage.setItem(COVKEY,"1"); else localStorage.removeItem(COVKEY); }catch(e){}
+  render();
+}
+function coveredNow(q){
+  return !!(q && q.kind==="mcq" && sess && !sess.exam && coverOn() && sess.shownAt!==sess.i);
+}
+function coverRow(){
+  const on=coverOn();
+  return `<div class="textsize" role="group" aria-label="cover the options"><span class="src">Cover the options</span>${
+    [["1","On",on],["0","Off",!on]].map(([v,t,p])=>`<button class="tf-verb${p?" on":""}" data-cov="${v}" aria-pressed="${p}">${t}</button>`).join("")}</div>`;
+}
 /* ---------------------------------------------------------------- progress sync
    One history across devices, kept on the user's own machine. The app stays on Pages so
    it loads and works offline whether or not that machine is on; this is a best-effort
@@ -5004,8 +5025,9 @@ function home(){
        ${ring(unitMastery(u))}
      </div>`).join("")}
    ${shelf()}
-   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}</footer>`;
+   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}</footer>`;
   el.querySelectorAll("button[data-ts]").forEach(b=>b.onclick=()=>setText(+b.dataset.ts));
+  el.querySelectorAll("button[data-cov]").forEach(b=>b.onclick=()=>setCover(b.dataset.cov==="1"));
   const ed=document.getElementById("examdate");
   if(ed) ed.onchange=()=>{
     /* Clearing the field removes the anchor rather than storing "", which would sit in
@@ -5756,7 +5778,11 @@ function sessionView(){
   const q=sess.items[sess.i];
   const pct=Math.round(100*sess.i/sess.items.length);
   let body="";
-  if(q.kind==="mcq"){
+  const covered=coveredNow(q);
+  if(covered){
+    body=`<div class="covered" id="covered"><p class="src">Answer it in your head first, then compare.</p>
+            <button class="primary" id="uncover">Show the options</button></div>`;
+  } else if(q.kind==="mcq"){
     const st=struckNow();
     body=q.options.map((o,n)=>`<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`).join("");
   } else if(q.kind==="num"){
@@ -5780,8 +5806,8 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
       ${nameRow()}${predictRow()}${body}
-      ${q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
-      ${q.kind==="mcq"?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
+      ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind==="mcq"&&!covered?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button></div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -5793,6 +5819,8 @@ function sessionView(){
   if(rr) rr.onclick=()=>{view={name:"read", s:0};render();};
 
   wirePredict(); wireName();
+  const uc=document.getElementById("uncover");
+  if(uc) uc.onclick=()=>{ sess.shownAt=sess.i; render(); };
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
     b.onclick=()=>{ if(b.__held){ b.__held=false; return; } answer(q,+b.dataset.n); };
     b.addEventListener("contextmenu",e=>{ e.preventDefault(); strikeToggle(+b.dataset.n); });
@@ -5844,6 +5872,8 @@ function sessionKey(ev){
   }
   if(typing) return;
   const q=sess.items[sess.i]; if(!q) return;
+  const uc=document.getElementById("uncover");
+  if(uc){ if(ev.key==="Enter" || ev.key===" "){ ev.preventDefault(); uc.click(); } return; }
   /* Shift+digit crosses out. Read from ev.code: with Shift held ev.key is "!" or "@" (and
      differs by keyboard layout), so the plain-digit test below never sees these. */
   if(ev.shiftKey && q.kind==="mcq" && /^Digit[1-9]$/.test(ev.code||"")){
@@ -5903,7 +5933,7 @@ function struckNow(){
 function strikeToggle(n){
   if(view.name!=="session" || !sess) return false;
   const q=sess.items[sess.i];
-  if(!q || q.kind!=="mcq" || !(n>=0 && n<q.options.length)) return false;
+  if(!q || q.kind!=="mcq" || !(n>=0 && n<q.options.length) || coveredNow(q)) return false;
   if(!sess.struck || sess.struck.i!==sess.i) sess.struck={i:sess.i, on:[], done:false, t:{}};
   const s=sess.struck;
   if(s.done) return false;                       // graded: the marks are right/wrong now
