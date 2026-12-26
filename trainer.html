@@ -8456,6 +8456,29 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "tk-delta-sqrt",
+         "kind": "num",
+         "stem": "$X_i\\sim$ Poisson$(\\lambda)$ with $\\lambda=4$, so $\\sqrt n(\\bar X-4)\\to N(0,4)$. By the delta method, $\\sqrt n(\\sqrt{\\bar X}-2)\\to N(0,v)$. What is $v$?",
+         "answer": 0.25,
+         "tol": 0.005,
+         "src": "toolkit/delta method",
+         "tag": "compute",
+         "f": "$g(x)=\\sqrt x$ has $g'(4)=\\frac{1}{2\\sqrt4}=\\frac14$, so $v=4\\cdot(\\frac14)^2=0.25$ — and at any $\\lambda$ it is $\\lambda\\cdot\\frac{1}{4\\lambda}=\\frac14$: the square root is the Poisson's variance-stabilising transform. Answering $1$ uses $g'$ unsquared ($4\\cdot\\frac14$); answering $4$ forgets the transformation altogether.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.0,
+           "what": "g'(θ) not squared",
+           "why": "The derivative scales the deviation, so the VARIANCE scales by g'(θ)²."
+          },
+          {
+           "v": 4.0,
+           "what": "the variance of X̄ itself, g ignored",
+           "why": "The transformation rescales the deviation by g'(4) = 1/4."
+          }
+         ]
         }
        ],
        "read": "Four statements carry every later unit, so the review puts them first.\nThe **LLN** says $\\bar X_n \\to \\mu$; the **CLT** says $\\sqrt n(\\bar X_n-\\mu)\\to N(0,\\sigma^2)$,\nso it is the SCALED error that stabilises, not the error itself. **Slutsky** lets you\nreplace a nuisance by anything converging to it: if $S_n\\to\\sigma$ then\n$\\sqrt n(\\bar X_n-\\mu)/S_n$ still goes to $N(0,1)$, which is why a $t$ statistic with an\nestimated SD behaves like a $z$ in large samples. The **delta method** pushes all of this\nthrough a smooth function: $\\sqrt n(g(\\bar X_n)-g(\\mu))\\to N(0,\\,g'(\\mu)^2\\sigma^2)$.\n\nWorked: for $X_i$ with mean $\\mu>0$ and variance $\\sigma^2$, what is the limiting\ndistribution of $\\sqrt{\\bar X_n}$? Take $g(x)=\\sqrt x$, so $g'(\\mu)=1/(2\\sqrt\\mu)$, and\nthe limit is $N(0,\\,\\sigma^2/(4\\mu))$. The variance SHRINKS when $\\mu$ is large, because\nthe square root flattens there. The one thing to carry forward: the derivative is\nevaluated at the true $\\mu$, not at $\\bar X_n$.",
@@ -8837,6 +8860,24 @@ const EMBEDDED={
            "v": 2.0,
            "what": "the standard error without the finite-population correction",
            "why": "(1 − f) multiplies the VARIANCE, so it enters under the root."
+          }
+         ]
+        },
+        {
+         "id": "sm-eii",
+         "kind": "num",
+         "stem": "SRS of $n=4$ from $N=10$, without replacement. What is $E[I_iI_j]$ for two distinct units $i\\neq j$ (4 dp)?",
+         "answer": 0.1333,
+         "tol": 0.0005,
+         "src": "sampling/derive",
+         "tag": "compute",
+         "f": "Both are in the sample iff the other $n-2$ slots are filled from the remaining $N-2$: $E[I_iI_j]=\\frac{n(n-1)}{N(N-1)}=\\frac{12}{90}=0.1333$. Answering $0.16=(n/N)^2$ treats the draws as independent, as with replacement; the gap $0.1333-0.16=-0.0267$ IS $\\operatorname{Cov}(I_i,I_j)$, and that negative covariance is where the FPC comes from.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.16,
+           "what": "(n/N)², independent draws",
+           "why": "Without replacement the two inclusions are negatively correlated."
           }
          ]
         }
@@ -10132,6 +10173,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ht-pval-z",
+         "kind": "num",
+         "stem": "A $z$ test of $H_0:\\mu=\\mu_0$ against the two-sided $H_1:\\mu\\neq\\mu_0$ gives $Z=2.17$. What is the $p$-value (3 dp)?",
+         "answer": 0.03,
+         "tol": 0.0005,
+         "src": "testing/p-values",
+         "tag": "compute",
+         "f": "$p=P_{H_0}(|Z|\\ge2.17)=2(1-\\Phi(2.17))=2(0.015)=0.030$. For a $z$ (or $t$) statistic the two-sided $p$-value DOES double the one tail, because the statistic keeps its sign; answering $0.015$ reports one tail. Contrast the $\\chi^2$ rule: $Z^2=4.71$ referred to $\\chi^2_1$ gives the same $0.030$ with no doubling, because squaring already folded both tails.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.015003,
+           "what": "one tail only",
+           "why": "The alternative is two-sided and Z keeps its sign, so both tails count."
+          }
+         ]
         }
        ],
        "read": "A $p$-value is $P(\\text{data this extreme or more}\\mid H_0)$. It is not\n$P(H_0\\text{ true})$, it is not the probability you made an error, and $0.049$ versus\n$0.051$ is not a difference in kind. The review lists these as the places students lose\npoints, so the exposition names them too.\n\nThe Neyman-Pearson workflow is the backbone: for a normal mean with $\\sigma$ known and\n$\\theta_1>\\theta_0$, the log likelihood ratio is increasing in $\\bar X$, so the most\npowerful test rejects for large $\\bar X$ — and the cutoff is set by SIZE,\n$P_{\\theta_0}(\\bar X>c)=\\alpha$, before power is ever computed.\n\nWorked: $n=25$, $\\sigma=10$, $\\theta_0=0$, $\\alpha=0.05$. Then\n$c=1.645\\cdot 10/\\sqrt{25}=3.29$. Power at $\\theta_1=5$ is\n$P(\\bar X>3.29\\mid\\theta=5)=P(Z>(3.29-5)/2)=P(Z>-0.855)\\approx0.80$. Notice power is a\nstatement about a SPECIFIC alternative; \"the test has 80% power\" with no $\\theta_1$ named\nis not a claim.",
@@ -14760,7 +14819,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 107,
+   "item_count": 110,
    "authored_items": 21,
    "builds_on": [
     {
