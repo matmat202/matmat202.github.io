@@ -438,7 +438,10 @@ const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{
                          notes:{},
                          /* PRACTICE-EXAM SITTINGS, by "<course>/<exam id>": [{ts, r, n, m, x}]
                             oldest first. Evidence, so sync.py merges it as a union. */
-                         examHist:{}});
+                         examHist:{},
+                         /* WRITE WHAT YOU REMEMBER, by "<course>:<unit>": {ts, k, n, miss}.
+                            The last self-check only, never the typed text. */
+                         recall:{}});
 let S = load();
 /* DEFAULTS IS THE ONLY PLACE THESE ARE NAMED, and a stored blob is MERGED over it rather
    than returned as-is. The previous version returned the stored object untouched, so a
@@ -729,6 +732,91 @@ function startWeak(){
   const names=[]; for(const w of ws){ if(its.some(q=>w.l.items.includes(q))) names.push(w.l.name); }
   startSession(its, "Weakest lessons", `From ${names.length===1?"your weakest lesson":`your ${names.length} weakest lessons`}: ${names.join(", ")}.`, false);
   return true;
+}
+/* WRITE WHAT YOU REMEMBER (free recall). Every other surface here CUES the reader: a
+   question names its topic and an MCQ offers the answer among four. Writing a unit out from
+   a blank page is the harder retrieval and the one the exam's derivations ask for, and
+   nothing here asked for it. Per unit: write first (the text is never stored or sent --
+   it is the act, not a record), then check it against the unit's own lesson ideas,
+   one "had it / missed it" per lesson. SELF-GRADED, so it never touches the scheduler, XP
+   or mastery; it records only {ts, k of n, which missed} per unit, shown on the unit card,
+   and offers the missed lessons' questions, round-robin so every missed lesson appears. */
+function recallKey(c, u){ return `${c.id}:${u.id}`; }
+function recallLast(c, u){ return (S.recall || {})[recallKey(c, u)] || null; }
+function recallStart(uid){ return {name: "recall", u: uid, phase: "write", text: "", marks: {}}; }
+function recallUnit(){ return view.name === "recall" ? C.units.find(x => x.id === view.u) || null : null; }
+/* One self-mark. Recorded once every lesson is marked; changing a mark after that (a
+   mis-tap) re-records, newest wins. */
+function recallMark(lid, had){
+  const u = recallUnit();
+  if(!u || view.phase !== "check" || !u.lessons.some(l => l.id === lid)) return;
+  view.marks[lid] = !!had;
+  if(u.lessons.every(l => typeof view.marks[l.id] === "boolean")){
+    const miss = u.lessons.filter(l => view.marks[l.id] === false).map(l => l.id);
+    (S.recall = S.recall || {})[recallKey(C, u)] = {ts: Date.now(), k: u.lessons.length - miss.length, n: u.lessons.length, miss};
+    save(); if(typeof syncSoon === "function") syncSoon();
+  }
+  render();
+}
+/* The missed lessons' questions, weakest first within a lesson, taken round-robin across
+   the lessons so a short review still reaches every lesson that was missed. */
+function recallItems(u, miss, n){
+  const per = u.lessons.filter(l => miss.includes(l.id)).map(l =>
+    l.items.map((q, k) => ({q, s: strength(q.id), k})).sort((a, b) => a.s - b.s || a.k - b.k).map(x => x.q));
+  const out = [];
+  for(let r = 0; out.length < n && per.some(p => p.length > r); r++)
+    for(const p of per){ if(r < p.length && out.length < n) out.push(p[r]); }
+  return out;
+}
+function recallAgo(ts){ return agoText(ts).replace(/^practised /, ""); }
+function recallLine(c, u){
+  const r = recallLast(c, u);
+  return r ? `<p class="src recall-last">Written from memory: ${r.k} of ${r.n} key ideas · ${esc(recallAgo(r.ts))}</p>` : "";
+}
+function recallView(){
+  const u = recallUnit();
+  if(!u){ view = {name: "home"}; return home(); }
+  const n = u.lessons.length;
+  let body;
+  if(view.phase === "write"){
+    body = `<div class="card"><label for="rc-text" class="src">Everything you can recall about this unit: the results, why they hold, where they break. Nothing is graded and nothing you type is saved.</label>
+      <textarea id="rc-text" rows="10" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin-top:6px">${esc(view.text)}</textarea>
+      <div class="rowbtns"><button class="primary" id="rc-check"${view.text.trim() ? "" : " disabled"}>Check it against the ${n} key ideas</button></div></div>`;
+  } else {
+    const marked = u.lessons.filter(l => typeof view.marks[l.id] === "boolean").length;
+    const miss = u.lessons.filter(l => view.marks[l.id] === false);
+    const its = marked === n ? recallItems(u, miss.map(l => l.id), revLen()) : [];
+    body = `<div class="card"><p class="src">What you wrote</p><div class="rc-mine" style="white-space:pre-wrap">${esc(view.text)}</div></div>
+      <p class="src">For each key idea: was it in what you wrote? Be strict — a name without the reason is a miss.</p>
+      <div class="card"><ul class="sh-list">${u.lessons.map(l => { const m = view.marks[l.id];
+        return `<li><b>${tex(l.name)}</b>. ${tex(l.idea)}
+          <div class="rowbtns"><button class="opt${m === true ? " right" : ""}" data-rch="${esc(l.id)}" aria-pressed="${m === true}">I had it</button>
+          <button class="opt${m === false ? " wrong" : ""}" data-rcm="${esc(l.id)}" aria-pressed="${m === false}">Missed it</button>
+          ${m === false ? `<button class="link" data-rco="${esc(l.id)}">Open the lesson</button>` : ""}</div></li>`; }).join("")}</ul></div>
+      ${marked === n ? `<div class="card rc-sum"><p class="sh-q"><b>${n - miss.length} of ${n}</b> key ideas recalled.</p>
+        <p class="src">${miss.length ? "The misses are what a blank page shows and a multiple choice hides." : "Every one, from a blank page."}</p>
+        ${its.length ? `<div class="rowbtns"><button class="primary" id="rc-go">Practise the ${miss.length === 1 ? "one" : miss.length} you missed · ${its.length} questions</button></div>` : ""}</div>`
+        : `<p class="src">${marked} of ${n} marked.</p>`}`;
+  }
+  el.innerHTML = `<h1>Write what you remember</h1>
+    <p class="sub">${tex(u.name)}</p>
+    ${recallLine(C, u)}
+    ${body}
+    <div class="rowbtns"><button id="rc-back">Back</button>${view.phase === "check" ? '<button id="rc-again">Write it again</button>' : ""}</div>`;
+  document.onkeydown = null;
+  const ta = document.getElementById("rc-text"), ck = document.getElementById("rc-check");
+  if(ta) ta.oninput = () => { view.text = ta.value; if(ck) ck.disabled = !ta.value.trim(); };
+  if(ck) ck.onclick = () => { if(!view.text.trim()) return; view.phase = "check"; render(); };
+  el.querySelectorAll("button[data-rch]").forEach(b => b.onclick = () => recallMark(b.dataset.rch, true));
+  el.querySelectorAll("button[data-rcm]").forEach(b => b.onclick = () => recallMark(b.dataset.rcm, false));
+  el.querySelectorAll("button[data-rco]").forEach(b => b.onclick = () => openLesson(u.id, b.dataset.rco));
+  const go = document.getElementById("rc-go");
+  if(go) go.onclick = () => { const miss = u.lessons.filter(l => view.marks[l.id] === false);
+    startSession(recallItems(u, miss.map(l => l.id), revLen()), `${u.name} — what you could not recall`,
+      `From writing ${u.name} out from memory: ${miss.map(l => l.name).join(", ")}.`, false); };
+  const ag = document.getElementById("rc-again");
+  if(ag) ag.onclick = () => { view = recallStart(u.id); render(); };
+  document.getElementById("rc-back").onclick = () => { view = {name: "home"}; render(); };
 }
 /* BY KIND OF QUESTION. Every item in every course carries a `tag` -- compute, derive,
    pitfall, concept, or (mixed review) select, choosing the method -- and until this nothing
@@ -5038,14 +5126,23 @@ let syncTimer = null;
    So fields the response omits are carried over, and a field BOTH sides hold is merged by
    the rule the server would have used -- max, because the furthest slide reached is the
    evidence, exactly as in sync.py's merge. */
+/* Per unit, the NEWER self-check wins: it is the reader's latest word on that unit. A
+   service predating the field returns none, and the local one is kept. Same rule as sync.py. */
+function recallMerge(a, b){
+  const out = Object.assign({}, a || {});
+  for(const k in (b || {})){ const x = out[k], y = b[k];
+    if(!x || ((y && y.ts) || 0) > (x.ts || 0)) out[k] = y; }
+  return out;
+}
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   if(!merged.at) S.at = keepAt;
   else for(const k in keepAt) S.at[k] = Math.max(S.at[k] | 0, keepAt[k] | 0);
   S.reports = reportMerge(merged.reports || {}, keepRep);
   S.notes = reportMerge(merged.notes || {}, keepNotes);
+  S.recall = recallMerge(merged.recall || {}, keepRecall);
   save();
 }
 
@@ -5380,6 +5477,7 @@ function home(){
                  ? "\u25a4 " : "\u25b8 ") : (l.read?"\u25a4 ":"")
              }${tex(l.name)} · ${Math.round(lessonMastery(l)*100)}% · ~${lessonMinutes(l, lessonDeckFor(C, u, l))} min${
                lessonLast(l) ? ` · ${agoText(lessonLast(l))}` : ""}</button>`).join("")}</div>
+         ${u.lessons.length>1?`<p class="src" style="margin-top:6px"><button class="link" data-rc="${u.id}">Write what you remember</button></p>${recallLine(C, u)}`:""}
        </div>
        ${ring(unitMastery(u))}
      </div>`).join("")}
@@ -5435,6 +5533,7 @@ function home(){
   const fwire=()=>{ const hs=findHits(C, findQ);
     fo.querySelectorAll("button[data-fh]").forEach(b=>b.onclick=()=>findOpen(hs[+b.dataset.fh])); };
   if(fq&&fo){ fq.oninput=()=>{ findQ=fq.value; fo.innerHTML=findList(C, findQ); fwire(); }; fwire(); }
+  el.querySelectorAll("button[data-rc]").forEach(b=>b.onclick=()=>{view=recallStart(b.dataset.rc);render();});
   el.querySelectorAll(".mm-c[data-mu]").forEach(b=>b.onclick=()=>openLesson(b.dataset.mu,b.dataset.ml));
   el.querySelectorAll(".shelf button[data-shelf]").forEach(b=>b.onclick=()=>
     setCourse(DATA.courses.find(x=>x.id===b.dataset.shelf)));
@@ -8120,6 +8219,7 @@ function renderView(){
   if(view.name==="exams") return examsView();
   if(view.name==="how") return howView();
   if(view.name==="sheet") return sheetView();
+  if(view.name==="recall") return recallView();
   return home();
 }
 /* capture phase: before every screen's own document.onkeydown */
