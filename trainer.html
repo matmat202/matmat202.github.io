@@ -6368,7 +6368,8 @@ function orderDetail(q,a){
    at 0, 1-x at 0.5) is dropped, since the reader could not have been wrong that way.
    Matching is RELATIVE to the transformed value (the item's own tolerance as a fraction of
    the answer, at least 0.5%), because 3.6 = 1.897^2 is only as exact as 1.897 was rounded.
-   The near miss is a fallback: said only when no specific slip matched. */
+   The near miss is a fallback: said only when no specific slip matched. An item may carry
+   its own `traps` ({v, what, why}), checked before all of this. */
 function numSlip(q, a){
   if(q.kind !== "num" || !isFinite(a) || isRight(q, a)) return null;
   const x = q.answer, t = q.tol, ax = Math.abs(x);
@@ -6378,6 +6379,10 @@ function numSlip(q, a){
      tolerance, or -285 reads as "the wrong sign" of 286. */
   const rel = !ax ? 0 : intAns ? t / ax : Math.max(t / ax, 0.005);
   const near = (v) => v !== 0 && Math.abs(a - v) <= rel * Math.abs(v);
+  /* An ITEM'S OWN TRAP comes first: a wrong value the item's feedback already names
+     ("dropping the FPC would give 2.000") is a diagnosis the course vouches for, which a
+     generic transform can only guess at. Same window as the transforms. */
+  for(const tr of (q.traps || [])) if(near(tr.v)) return {what: tr.what, why: tr.why};
   const cand = [];
   const add = (v, what, why) => { if(isFinite(v) && Math.abs(v - x) > 2 * t && near(v)) cand.push({what, why}); };
   if(ax){
@@ -8464,7 +8469,14 @@ const EMBEDDED={
          "src": "sampling/Checkpoint 2(a)",
          "tag": "compute",
          "f": "$\\operatorname{Var}(\\bar y)=(1-f)S^2/n=(1-0.1)(400)/100=3.6$, so $SE=\\sqrt{3.6}=1.897$. Dropping the FPC would give $2.000$ — a 5% error here, and the pitfall box exists for exactly this.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.0,
+           "what": "the standard error without the finite-population correction",
+           "why": "(1 − f) multiplies the VARIANCE, so it enters under the root."
+          }
+         ]
         }
        ],
        "read": "The move that makes survey sampling click is that **the population values are\nfixed numbers**. There is no distribution on $y_i$. The only randomness is which units\nland in the sample, carried by indicators $I_i$, and every expectation in this part is\nover that choice.\n\nFrom $E I_i=n/N$ and $E I_iI_j=n(n-1)/(N(N-1))$ you get\n$\\operatorname{Cov}(I_i,I_j)<0$ — picking one unit makes every other slightly less likely\n— and that negative covariance is the whole origin of the finite-population correction:\n$\\operatorname{Var}(\\bar y)=(1-n/N)\\,S^2/n$.\n\nWorked: $N=1000$, $n=100$, population SD $S=20$. The naive SE is $20/\\sqrt{100}=2$; the\nFPC multiplies the VARIANCE by $1-100/1000=0.9$, so the real SE is $2\\sqrt{0.9}\\approx1.90$.\nSampling a tenth of the population buys you about 5% off the standard error — small here,\nbut at $n/N=0.5$ it is 30%. The trap the review names: the correction applies to the\nvariance, so it enters the SE as a square root.",
@@ -9184,7 +9196,14 @@ const EMBEDDED={
          "src": "estimation/Checkpoint 3",
          "tag": "compute",
          "f": "$\\log f=\\log\\lambda-\\lambda x$, so $\\partial^2_\\lambda\\log f=-1/\\lambda^2$ and $I(\\lambda)=1/\\lambda^2$. The MLE's asymptotic variance is $1/(nI)=\\lambda^2/n=4/50=0.08$. Inverting the wrong way gives $1/(4\\cdot50)=0.005$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.005,
+           "what": "1/(nλ²), the information inverted the wrong way",
+           "why": "I(λ) = 1/λ², so the asymptotic variance 1/(nI) is λ²/n."
+          }
+         ]
         }
        ],
        "teach": [
@@ -9350,7 +9369,14 @@ const EMBEDDED={
          "src": "estimation/derive",
          "tag": "compute",
          "f": "The UMVUE is $(1-1/n)^T=(3/4)^8=0.100$. The plug-in $e^{-\\bar X}=e^{-2}=0.135$ is the MLE, and it is biased: $E e^{-\\bar X}\\neq e^{-\\lambda}$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.135335,
+           "what": "the plug-in MLE e^(−X̄)",
+           "why": "It is biased for e^(−λ); the UMVUE is (1 − 1/n)^T."
+          }
+         ]
         },
         {
          "id": "es-pois-lam2",
@@ -9986,8 +10012,15 @@ const EMBEDDED={
          "tol": 0.1,
          "src": "anova/Checkpoint 5(a)",
          "tag": "compute",
-         "f": "The grand mean is the SIZE-WEIGHTED one: $(2\\cdot2+3\\cdot4+5\\cdot6)/10=46/10=4.6$, not $(2+4+6)/3=4$. Then $SSB=2(2-4.6)^2+3(4-4.6)^2+5(6-4.6)^2=13.52+1.08+9.8=24.4$. Using the unweighted grand mean is the usual slip and gives 25.33.",
-         "unit": ""
+         "f": "The grand mean is the SIZE-WEIGHTED one: $(2\\cdot2+3\\cdot4+5\\cdot6)/10=46/10=4.6$, not $(2+4+6)/3=4$. Then $SSB=2(2-4.6)^2+3(4-4.6)^2+5(6-4.6)^2=13.52+1.08+9.8=24.4$. Using the unweighted grand mean $4$ is the usual slip and gives $2(4)+3(0)+5(4)=28$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 28,
+           "what": "SSB about the UNWEIGHTED grand mean 4",
+           "why": "The grand mean weights each group by its size: 46/10 = 4.6."
+          }
+         ]
         }
        ],
        "read": "One-way ANOVA is a Pythagorean identity, not a new idea. Write each\nobservation's deviation from the grand mean as (its group mean minus the grand mean) plus\n(itself minus its group mean). Square and sum: the cross term vanishes because deviations\nwithin a group sum to zero, leaving $SST=SSB+SSW$ with $n-1=(k-1)+(n-k)$.\n\nThat orthogonality is the step worth reproducing — the identity is on the reference sheet,\nthe reason is not.\n\nWorked, the review's own data: T1 $=\\{4,5,6\\}$, T2 $=\\{5,6,7\\}$, T3 $=\\{9,10,11\\}$, group\nmeans $5,6,10$, grand mean $7$. Then $SSB=3(4+1+9)=42$ on $2$ df and $SSW=2+2+2=6$ on $6$\ndf, so $MSB=21$, $MSW=1$ and $F=21$, against $F_{2,6;0.95}=5.14$: reject.\n\nWhat the test does NOT tell you is which means differ — all three groups could be\npairwise distinct, or just one could sit apart. That question is the next lesson.",
@@ -10366,7 +10399,19 @@ const EMBEDDED={
          "src": "stats200/authored:contrasts",
          "tag": "compute",
          "f": "$\\hat\\psi=-5+9=4$ and $\\sum c_i^2/r=2/4$, so $SS_c=16/0.5=32$. $SSB$ is $34.67$; the orthogonal quadratic contrast $(1,-2,1)$ carries the other $2.67$, and the two add back exactly.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 34.666667,
+           "what": "SSB, the whole between-groups sum of squares",
+           "why": "The question asks for the share ONE contrast carries."
+          },
+          {
+           "v": 2.666667,
+           "what": "the quadratic contrast's sum of squares",
+           "why": "The question asks for the linear contrast (−1, 0, 1)."
+          }
+         ]
         },
         {
          "id": "an-contrast-orth",
@@ -10717,7 +10762,14 @@ const EMBEDDED={
          "src": "anova/Checkpoint 5(c)",
          "tag": "compute",
          "f": "$(a-1)(b-1)=3\\times4=12$. The total $ab-1=19$ splits as treatments $3$ + blocks $4$ + error $12$. Error df is what is left after BOTH main effects, which is why blocking costs you df — and is worth it only if the blocks explain enough to shrink the error mean square by more.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 19,
+           "what": "the TOTAL df, ab − 1",
+           "why": "Error df is what is left after treatments AND blocks: (a − 1)(b − 1)."
+          }
+         ]
         },
         {
          "id": "an-blocking",
@@ -11448,7 +11500,14 @@ const EMBEDDED={
          "src": "categorical/Checkpoint 6(b)",
          "tag": "compute",
          "f": "$X^2=\\frac{(W-np_0)^2}{np_0(1-p_0)}=\\frac{(24-30)^2}{40\\cdot0.75\\cdot0.25}=\\frac{36}{7.5}=4.8$, which exceeds $\\chi^2_{1,0.95}=3.84$, so reject at 5%. Getting $1.2$ means you used only the success cell: $36/30$. Both cells count, and including the failure cell is what turns the statistic into $Z^2$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.2,
+           "what": "the success cell alone, 36/30",
+           "why": "Both cells count; the failure cell is what makes the statistic Z²."
+          }
+         ]
         },
         {
          "id": "ca-pearson-z",
@@ -11567,7 +11626,14 @@ const EMBEDDED={
          "src": "stats200/authored:gsq",
          "tag": "compute",
          "f": "$E=20/3$ in each cell; empty cells contribute $0\\log0=0$, so $G^2=2\\cdot20\\log(20/(20/3))=40\\log3\\approx43.94$. Pearson's $X^2$ on the same table is $40$: in the corners of the table space the two statistics part.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 40.0,
+           "what": "Pearson's X² on this table, not G²",
+           "why": "G² is 2 Σ O log(O/E), with the empty cells contributing 0."
+          }
+         ]
         },
         {
          "id": "ca-gsq-near",
@@ -12025,7 +12091,14 @@ const EMBEDDED={
          "src": "regression/pitfall",
          "tag": "compute",
          "f": "$n-p$ where $p$ COUNTS THE INTERCEPT: $p=5$, so $40-5=35$. Answering 36 means forgetting the intercept, which is the pitfall named verbatim in the review.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 36,
+           "what": "n − p with the intercept left out of p",
+           "why": "p COUNTS the intercept: 4 slopes + 1 = 5."
+          }
+         ]
         }
        ],
        "teach": [
@@ -12984,7 +13057,14 @@ const EMBEDDED={
          "src": "stats200/authored:leverage",
          "tag": "derive",
          "f": "$\\sum_i h_i=\\operatorname{tr}H=p=2$, whatever the $x$ values are. Leverage is a fixed budget of $p$ shared among the $n$ points, so the average is $p/n=0.08$ and one point taking a lot leaves less for the rest.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.08,
+           "what": "the AVERAGE leverage, p/n",
+           "why": "The question asks for the SUM, tr H = p."
+          }
+         ]
         },
         {
          "id": "re-lev-y",
