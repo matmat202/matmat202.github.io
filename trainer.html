@@ -5773,10 +5773,54 @@ function startSession(items, title, idea, examMode, readText, key, minutes, teac
   render();
 }
 
+/* A SECOND TRY AT EACH MISS, at the end of the session. Retrieval right after feedback is
+   the cheapest repair there is, and until this a miss was seen once and then left to the
+   scheduler. The misses are APPENDED once, when the first pass runs out, and `sess.base`
+   remembers where the first pass ended -- so the score, the schedule, the revisit list and
+   the results' misses all read the first pass and nothing else. A second try is never
+   graded: the scheduler already has the miss, and a primed second answer counted as
+   evidence would inflate mastery (the reason undo was rejected). Not in exams (the paper
+   is fixed) nor after one ran out of time. Each item once, in the order it was missed. */
+function sessN(){ return sess.base || sess.items.length; }
+function isSecond(){ return !!(sess.base && sess.i >= sess.base); }
+function queueSecond(){
+  if(sess.base || sess.exam || sess.expired) return false;
+  const seen=new Set(), miss=[];
+  for(const x of sess.answers) if(!x.ok && !seen.has(x.q.id)){ seen.add(x.q.id); miss.push(x.q); }
+  sess.base = sess.items.length;
+  if(!miss.length) return false;
+  sess.items.push(...miss); sess.second = [];
+  return true;
+}
+function answerSecond(q,a){
+  const ok=isRight(q,a);
+  sess.second.push({q, a, ok});
+  sess.struck={i:sess.i, on:[], done:true, t:{}};
+  let f;
+  if(q.kind==="mcq"){
+    f=q.options[a].f;
+    el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
+      if(n===q.correct) b.classList.add("right"); else if(n===a) b.classList.add("wrong"); });
+  } else if(q.kind==="num"){
+    f=(ok?"":`The answer is ${q.answer}. `)+q.f;
+    document.getElementById("numgo").disabled=true; document.getElementById("numin").disabled=true;
+  } else {
+    f=(q.note||"")+(ok?"":" Order: "+q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "));
+    el.querySelectorAll(".opt[data-s]").forEach(b=>b.disabled=true);
+    const g=document.getElementById("ordergo"); if(g) g.disabled=true;
+  }
+  document.getElementById("fb").innerHTML=
+    `<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right this time.</b> ":"<b>Still not this one.</b> "}${tex(f)}</div></div>
+     <p class="src" id="secondnote">A second try is practice: it is not scored, and the first answer stays on the schedule.</p>
+     <div class="rowbtns"><button class="primary" id="nextq">Continue</button></div>`;
+  document.getElementById("nextq").onclick=next;
+  document.getElementById("nextq").focus();
+}
 function sessionView(){
-  if(sess.i>=sess.items.length) return resultsView();
+  if(sess.i>=sess.items.length && !queueSecond()) return resultsView();
   const q=sess.items[sess.i];
-  const pct=Math.round(100*sess.i/sess.items.length);
+  const second=isSecond(), nn=sessN();
+  const pct=second ? Math.round(100*(sess.i-nn)/(sess.items.length-nn)) : Math.round(100*sess.i/nn);
   let body="";
   const covered=coveredNow(q);
   if(covered){
@@ -5797,7 +5841,7 @@ function sessionView(){
   }
   el.innerHTML=`
     <div class="bar"><span class="pill">${tex(sess.title)}</span>
-      <span class="pill">${sess.i+1} / ${sess.items.length}</span>
+      <span class="pill">${second?`Second try ${sess.i-nn+1} / ${sess.items.length-nn}`:`${sess.i+1} / ${nn}`}</span>
       ${sess.exam?'<span class="pill">exam mode</span>':""}
       ${sess.endsAt?`<span class="pill" id="clock">${clockText(msLeft())}</span>`:""}</div>
     <div class="prog"><i style="width:${pct}%"></i></div>
@@ -5805,7 +5849,7 @@ function sessionView(){
     ${(sess.readText||(sess.teach&&sess.teach.length))?`<div class="rowbtns"><button id="reread">${
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
-      ${nameRow()}${predictRow()}${body}
+      ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${nameRow()}${predictRow()}`}${body}
       ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
       ${q.kind==="mcq"&&!covered?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
@@ -5948,6 +5992,7 @@ function strikeToggle(n){
   return true;
 }
 function answer(q,a){
+  if(sess && isSecond()) return answerSecond(q,a);
   if(q.kind==="mcq" && sess){
     sess.struck={i:sess.i, on:[], done:true, t:{}};
     el.querySelectorAll(".opt.struck").forEach(b=>{ b.classList.remove("struck"); b.removeAttribute("aria-description"); });
@@ -6186,8 +6231,9 @@ function nextLessonAfter(c, key){
 }
 function resultsView(){
   stopClock();
-  const n=sess.items.length, r=sess.right;
+  const n=sessN(), r=sess.right;
   const wrong=sess.answers.filter(x=>!x.ok);
+  const sec=sess.second||[], secR=sec.filter(x=>x.ok).length;
   const revisit=revisitList(sess.answers);
   const nx=sess.exam||sess.cross?null:nextLessonAfter(C, sess.key);
   /* Counted from what was ANSWERED, not from where the index stopped: running out sets
@@ -6199,6 +6245,7 @@ function resultsView(){
    <div class="bar"><span class="pill">${r} / ${n} right</span>
      <span class="pill">XP <b>${S.xp}</b></span>
      ${streakPill()}</div>
+   ${sec.length?`<p class="src" id="secondtally">Second try: ${secR} of ${sec.length} right${secR<sec.length?" — the rest come back soonest":""}. Not scored; the first answers are what was scheduled.</p>`:""}
    ${sess.cross?`<p class="src" id="crosstally">By course: ${esc(crossTally())}</p>${namedTally()?`<p class="src" id="namedtally">${esc(namedTally())}</p>`:""}`:levelChange()}
    ${sess.exam&&sess.expired?`<div class="note"><b>Time.</b> The ${unreached} question${
        unreached===1?"":"s"} you did not reach ${unreached===1?"is":"are"} left ungraded and
