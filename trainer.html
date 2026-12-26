@@ -213,6 +213,7 @@ button:disabled{opacity:.55;cursor:default}
 .ws-q{border-top:1px solid var(--line);padding:10px 0}
 .ws-line{display:inline-block;min-width:10em;border-bottom:1px solid var(--ink-3);height:1.1em;vertical-align:bottom}
 .ws-key{margin-top:18px}
+.ws-note{margin-top:4px;font-style:italic}
 .dueweek{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin:0 0 10px;font-size:13px;color:var(--ink-2)}
 .dueweek .dw b{color:var(--ink)}
 .dueweek .dw-max b{color:var(--key)}
@@ -6760,7 +6761,11 @@ function wsOrder(q){ return q.steps.map((s, n) => ({s, n, h: wsHash(q.id + "|" +
    them as stored would make every key "(a)". Scrambled by the same fixed hash. */
 function wsOpts(q){ return q.options.map((o, n) => ({o, n, h: wsHash(q.id + "#" + n)})).sort((a, b) => a.h - b.h || a.n - b.n); }
 const LET = "abcdefghijklmnopqrstuvwxyz";
-function worksheetHtml(title, items){
+/* `notes` (id -> text) puts YOUR note for a question in the answer key, never beside the
+   question: the key is on the last page, so a note is read after the attempt, the same rule
+   the screen keeps. Optional, so worksheetHtml stays pure and every old caller is unchanged. */
+function worksheetHtml(title, items, notes){
+  notes = notes || {};
   const qs = items.map((q, k) => {
     let body = "";
     if(q.kind === "mcq") body = `<ol type="a" class="ws-opts">${wsOpts(q).map(x => `<li>${tex(x.o.t)}</li>`).join("")}</ol>`;
@@ -6774,7 +6779,7 @@ function worksheetHtml(title, items){
     if(q.kind === "mcq") a = `(${LET[wsOpts(q).findIndex(x => x.n === q.correct)]}) ${tex(q.options[q.correct].t)} — ${tex(q.options[q.correct].f || "")}`;
     else if(q.kind === "num") a = `${esc(String(q.answer))} — ${tex(q.f || "")}`;
     else if(q.kind === "order"){ const o = wsOrder(q); a = q.steps.map((_, n) => LET[o.findIndex(x => x.n === n)].toUpperCase()).join(", ") + (q.note ? ` — ${tex(q.note)}` : ""); }
-    return `<li value="${k + 1}">${a}</li>`;
+    return `<li value="${k + 1}">${a}${notes[q.id] ? `<div class="ws-note"><b>Your note:</b> “${esc(notes[q.id])}”</div>` : ""}</li>`;
   }).join("");
   return `<h1 class="pd-title">${tex(title)}</h1><p class="src">${items.length} question${items.length === 1 ? "" : "s"}. The answers are on the last page.</p>${qs}
     <section class="pd-key ws-key"><h2>Answers</h2><ol>${key}</ol></section>`;
@@ -6791,6 +6796,11 @@ function worksheetHtml(title, items){
 
    Nothing about the scramble needed changing: wsOrder and wsOpts hash `q.id` alone, so a
    question prints at the same letter whichever set it appears in, and the key agrees. */
+function wsNotes(items){
+  const out = {};
+  for(const q of items){ const n = noteOf(q.id); if(n) out[q.id] = n.t; }
+  return out;
+}
 function worksheetView(){
   const set = (view.items && view.items.length) ? view.items : null;
   const hit = set ? null : lessonForKey(C, view.key);
@@ -6798,7 +6808,7 @@ function worksheetView(){
   const wsTitle = set ? (view.title || "Worksheet") : `${hit.u.name} — ${hit.l.name}`;
   const wsItems = set || hit.l.items;
   el.innerHTML = `<div class="rowbtns print-hide"><button id="ws-back">Back</button><button class="primary" id="ws-print">Print</button></div>
-    <div id="worksheet">${worksheetHtml(wsTitle, wsItems)}</div>`;
+    <div id="worksheet">${worksheetHtml(wsTitle, wsItems, wsNotes(wsItems))}</div>`;
   document.getElementById("ws-print").onclick = () => window.print();
   document.getElementById("ws-back").onclick = () => { view = view.back || {name: "home"}; render(); };
 }
@@ -7773,7 +7783,8 @@ function notesView(){
    <h1>Your notes</h1>
    <p class="sub">What you told yourself after answering, newest first. Each one also
      appears by itself once you next answer its question. The answers are not shown here.</p>
-   ${rows.length ? `<div class="rowbtns" style="margin-bottom:14px"><button class="primary" id="note-copy">Copy them as text</button></div>` : ""}
+   ${rows.length ? `<div class="rowbtns" style="margin-bottom:14px"><button class="primary" id="note-copy">Copy them as text</button>
+       <button id="note-print">Print them as a worksheet</button></div>` : ""}
    ${rows.length ? rows.map((x, n) => `
      <div class="card"><div class="src">${esc(x.where)}</div>
        <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
@@ -7783,6 +7794,8 @@ function notesView(){
        yourself a note for next time” sits under Continue.</div>`}
    <div class="rowbtns"><button id="note-back">Back</button></div>`;
   el.querySelectorAll("button[data-noff]").forEach(b => b.onclick = () => { noteSet(rows[+b.dataset.noff].q.id, ""); render(); });
+  const np = document.getElementById("note-print");
+  if(np) np.onclick = () => { view = {name: "worksheet", items: rows.map(x => x.q), title: "Your notes", back: {name: "notes"}}; render(); };
   const cp = document.getElementById("note-copy");
   if(cp) cp.onclick = () => {
     const txt = noteText(rows);
