@@ -276,7 +276,7 @@ button:disabled{opacity:.55;cursor:default}
 .pwas{font-family:var(--fm);font-size:11.5px;color:var(--ink);font-weight:600}
 /* Confident and wrong takes the margin red, because it IS the correction mark -- the
    same ink the page already uses for a wrong answer and a level drop. */
-.fb.cocky{border-color:var(--no)}
+.fb.cocky{border-color:var(--no)} .fb.mynote{border-color:var(--key)}
 /* The reveal in a cross-course session: which course the question came from, said only
    after the answer, in body ink because it is the point of the exercise, not a footnote. */
 .fromline{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
@@ -429,6 +429,11 @@ const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{
                             a tombstone, not a delete, so an unreport on one device survives a
                             merge with another that still holds the report (newest ts wins). */
                          reports:{},
+                         /* A NOTE TO YOUR FUTURE SELF on a question, by item id: {t, ts, off}.
+                            Shown after the NEXT answer to that question, never before (it
+                            would be a hint). Never read by the scheduler. `off` is a
+                            tombstone like a report's, newest ts wins in the merge. */
+                         notes:{},
                          /* PRACTICE-EXAM SITTINGS, by "<course>/<exam id>": [{ts, r, n, m, x}]
                             oldest first. Evidence, so sync.py merges it as a union. */
                          examHist:{}});
@@ -5016,12 +5021,13 @@ let syncTimer = null;
    the rule the server would have used -- max, because the furthest slide reached is the
    evidence, exactly as in sync.py's merge. */
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   if(!merged.at) S.at = keepAt;
   else for(const k in keepAt) S.at[k] = Math.max(S.at[k] | 0, keepAt[k] | 0);
   S.reports = reportMerge(merged.reports || {}, keepRep);
+  S.notes = reportMerge(merged.notes || {}, keepNotes);
   save();
 }
 
@@ -6291,7 +6297,7 @@ function sessionKey(ev){
   if(view.name!=="session" || !sess || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const t=ev.target, typing=t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" || t.isContentEditable);
   const nx=document.getElementById("nextq");
-  if(t && t.closest && t.closest("#reportbox")) return;     // its own field and buttons
+  if(t && t.closest && t.closest("#reportbox, #notebox")) return;     // their own fields and buttons
   if(nx){
     if(typing && ev.key!=="Enter") return;
     if(ev.key==="Enter" || ev.key===" " || ev.key==="ArrowRight"){ ev.preventDefault(); nx.click(); }
@@ -6528,11 +6534,12 @@ function answer(q,a){
      ${extra?`<p class="missread"><button class="link" id="extraq">Try another from ${tex(extra.l.name)}</button></p>`:""}
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>
+     <div id="notebox" class="reportbox">${noteInner(q.id, false)}</div>
      <div id="reportbox" class="reportbox">${reportInner(q.id, false)}</div>
      ${questionHash(C && C.id, q.id) && !sess.exam ? `<p class="src print-hide"><button class="link" id="qlink">Copy a link to this question</button></p>` : ""}`;
   if(ok) wireGuess(entry,"guessq");
   { const ql=document.getElementById("qlink"); if(ql) ql.onclick=()=>copyLink(ql, questionUrl(q), "qlinkurl", "link to this question"); }
-  wireReport(q.id);
+  wireReport(q.id); wireNote(q.id);
   const mr=document.getElementById("missread");
   if(mr&&miss) mr.onclick=()=>missOpen(miss);
   const ex=document.getElementById("extraq");
@@ -7096,6 +7103,7 @@ function resultsView(){
          tex(x.q.kind==="mcq" ? x.q.options[x.a].f
             : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. `)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
+       ${noteOf(x.q.id)?`<p class="src mynote">${noteLine(noteOf(x.q.id))}</p>`:""}
        ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${esc(sess.from[x.q.id].where)}</div>`:""}
        <div class="src">${sess.exam?`Question ${k+1}${typeof x.ms==="number"?` · ${esc(fmtDur(x.ms))}`:""} · `:""}source: ${esc(x.q.src)}</div>
        ${x.ok?`<div class="rowbtns">${guessBtn(x,"guess-"+k)}</div>`:""}
@@ -7533,6 +7541,7 @@ function missView(){
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
        <div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
        <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>
+       ${noteOf(r.q.id)?`<p class="src mynote">${noteLine(noteOf(r.q.id))}</p>`:""}
      </div>`).join(""):`<div class="card">Nothing yet. This fills in as you answer —
        it needs the same wrong option picked at least once to have anything to show.</div>`}
    ${drill.length>top.length?`<p class="src" id="missmore">The cards show the ${top.length} you
@@ -7596,6 +7605,55 @@ function reportClear(id){
   const r = (S.reports || {})[id]; if(!r || r.off) return false;
   S.reports[id] = {r: r.r, note: "", ts: Date.now(), off: true};
   save(); syncSoon(); return true;
+}
+/* A NOTE TO YOUR FUTURE SELF. The "Why?" line is deliberately session-only: it is a
+   commitment made BEFORE the verdict. This is the other half, written AFTER it -- what to
+   remember next time ("SE is s over root n, not s") -- and it is worth nothing unless it
+   survives to the next meeting with the question, so it lives in S and syncs. It is shown
+   only once that next answer is graded: before, it would be a hint, and a first answer
+   coached by your own note is not evidence of recall. Never touches the schedule. */
+const NOTEMAX = 300;
+function noteOf(id){ const r = (S.notes || {})[id]; return r && !r.off && r.t ? r : null; }
+function noteSet(id, t){
+  t = String(t || "").trim().slice(0, NOTEMAX);
+  const had = (S.notes || {})[id];
+  if(!t){ if(!had || had.off) return false; S.notes[id] = {t: "", ts: Date.now(), off: true}; }
+  else (S.notes = S.notes || {})[id] = {t, ts: Date.now(), off: false};
+  save(); syncSoon(); return true;
+}
+function noteLine(n){ return `<b>Your note (${esc(sitDay(n.ts))}):</b> “${esc(n.t)}”`; }
+function noteInner(id, open){
+  const n = noteOf(id);
+  if(!open) return n
+    ? `<div class="fb mynote" id="mynote">${noteLine(n)}
+       · <button class="link" id="note-edit">Edit</button> · <button class="link" id="note-off">Remove</button></div>`
+    : `<p class="src"><button class="link" id="note-open">Leave yourself a note for next time</button></p>`;
+  return `<div class="repform"><label class="src" for="note-text">What to remember next time you meet this question</label>
+     <input type="text" id="note-text" maxlength="${NOTEMAX}" autocomplete="off" placeholder="e.g. SE is s over root n, not s"
+            value="${esc(n ? n.t : "")}" style="font:inherit;font-size:16px;width:100%;margin-top:8px">
+     <div class="rowbtns"><button class="primary" id="note-save">Save the note</button>
+       <button id="note-cancel">Cancel</button></div></div>`;
+}
+function wireNote(id){
+  const box = document.getElementById("notebox"); if(!box) return;
+  const g = i => document.getElementById(i);
+  const draw = open => { box.innerHTML = noteInner(id, open); wire(open); };
+  const wire = open => {
+    if(!open){
+      if(g("note-open")) g("note-open").onclick = () => draw(true);
+      if(g("note-edit")) g("note-edit").onclick = () => draw(true);
+      if(g("note-off")) g("note-off").onclick = () => { noteSet(id, ""); draw(false); };
+      return;
+    }
+    const save_ = () => { noteSet(id, g("note-text").value); draw(false); };
+    g("note-save").onclick = save_;
+    /* stopPropagation for the reason wireReport gives: saving re-renders the box, the
+       target detaches, and the same Enter would otherwise press Continue. */
+    g("note-text").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); save_(); } });
+    g("note-cancel").onclick = () => draw(false);
+    if(g("note-text").focus) g("note-text").focus();
+  };
+  wire(false);
 }
 /* newest ts wins, per id -- sync.py's merge, for a server that predates the field */
 function reportMerge(a, b){
