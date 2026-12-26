@@ -257,6 +257,8 @@ button:disabled{opacity:.55;cursor:default}
    after the answer, in body ink because it is the point of the exercise, not a footnote. */
 .fromline{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
 .missread{margin:10px 0 0;text-align:left;font-size:15px}.missread .link{text-align:left}
+.kbd{display:none;margin:8px 0 0;font:12px var(--fm);color:var(--ink-3)}
+@media (hover:hover) and (pointer:fine){.kbd{display:block}}
 .revisit{margin:6px 0 0;padding-left:18px}.revisit li{margin:4px 0}.revisit .link{text-align:left}
 .calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
   margin:2px 0 2px;font-variant-numeric:tabular-nums}
@@ -5682,6 +5684,7 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
       ${nameRow()}${predictRow()}${body}
+      ${q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button></div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -5711,6 +5714,37 @@ function sessionView(){
     document.getElementById("orderundo").onclick=()=>{sess.pick.pop();redraw();};
     document.getElementById("ordergo").onclick=()=>answer(q, sess.pick.slice());
     redraw();
+  }
+  document.onkeydown=sessionKey;
+}
+/* ANSWER FROM THE KEYBOARD. The deck already took arrow keys; the questions took none, so a
+   laptop reader reached for the mouse on every item. Digits press the nth option (mcq) or
+   the nth step of the bank AS DRAWN (order: positions never shift, a used one is disabled); Backspace undoes a step, Enter checks a full
+   order; once graded, Enter / Space / Right press Continue. It acts by CLICKING the buttons
+   on screen, so every rule the click path has (a graded question takes no second answer,
+   a used step is disabled) holds here for free. Typing in a field is left to the field,
+   and a modifier means the key belongs to the browser. */
+function sessionKey(ev){
+  if(view.name!=="session" || !sess || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const t=ev.target, typing=t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" || t.isContentEditable);
+  const nx=document.getElementById("nextq");
+  if(nx){
+    if(typing && ev.key!=="Enter") return;
+    if(ev.key==="Enter" || ev.key===" " || ev.key==="ArrowRight"){ ev.preventDefault(); nx.click(); }
+    return;
+  }
+  if(typing) return;
+  const q=sess.items[sess.i]; if(!q) return;
+  if(/^[1-9]$/.test(ev.key)){
+    const k=+ev.key-1;
+    const b = q.kind==="mcq" ? el.querySelector(`.opt[data-n="${k}"]`)
+            : q.kind==="order" ? el.querySelectorAll("#bank .opt[data-s]")[k] : null;
+    if(b && !b.disabled){ ev.preventDefault(); b.click(); }
+    return;
+  }
+  if(q.kind==="order"){
+    if(ev.key==="Backspace"){ ev.preventDefault(); document.getElementById("orderundo").click(); }
+    if(ev.key==="Enter"){ const g=document.getElementById("ordergo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
   }
 }
 
