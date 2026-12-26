@@ -6808,7 +6808,16 @@ function unitTally(){
 function unitTallyLine(){
   const rows=unitTally();
   if(!rows.length) return "";
-  return `<p class="src" id="unittally">By unit: ${rows.map(e=>`${tex(e.name)} ${e.r}/${e.n}${e.weakest?" <b>(weakest)</b>":""}`).join(" · ")}</p>`;
+  return `<p class="src" id="unittally">By unit: ${rows.map(e=>`${e.weakest&&unitItems(C, e.id, 1).length?`<button class="link" id="unitgo" data-ud="${esc(e.id)}" aria-label="Practise ${esc(e.name)}">${tex(e.name)}</button>`:tex(e.name)} ${e.r}/${e.n}${e.weakest?" <b>(weakest)</b>":""}`).join(" · ")}</p>`;
+}
+/* PRACTISE THE WEAKEST UNIT. "(weakest)" named the unit to revise and offered no way in;
+   its name is now the way in: a lesson-mode session of revLen() of that unit's items,
+   weakest first by the same strength() ordering weakItems uses (ties in course order).
+   Interleaved items belong to no unit, so "Interleaved" is never a button. */
+function unitItems(c, uid, n){
+  const u=c.units.find(x=>x.id===uid); if(!u) return [];
+  return u.lessons.flatMap(l=>l.items||[]).map((q,k)=>({q, s: strength(q.id), k}))
+    .sort((a,b)=>a.s-b.s || a.k-b.k).slice(0, n).map(x=>x.q);
 }
 /* PRACTISE THE MISSES NOW. The results say the misses come back soon on the schedule; this
    is the way to drill them while the explanations are fresh. A normal lesson-mode session
@@ -6917,6 +6926,9 @@ function resultsView(){
   const dm=document.getElementById("drillmiss");
   if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
+  const ug=document.getElementById("unitgo");
+  if(ug){ const u=C.units.find(x=>x.id===ug.dataset.ud), its=unitItems(C, ug.dataset.ud, revLen()), t=sess.title;
+          ug.onclick=()=>{ stopClock(); startSession(its, `${u.name} — weakest first`, `From ${t}: your weakest unit, its weakest questions first.`, false, "", ""); }; }
   if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
