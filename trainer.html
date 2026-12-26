@@ -5277,6 +5277,7 @@ function home(){
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
      ${calTotal()?`<button id="go-calib">Calibration${cockyCount()?` (${cockyCount()} confident misses)`:""}</button>`:""}
    </div>
+   ${lastSitLine()}
    <div class="find"><label for="find-q" class="src">Find a topic</label>
      <input type="search" id="find-q" placeholder="e.g. Slutsky, Neyman" autocomplete="off"
             value="${esc(findQ)}" style="font:inherit;font-size:16px">
@@ -6678,7 +6679,7 @@ function pacingCard(){
   const slow=a.slice().sort((x,y)=>y.ms-x.ms || x.k-y.k).slice(0,3);
   return `<div class="card" id="pacing"><b>Where the time went</b>
     <p class="src">${sess.endsAt?"The paper allows":"Your average was"} about ${esc(fmtDur(per))} a question.</p>
-    <ul class="revisit">${slow.map(x=>`<li>Question ${x.k+1}: ${esc(fmtDur(x.ms))}${x.ms>2*per?" — over twice the pace":""}</li>`).join("")}</ul></div>`;
+    <ul class="revisit">${slow.map(x=>`<li>Question ${x.k+1}: ${esc(fmtDur(x.ms))}${x.ms>2*per?" — over twice the pace":""}</li>`).join("")}</ul>${unitTimeList()}</div>`;
 }
 /* PRACTICE-EXAM SCORE HISTORY. A sitting's results used to vanish when you left them, so
    nothing said "62% on the midterm last week, 78% today" -- the one trend that says
@@ -6754,14 +6755,46 @@ function histCard(){
    pass, like the score: a question not reached counts as not right. Units in the course's
    order, interleaved items last; the weakest is marked only when there are two or more
    groups and it is below full marks (ties go to the earlier unit). */
-function unitTally(){
-  if(!sess || !sess.exam) return [];
+function itemUnits(){
   const where={};
   C.units.forEach((u,k)=>u.lessons.forEach(l=>(l.items||[]).forEach(q=>{ where[q.id]={k, name:u.name, id:u.id}; })));
+  return where;
+}
+const MIXEDUNIT = {k:1e9, name:"Interleaved", id:"_mixed"};
+/* TIME BY UNIT. The slowest three questions say where a minute went; this says where the
+   PAPER went: each unit's time against its share of the questions answered. The unit most
+   over its share is marked, and only when it took at least 1.25x its share with two or
+   more groups -- every paper has a slowest unit, and marking a 1.02x one would be noise. */
+function unitTime(){
+  if(!sess || !sess.exam) return [];
+  const where=itemUnits(), g=new Map();
+  const a=(sess.answers||[]).filter(x=>typeof x.ms==="number");
+  for(const x of a){
+    const w=where[x.q.id] || MIXEDUNIT;
+    if(!g.has(w.name)) g.set(w.name, {name:w.name, k:w.k, ms:0, n:0});
+    const e=g.get(w.name); e.ms+=x.ms; e.n++;
+  }
+  const rows=[...g.values()].sort((p,q)=>p.k-q.k);
+  const tot=rows.reduce((t,e)=>t+e.ms,0), nq=a.length;
+  if(!tot || rows.length<2) return [];
+  let over=null;
+  for(const e of rows){ e.pt=e.ms/tot; e.pq=e.n/nq; e.ratio=e.pt/e.pq;
+    if(e.ratio>=1.25 && (!over || e.ratio>over.ratio)) over=e; }
+  if(over) over.over=true;
+  return rows;
+}
+function unitTimeList(){
+  const rows=unitTime();
+  if(!rows.length) return "";
+  return `<p class="src" style="margin:8px 0 2px">By unit:</p><ul class="revisit" id="unittime">${rows.map(e=>`<li>${tex(e.name)}: ${esc(fmtDur(e.ms))} on ${e.n} question${e.n===1?"":"s"} — ${Math.round(100*e.pt)}% of the time for ${Math.round(100*e.pq)}% of the questions${e.over?" <b>(over its share)</b>":""}</li>`).join("")}</ul>`;
+}
+function unitTally(){
+  if(!sess || !sess.exam) return [];
+  const where=itemUnits();
   const ok={}; for(const x of sess.answers) ok[x.q.id]=x.ok;
   const g=new Map();
   for(const q of sess.items.slice(0, sessN())){
-    const w=where[q.id] || {k:1e9, name:"Interleaved", id:"_mixed"};
+    const w=where[q.id] || MIXEDUNIT;
     if(!g.has(w.name)) g.set(w.name, {name:w.name, id:w.id, k:w.k, r:0, n:0});
     const e=g.get(w.name); e.n++; if(ok[q.id]) e.r++;
   }
@@ -6790,6 +6823,25 @@ function examMisses(){
    that held it ("Estimation 1/5 → 3/5 → 4/5"). Only units seen in an EARLIER sitting too:
    one number is not a trend. Rows recorded before per-unit tallies existed have no `u`
    and are simply not part of any unit's trend. */
+/* HOME SAYS THE LAST SITTING. The score history was only visible inside "Practice exams";
+   home now names this course's most recent sitting, or -- when the reader has named which
+   exam the date is for and has never sat that paper -- says so. A paper the course no
+   longer has is skipped rather than shown by its bare id. */
+function lastSit(c){
+  let best=null;
+  for(const k of Object.keys(S.examHist || {})){
+    if(!k.startsWith(c.id + "/")) continue;
+    const x=c.exams.find(e=>e.id===k.slice(c.id.length + 1)); if(!x) continue;
+    for(const r of S.examHist[k]) if(!best || r.ts > best.r.ts) best={x, r};
+  }
+  return best;
+}
+function lastSitLine(){
+  const b=lastSit(C), mine=examFor(C);
+  if(b) return `<p class="src" id="lastsit">Last practice exam: ${esc(b.x.name)}, ${esc(sitText(b.r))}.</p>`;
+  if(mine) return `<p class="src" id="lastsit">${esc(mine.name)}: not sat as a practice paper yet.</p>`;
+  return "";
+}
 function unitTrend(h){
   const cur = h[h.length - 1]; if(!cur || !cur.u || !cur.u.length) return "";
   const name = id => id === "_mixed" ? "Interleaved" : ((C.units.find(u => u.id === id) || {}).name || id);
