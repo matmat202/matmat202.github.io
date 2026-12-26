@@ -6428,8 +6428,23 @@ let sess=null;
    merged as a union by sync.py and its allowlist keeps any string key, so this
    syncs across devices for free, where a new top-level field would be stripped. */
 function deckKey(k){ return k ? k + "#deck" : ""; }
+/* FRESH NUMBERS ON REVIEW. A numeric item that returns on the ladder with the same givens
+   is answered from memory of "0.1333" by its third sighting, and the ladder then certifies a
+   number, not a method. An item may carry `alt`: the same question on other givens, each
+   answer computed at build time (courses/stats200_fresh.py, pinned to the canonical item).
+   The first sighting is canonical; later ones rotate through the alternates and back. The
+   id is unchanged, so the schedule, the misses (trap misses are keyed by INDEX, and the build
+   refuses an alternate whose traps differ from the canonical ones) and the sync all treat it
+   as the same item -- which it is: the same skill. Chosen once per session, from the count
+   at its start, so a second try in the same sitting repeats the numbers it missed. */
+function freshQ(q){
+  if(!q || !q.alt || !q.alt.length) return q;
+  const k = (((S.items || {})[q.id] || {}).seen | 0) % (q.alt.length + 1);
+  return k ? Object.assign({}, q, q.alt[k - 1], {altOf: k}) : q;
+}
 function startSession(items, title, idea, examMode, readText, key, minutes, teach, beyond, alt){
-  stopClock();                     // a previous exam's interval must never outlive it
+  stopClock();
+  items = (items || []).map(freshQ);                     // a previous exam's interval must never outlive it
   sess={items, i:0, title, idea, exam:examMode, answers:[], right:0,
         readText:readText||"", key:key||"", teach:teach||[], beyond:!!beyond,
         /* THE DEADLINE LIVES ON THE SESSION, NOT IN S. Progress is persisted; a clock
@@ -6548,7 +6563,7 @@ function sessionView(){
     ${(sess.readText||(sess.teach&&sess.teach.length))?`<div class="rowbtns"><button id="reread">${
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
-      ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${nameRow()}${predictRow()}`}${body}
+      ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${body}
       ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
       ${q.kind==="mcq"&&!covered?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
@@ -7063,7 +7078,7 @@ function extraItem(q){
 }
 function addExtra(q){
   const e=extraItem(q); if(!e) return false;
-  sess.items.splice(sess.i+1, 0, e.q);
+  sess.items.splice(sess.i+1, 0, freshQ(e.q));   // an extra is a sighting like any other
   sess.extra=(sess.extra||0)+1;
   (sess.extraOf = sess.extraOf || {})[e.q.id] = e.l.name;
   return true;
@@ -8645,6 +8660,42 @@ const EMBEDDED={
            "what": "g_y taken as +μx/μy²",
            "why": "∂(x/y)/∂y = −x/y², so the cross term is negative."
           }
+         ],
+         "alt": [
+          {
+           "stem": "$R=\\bar x/\\bar y$ with $\\mu_x=3$, $\\mu_y=5$, $\\operatorname{Var}\\bar x=0.5$, $\\operatorname{Var}\\bar y=1$ and $\\operatorname{Cov}(\\bar x,\\bar y)=0.25$. What is the first-order $\\operatorname{Var}R$ (3 dp)?",
+           "answer": 0.0224,
+           "f": "$g_x=1/\\mu_y=0.2$ and $g_y=-\\mu_x/\\mu_y^2=-0.12$, so $\\operatorname{Var}R\\approx g_x^2\\operatorname{Var}\\bar x+2g_xg_y\\operatorname{Cov}+g_y^2\\operatorname{Var}\\bar y=0.0224$. Leaving out the covariance gives $0.0344$; dropping the minus sign on $g_y$ gives $0.0464$. The negative $g_y$ is why positive correlation HELPS a ratio: the cross term subtracts.",
+           "traps": [
+            {
+             "v": 0.0344,
+             "what": "the covariance term left out",
+             "why": "x̄ and ȳ are correlated, so 2g_xg_y Cov belongs in it."
+            },
+            {
+             "v": 0.0464,
+             "what": "g_y taken as +μx/μy²",
+             "why": "∂(x/y)/∂y = −x/y², so the cross term is negative."
+            }
+           ]
+          },
+          {
+           "stem": "$R=\\bar x/\\bar y$ with $\\mu_x=1$, $\\mu_y=2$, $\\operatorname{Var}\\bar x=0.2$, $\\operatorname{Var}\\bar y=0.4$ and $\\operatorname{Cov}(\\bar x,\\bar y)=0.1$. What is the first-order $\\operatorname{Var}R$ (3 dp)?",
+           "answer": 0.05,
+           "f": "$g_x=1/\\mu_y=0.5$ and $g_y=-\\mu_x/\\mu_y^2=-0.25$, so $\\operatorname{Var}R\\approx g_x^2\\operatorname{Var}\\bar x+2g_xg_y\\operatorname{Cov}+g_y^2\\operatorname{Var}\\bar y=0.05$. Leaving out the covariance gives $0.075$; dropping the minus sign on $g_y$ gives $0.1$. The negative $g_y$ is why positive correlation HELPS a ratio: the cross term subtracts.",
+           "traps": [
+            {
+             "v": 0.075,
+             "what": "the covariance term left out",
+             "why": "x̄ and ȳ are correlated, so 2g_xg_y Cov belongs in it."
+            },
+            {
+             "v": 0.1,
+             "what": "g_y taken as +μx/μy²",
+             "why": "∂(x/y)/∂y = −x/y², so the cross term is negative."
+            }
+           ]
+          }
          ]
         },
         {
@@ -8662,6 +8713,32 @@ const EMBEDDED={
            "v": 2.2,
            "what": "the covariance term left out",
            "why": "The covariance is −0.05, and 2g_xg_y Cov = −0.6 of the total."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "$P=\\bar x\\,\\bar y$ with $\\mu_x=4$, $\\mu_y=1$, $\\operatorname{Var}\\bar x=0.2$, $\\operatorname{Var}\\bar y=0.1$ and $\\operatorname{Cov}(\\bar x,\\bar y)=-0.05$. What is the first-order $\\operatorname{Var}P$ (2 dp)?",
+           "answer": 1.4,
+           "f": "$g_x=\\mu_y=1$ and $g_y=\\mu_x=4$, so $\\operatorname{Var}P\\approx1(0.2)+2(1)(4)(-0.05)+16(0.1)=1.40$. Without the covariance it would be $1.80$. The partials are read at the MEANS, so a product's partial in $x$ is $\\mu_y$, not $\\mu_x$.",
+           "traps": [
+            {
+             "v": 1.8,
+             "what": "the covariance term left out",
+             "why": "x̄ and ȳ covary, so 2g_xg_y Cov belongs in it."
+            }
+           ]
+          },
+          {
+           "stem": "$P=\\bar x\\,\\bar y$ with $\\mu_x=2$, $\\mu_y=5$, $\\operatorname{Var}\\bar x=0.3$, $\\operatorname{Var}\\bar y=0.1$ and $\\operatorname{Cov}(\\bar x,\\bar y)=0.1$. What is the first-order $\\operatorname{Var}P$ (2 dp)?",
+           "answer": 9.9,
+           "f": "$g_x=\\mu_y=5$ and $g_y=\\mu_x=2$, so $\\operatorname{Var}P\\approx25(0.3)+2(5)(2)(0.1)+4(0.1)=9.90$. Without the covariance it would be $7.90$. The partials are read at the MEANS, so a product's partial in $x$ is $\\mu_y$, not $\\mu_x$.",
+           "traps": [
+            {
+             "v": 7.9,
+             "what": "the covariance term left out",
+             "why": "x̄ and ȳ covary, so 2g_xg_y Cov belongs in it."
+            }
+           ]
           }
          ]
         },
@@ -9048,6 +9125,32 @@ const EMBEDDED={
            "v": 0.16,
            "what": "(n/N)², independent draws",
            "why": "Without replacement the two inclusions are negatively correlated."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "SRS of $n=5$ from $N=12$, without replacement. What is $E[I_iI_j]$ for two distinct units $i\\neq j$ (4 dp)?",
+           "answer": 0.1515,
+           "f": "Both are in the sample iff the other $n-2$ slots are filled from the remaining $N-2$: $E[I_iI_j]=\\frac{n(n-1)}{N(N-1)}=\\frac{20}{132}=0.1515$. Answering $0.1736=(n/N)^2$ treats the draws as independent, as with replacement; the gap IS $\\operatorname{Cov}(I_i,I_j)=-0.0221$, the negative covariance the FPC comes from.",
+           "traps": [
+            {
+             "v": 0.173611,
+             "what": "(n/N)², independent draws",
+             "why": "Without replacement the two inclusions are negatively correlated."
+            }
+           ]
+          },
+          {
+           "stem": "SRS of $n=3$ from $N=8$, without replacement. What is $E[I_iI_j]$ for two distinct units $i\\neq j$ (4 dp)?",
+           "answer": 0.1071,
+           "f": "Both are in the sample iff the other $n-2$ slots are filled from the remaining $N-2$: $E[I_iI_j]=\\frac{n(n-1)}{N(N-1)}=\\frac{6}{56}=0.1071$. Answering $0.1406=(n/N)^2$ treats the draws as independent, as with replacement; the gap IS $\\operatorname{Cov}(I_i,I_j)=-0.0335$, the negative covariance the FPC comes from.",
+           "traps": [
+            {
+             "v": 0.140625,
+             "what": "(n/N)², independent draws",
+             "why": "Without replacement the two inclusions are negatively correlated."
+            }
+           ]
           }
          ]
         }
@@ -10084,6 +10187,32 @@ const EMBEDDED={
            "what": "1/(nλ²), the information inverted the wrong way",
            "why": "I(λ) = 1/λ², so the asymptotic variance 1/(nI) is λ²/n."
           }
+         ],
+         "alt": [
+          {
+           "stem": "$X_1,\\dots,X_{40}$ iid Exponential with rate $\\lambda=3$. Using the Fisher information of one observation, what is the asymptotic variance of the MLE $\\hat\\lambda$ (2 dp)?",
+           "answer": 0.225,
+           "f": "$\\log f=\\log\\lambda-\\lambda x$, so $\\partial^2_\\lambda\\log f=-1/\\lambda^2$ and $I(\\lambda)=1/\\lambda^2$. The MLE's asymptotic variance is $1/(nI)=\\lambda^2/n=9/40=0.225$. Inverting the wrong way gives $1/(9\\cdot40)=0.002778$.",
+           "traps": [
+            {
+             "v": 0.002778,
+             "what": "1/(nλ²), the information inverted the wrong way",
+             "why": "Var λ̂ ≈ 1/(n I(λ)) and I(λ) = 1/λ², so λ²/n."
+            }
+           ]
+          },
+          {
+           "stem": "$X_1,\\dots,X_{25}$ iid Exponential with rate $\\lambda=0.5$. Using the Fisher information of one observation, what is the asymptotic variance of the MLE $\\hat\\lambda$ (2 dp)?",
+           "answer": 0.01,
+           "f": "$\\log f=\\log\\lambda-\\lambda x$, so $\\partial^2_\\lambda\\log f=-1/\\lambda^2$ and $I(\\lambda)=1/\\lambda^2$. The MLE's asymptotic variance is $1/(nI)=\\lambda^2/n=0.25/25=0.01$. Inverting the wrong way gives $1/(0.25\\cdot25)=0.16$.",
+           "traps": [
+            {
+             "v": 0.16,
+             "what": "1/(nλ²), the information inverted the wrong way",
+             "why": "Var λ̂ ≈ 1/(n I(λ)) and I(λ) = 1/λ², so λ²/n."
+            }
+           ]
+          }
          ]
         }
        ],
@@ -10591,6 +10720,32 @@ const EMBEDDED={
            "v": 0.015003,
            "what": "one tail only",
            "why": "The alternative is two-sided and Z keeps its sign, so both tails count."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "A $z$ test of $H_0:\\mu=\\mu_0$ against the two-sided $H_1:\\mu\\neq\\mu_0$ gives $Z=1.88$. What is the $p$-value (3 dp)?",
+           "answer": 0.0601,
+           "f": "$p=P_{H_0}(|Z|\\ge1.88)=2(1-\\Phi(1.88))=2(0.0301)=0.060$. For a $z$ (or $t$) statistic the two-sided $p$-value DOES double the one tail, because the statistic keeps its sign; answering $0.030$ reports one tail. Referring $Z^2=3.53$ to $\\chi^2_1$ gives the same $0.060$ with no doubling, because squaring already folded both tails.",
+           "traps": [
+            {
+             "v": 0.030054,
+             "what": "one tail only",
+             "why": "The alternative is two-sided and Z keeps its sign, so both tails count."
+            }
+           ]
+          },
+          {
+           "stem": "A $z$ test of $H_0:\\mu=\\mu_0$ against the two-sided $H_1:\\mu\\neq\\mu_0$ gives $Z=2.51$. What is the $p$-value (3 dp)?",
+           "answer": 0.0121,
+           "f": "$p=P_{H_0}(|Z|\\ge2.51)=2(1-\\Phi(2.51))=2(0.0060)=0.012$. For a $z$ (or $t$) statistic the two-sided $p$-value DOES double the one tail, because the statistic keeps its sign; answering $0.006$ reports one tail. Referring $Z^2=6.30$ to $\\chi^2_1$ gives the same $0.012$ with no doubling, because squaring already folded both tails.",
+           "traps": [
+            {
+             "v": 0.006037,
+             "what": "one tail only",
+             "why": "The alternative is two-sided and Z keeps its sign, so both tails count."
+            }
+           ]
           }
          ]
         }
@@ -11111,6 +11266,42 @@ const EMBEDDED={
            "what": "(X̄ − μ₀)² without the n",
            "why": "Each observation adds information, so W scales with n."
           }
+         ],
+         "alt": [
+          {
+           "stem": "$X_1,\\dots,X_{25}\\sim N(\\mu,1)$, $H_0:\\mu=0$, and $\\bar X=0.5$. What is the GLRT statistic $W=-2\\log\\Lambda$?",
+           "answer": 6.25,
+           "f": "With $\\sigma$ known, $W=n(\\bar X-\\mu_0)^2/\\sigma^2=25(0.25)=6.25$, which is exactly $Z^2$ for $Z=\\sqrt n\\bar X=2.5$, and it is $\\chi^2_1$ exactly, not just in the limit. Answering $2.5$ reports $Z$, not its square; answering $0.25$ drops the $n$.",
+           "traps": [
+            {
+             "v": 2.5,
+             "what": "Z, not Z²",
+             "why": "−2 log Λ is the SQUARED standardised distance."
+            },
+            {
+             "v": 0.25,
+             "what": "(X̄ − μ₀)² without the n",
+             "why": "Each observation adds information, so W scales with n."
+            }
+           ]
+          },
+          {
+           "stem": "$X_1,\\dots,X_{9}\\sim N(\\mu,1)$, $H_0:\\mu=0$, and $\\bar X=0.6$. What is the GLRT statistic $W=-2\\log\\Lambda$?",
+           "answer": 3.24,
+           "f": "With $\\sigma$ known, $W=n(\\bar X-\\mu_0)^2/\\sigma^2=9(0.36)=3.24$, which is exactly $Z^2$ for $Z=\\sqrt n\\bar X=1.8$, and it is $\\chi^2_1$ exactly, not just in the limit. Answering $1.8$ reports $Z$, not its square; answering $0.36$ drops the $n$.",
+           "traps": [
+            {
+             "v": 1.8,
+             "what": "Z, not Z²",
+             "why": "−2 log Λ is the SQUARED standardised distance."
+            },
+            {
+             "v": 0.36,
+             "what": "(X̄ − μ₀)² without the n",
+             "why": "Each observation adds information, so W scales with n."
+            }
+           ]
+          }
          ]
         },
         {
@@ -11625,6 +11816,32 @@ const EMBEDDED={
            "what": "Σ n_i s_i², not Σ (n_i − 1) s_i²",
            "why": "Each s_i² divided its group's SS by n_i − 1, so that is what multiplies it back."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Three groups of sizes $(6,4,9)$ have sample variances $s_i^2=(3,5,2)$. What is $SSW$?",
+           "answer": 46,
+           "f": "The review's shortcut: $SSW=\\sum_i(n_i-1)s_i^2=5\\cdot3+3\\cdot5+8\\cdot2=46$, on $N-k=16$ df. Answering $56$ multiplies by $n_i$ instead of $n_i-1$: each $s_i^2$ already divided its group's sum of squares by $n_i-1$, so that is what multiplies it back.",
+           "traps": [
+            {
+             "v": 56.0,
+             "what": "Σ n_i s_i², not Σ (n_i − 1) s_i²",
+             "why": "Each s_i² divided by n_i − 1, so (n_i − 1) multiplies it back."
+            }
+           ]
+          },
+          {
+           "stem": "Three groups of sizes $(10,7,5)$ have sample variances $s_i^2=(1.5,4,6)$. What is $SSW$?",
+           "answer": 61.5,
+           "f": "The review's shortcut: $SSW=\\sum_i(n_i-1)s_i^2=9\\cdot1.5+6\\cdot4+4\\cdot6=61.5$, on $N-k=19$ df. Answering $73$ multiplies by $n_i$ instead of $n_i-1$: each $s_i^2$ already divided its group's sum of squares by $n_i-1$, so that is what multiplies it back.",
+           "traps": [
+            {
+             "v": 73.0,
+             "what": "Σ n_i s_i², not Σ (n_i − 1) s_i²",
+             "why": "Each s_i² divided by n_i − 1, so (n_i − 1) multiplies it back."
+            }
+           ]
+          }
          ]
         }
        ],
@@ -12110,6 +12327,42 @@ const EMBEDDED={
            "v": 2.666667,
            "what": "the quadratic contrast's sum of squares",
            "why": "The question asks for the linear contrast (−1, 0, 1)."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Three groups of $r=5$ with means $3,7,9$. What is the sum of squares of the linear contrast $c=(-1,0,1)$?",
+           "answer": 90.0,
+           "f": "$\\hat\\psi=-3+9=6$ and $\\sum c_i^2/r=2/5$, so $SS_c=36/0.4=90$. $SSB$ is $93.33$; the orthogonal quadratic contrast $(1,-2,1)$ carries the other $3.333$, and the two add back exactly.",
+           "traps": [
+            {
+             "v": 93.333333,
+             "what": "SSB, the whole between-groups sum of squares",
+             "why": "SSB splits into the linear and quadratic contrasts; the question asks for the linear one."
+            },
+            {
+             "v": 3.333333,
+             "what": "the quadratic contrast's sum of squares",
+             "why": "c = (−1, 0, 1) is the LINEAR contrast."
+            }
+           ]
+          },
+          {
+           "stem": "Three groups of $r=6$ with means $10,11,6$. What is the sum of squares of the linear contrast $c=(-1,0,1)$?",
+           "answer": 48.0,
+           "f": "$\\hat\\psi=-10+6=-4$ and $\\sum c_i^2/r=2/6$, so $SS_c=16/0.333333=48$. $SSB$ is $84$; the orthogonal quadratic contrast $(1,-2,1)$ carries the other $36$, and the two add back exactly.",
+           "traps": [
+            {
+             "v": 84.0,
+             "what": "SSB, the whole between-groups sum of squares",
+             "why": "SSB splits into the linear and quadratic contrasts; the question asks for the linear one."
+            },
+            {
+             "v": 36.0,
+             "what": "the quadratic contrast's sum of squares",
+             "why": "c = (−1, 0, 1) is the LINEAR contrast."
+            }
+           ]
           }
          ]
         },
@@ -12838,7 +13091,21 @@ const EMBEDDED={
          "src": "stats200/authored:fpower",
          "tag": "compute",
          "f": "$\\bar\\mu=5$, so $\\lambda=\\sum n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2=10(1+0+1)/4=5$. With $F(2,27)$ and $\\alpha=0.05$ that is a power of about $0.46$: a one-standard-deviation spread of the means is not easy to detect with ten per group.",
-         "unit": ""
+         "unit": "",
+         "alt": [
+          {
+           "stem": "Three groups of $n=8$ with true means $3,5,7$ and $\\sigma=2$. What is the noncentrality $\\lambda$ of the one-way $F$ test?",
+           "answer": 16.0,
+           "f": "$\\bar\\mu=5$, so $\\lambda=\\sum n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2=8(4+0+4)/4=16$. Divide by $\\sigma^2$, not $\\sigma$: $\\lambda$ is a signal-to-noise ratio of SQUARED quantities.",
+           "traps": []
+          },
+          {
+           "stem": "Three groups of $n=12$ with true means $6,7,8$ and $\\sigma=3$. What is the noncentrality $\\lambda$ of the one-way $F$ test?",
+           "answer": 2.67,
+           "f": "$\\bar\\mu=7$, so $\\lambda=\\sum n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2=12(1+0+1)/9=2.667$. Divide by $\\sigma^2$, not $\\sigma$: $\\lambda$ is a signal-to-noise ratio of SQUARED quantities.",
+           "traps": []
+          }
+         ]
         },
         {
          "id": "an-fpower-alpha",
@@ -13683,6 +13950,32 @@ const EMBEDDED={
            "what": "Σ O log(O/E) without the factor 2",
            "why": "G² = −2 log Λ = 2 Σ O log(O/E)."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Two cells, $n=20$, $p_0=1/2$, observed $(14,6)$. What is $G^2$ (2 dp)?",
+           "answer": 3.291,
+           "f": "$G^2=2\\sum O\\log(O/E)=2(14\\log1.4+6\\log0.6)=3.29$, short of $\\chi^2_{1,0.95}=3.84$; Pearson's $X^2=3.20$ is short of it too. Answering $1.65$ forgets the factor $2$ in $-2\\log\\Lambda$.",
+           "traps": [
+            {
+             "v": 1.645658,
+             "what": "Σ O log(O/E) without the factor 2",
+             "why": "G² = −2 log Λ = 2 Σ O log(O/E)."
+            }
+           ]
+          },
+          {
+           "stem": "Two cells, $n=12$, $p_0=1/2$, observed $(9,3)$. What is $G^2$ (2 dp)?",
+           "answer": 3.139,
+           "f": "$G^2=2\\sum O\\log(O/E)=2(9\\log1.5+3\\log0.5)=3.14$, short of $\\chi^2_{1,0.95}=3.84$; Pearson's $X^2=3.00$ is short of it too. Answering $1.57$ forgets the factor $2$ in $-2\\log\\Lambda$.",
+           "traps": [
+            {
+             "v": 1.569744,
+             "what": "Σ O log(O/E) without the factor 2",
+             "why": "G² = −2 log Λ = 2 Σ O log(O/E)."
+            }
+           ]
+          }
          ]
         }
        ],
@@ -14239,6 +14532,32 @@ const EMBEDDED={
            "v": 36.0,
            "what": "n − p with the intercept left out of p",
            "why": "p COUNTS the intercept: 4 slopes + 1 = 5."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "A multiple regression with an intercept and 6 predictors, fitted on $n=50$ observations. What are the residual degrees of freedom?",
+           "answer": 43,
+           "f": "$n-p$ where $p$ COUNTS THE INTERCEPT: $p=7$, so $50-7=43$. Answering 44 means forgetting the intercept, which is the pitfall named verbatim in the review.",
+           "traps": [
+            {
+             "v": 44.0,
+             "what": "n − p with the intercept left out of p",
+             "why": "The intercept is a column of X, so p counts it."
+            }
+           ]
+          },
+          {
+           "stem": "A multiple regression with an intercept and 3 predictors, fitted on $n=28$ observations. What are the residual degrees of freedom?",
+           "answer": 24,
+           "f": "$n-p$ where $p$ COUNTS THE INTERCEPT: $p=4$, so $28-4=24$. Answering 25 means forgetting the intercept, which is the pitfall named verbatim in the review.",
+           "traps": [
+            {
+             "v": 25.0,
+             "what": "n − p with the intercept left out of p",
+             "why": "The intercept is a column of X, so p counts it."
+            }
+           ]
           }
          ]
         },
@@ -15304,6 +15623,32 @@ const EMBEDDED={
            "what": "plain R², not adjusted",
            "why": "Adjusted R² compares SSE/(n − p) against SST/(n − 1)."
           }
+         ],
+         "alt": [
+          {
+           "stem": "$n=31$, $p=4$ (intercept included), $SSE=54$, $SST=150$. What is $R^2_{adj}$ (3 dp)?",
+           "answer": 0.6,
+           "f": "$R^2_{adj}=1-\\frac{SSE/(n-p)}{SST/(n-1)}=1-\\frac{54/27}{150/30}=0.600$. Plain $R^2=1-54/150=0.640$; the adjustment compares MEAN squares, so it only rises when an added predictor lowers $SSE/(n-p)$.",
+           "traps": [
+            {
+             "v": 0.64,
+             "what": "plain R², not adjusted",
+             "why": "Adjusted R² compares SSE/(n − p) against SST/(n − 1)."
+            }
+           ]
+          },
+          {
+           "stem": "$n=16$, $p=2$ (intercept included), $SSE=40$, $SST=100$. What is $R^2_{adj}$ (3 dp)?",
+           "answer": 0.571,
+           "f": "$R^2_{adj}=1-\\frac{SSE/(n-p)}{SST/(n-1)}=1-\\frac{40/14}{100/15}=0.571$. Plain $R^2=1-40/100=0.600$; the adjustment compares MEAN squares, so it only rises when an added predictor lowers $SSE/(n-p)$.",
+           "traps": [
+            {
+             "v": 0.6,
+             "what": "plain R², not adjusted",
+             "why": "Adjusted R² compares SSE/(n − p) against SST/(n − 1)."
+            }
+           ]
+          }
          ]
         }
        ],
@@ -15486,6 +15831,32 @@ const EMBEDDED={
            "what": "the leverage without the 1/n",
            "why": "The intercept gives every point a floor of 1/n."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Simple regression on $n=20$ points with $\\bar x=3$ and $S_{xx}=50$. What is the leverage of the point at $x_i=8$?",
+           "answer": 0.55,
+           "f": "$h_i=\\frac1n+\\frac{(x_i-\\bar x)^2}{S_{xx}}=0.05+\\frac{25}{50}=0.55$, out of a whole budget $\\sum h_i=p=2$. Answering $0.5$ drops the $\\frac1n$, which is the intercept's share — every point gets at least $1/n$.",
+           "traps": [
+            {
+             "v": 0.5,
+             "what": "the leverage without the 1/n",
+             "why": "The intercept gives every point a floor of 1/n."
+            }
+           ]
+          },
+          {
+           "stem": "Simple regression on $n=8$ points with $\\bar x=10$ and $S_{xx}=64$. What is the leverage of the point at $x_i=4$?",
+           "answer": 0.688,
+           "f": "$h_i=\\frac1n+\\frac{(x_i-\\bar x)^2}{S_{xx}}=0.125+\\frac{36}{64}=0.6875$, out of a whole budget $\\sum h_i=p=2$. Answering $0.5625$ drops the $\\frac1n$, which is the intercept's share — every point gets at least $1/n$.",
+           "traps": [
+            {
+             "v": 0.5625,
+             "what": "the leverage without the 1/n",
+             "why": "The intercept gives every point a floor of 1/n."
+            }
+           ]
+          }
          ]
         },
         {
@@ -15509,6 +15880,42 @@ const EMBEDDED={
            "what": "σ²h, leverage in place of 1 − h",
            "why": "The fit absorbs a share h of the point; the residual keeps 1 − h."
           }
+         ],
+         "alt": [
+          {
+           "stem": "$\\sigma=3$, and point $i$ has leverage $h_{ii}=0.6$. What is $\\operatorname{Var}(e_i)$, the variance of its residual?",
+           "answer": 3.6,
+           "f": "$\\operatorname{Cov}(e)=\\sigma^2(I-H)$, so $\\operatorname{Var}e_i=\\sigma^2(1-h_{ii})=9(0.4)=3.6$. High-leverage points have SMALL residuals: the fit is pulled toward them. Answering $9$ treats the residual as the error itself; $5.4=\\sigma^2h_{ii}$ swaps $h$ for $1-h$.",
+           "traps": [
+            {
+             "v": 9.0,
+             "what": "σ², the error variance, as if every residual had it",
+             "why": "Residuals are not the errors: Cov(e) = σ²(I − H)."
+            },
+            {
+             "v": 5.4,
+             "what": "σ²h, leverage in place of 1 − h",
+             "why": "The fit absorbs a share h of the point; the residual keeps 1 − h."
+            }
+           ]
+          },
+          {
+           "stem": "$\\sigma=1.5$, and point $i$ has leverage $h_{ii}=0.2$. What is $\\operatorname{Var}(e_i)$, the variance of its residual?",
+           "answer": 1.8,
+           "f": "$\\operatorname{Cov}(e)=\\sigma^2(I-H)$, so $\\operatorname{Var}e_i=\\sigma^2(1-h_{ii})=2.25(0.8)=1.8$. High-leverage points have SMALL residuals: the fit is pulled toward them. Answering $2.25$ treats the residual as the error itself; $0.45=\\sigma^2h_{ii}$ swaps $h$ for $1-h$.",
+           "traps": [
+            {
+             "v": 2.25,
+             "what": "σ², the error variance, as if every residual had it",
+             "why": "Residuals are not the errors: Cov(e) = σ²(I − H)."
+            },
+            {
+             "v": 0.45,
+             "what": "σ²h, leverage in place of 1 − h",
+             "why": "The fit absorbs a share h of the point; the residual keeps 1 − h."
+            }
+           ]
+          }
          ]
         },
         {
@@ -15526,6 +15933,32 @@ const EMBEDDED={
            "v": 0.48,
            "what": "e(1 − h), multiplying instead of dividing",
            "why": "Deleting the point frees it from its own pull, so the error grows: divide by 1 − h."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Point $i$ has residual $e_i=0.9$ and leverage $h_{ii}=0.4$. What is its leave-one-out (deleted) residual $d_i$, the error you would make predicting $Y_i$ from a fit WITHOUT point $i$?",
+           "answer": 1.5,
+           "f": "$d_i=e_i/(1-h_{ii})=0.9/0.6=1.5$, with no refit needed — and PRESS $=\\sum d_i^2$. The deleted residual is LARGER than the residual, by more the higher the leverage. Answering $0.54=e_i(1-h_{ii})$ multiplies where it should divide.",
+           "traps": [
+            {
+             "v": 0.54,
+             "what": "e(1 − h), multiplying instead of dividing",
+             "why": "Deleting the point frees it from its own pull, so the error grows: divide by 1 − h."
+            }
+           ]
+          },
+          {
+           "stem": "Point $i$ has residual $e_i=2$ and leverage $h_{ii}=0.5$. What is its leave-one-out (deleted) residual $d_i$, the error you would make predicting $Y_i$ from a fit WITHOUT point $i$?",
+           "answer": 4.0,
+           "f": "$d_i=e_i/(1-h_{ii})=2/0.5=4$, with no refit needed — and PRESS $=\\sum d_i^2$. The deleted residual is LARGER than the residual, by more the higher the leverage. Answering $1=e_i(1-h_{ii})$ multiplies where it should divide.",
+           "traps": [
+            {
+             "v": 1.0,
+             "what": "e(1 − h), multiplying instead of dividing",
+             "why": "Deleting the point frees it from its own pull, so the error grows: divide by 1 − h."
+            }
+           ]
           }
          ]
         }
@@ -15666,6 +16099,32 @@ const EMBEDDED={
            "v": 4.0,
            "what": "the VIF itself, the VARIANCE factor",
            "why": "The standard error is the square root of the variance."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Regressing $x_1$ on the other predictors gives $R^2_{x_1}=0.96$. By what factor is the STANDARD ERROR of $\\hat\\beta_1$ inflated, relative to an orthogonal $x_1$?",
+           "answer": 5.0,
+           "f": "$\\operatorname{VIF}=1/(1-0.96)=25$ inflates the VARIANCE; the standard error is its root, $\\sqrt{25}=5$. Answering $25$ reports the variance factor for the SE.",
+           "traps": [
+            {
+             "v": 25.0,
+             "what": "the VIF itself, the VARIANCE factor",
+             "why": "The standard error is the square root of the variance."
+            }
+           ]
+          },
+          {
+           "stem": "Regressing $x_1$ on the other predictors gives $R^2_{x_1}=0.84$. By what factor is the STANDARD ERROR of $\\hat\\beta_1$ inflated, relative to an orthogonal $x_1$?",
+           "answer": 2.5,
+           "f": "$\\operatorname{VIF}=1/(1-0.84)=6.25$ inflates the VARIANCE; the standard error is its root, $\\sqrt{6.25}=2.5$. Answering $6.25$ reports the variance factor for the SE.",
+           "traps": [
+            {
+             "v": 6.25,
+             "what": "the VIF itself, the VARIANCE factor",
+             "why": "The standard error is the square root of the variance."
+            }
+           ]
           }
          ]
         }
