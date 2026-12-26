@@ -5927,6 +5927,7 @@ function answerSecond(q,a){
 function sessionView(){
   if(sess.i>=sess.items.length && !queueSecond()) return resultsView();
   const q=sess.items[sess.i];
+  if(sess.qAtI!==sess.i){ sess.qAtI=sess.i; sess.qAt=Date.now(); }
   const second=isSecond(), nn=sessN();
   const pct=second ? Math.round(100*(sess.i-nn)/(sess.items.length-nn)) : Math.round(100*sess.i/nn);
   let body="";
@@ -6115,6 +6116,7 @@ function answer(q,a){
   grade(q.id, ok, od && !ok ? Math.round(6*od.placed/od.n) : 0);
   const entry={q,a,ok, before, xpBefore, after: ok ? snap(S.items[q.id]) : null,
                xpFull: (S.items[q.id]||{}).xpLast, guessed:false};
+  entry.ms = qSpent(q);
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
      -- and until now it was discarded at the end of the session. Counting it is what turns
@@ -6310,6 +6312,7 @@ function skipQ(){
   const q=sess.items.splice(sess.i,1)[0];
   sess.items.push(q);
   (sess.skipped||(sess.skipped=[])).push(q.id);
+  (sess.spent||(sess.spent={}))[q.id]=qSpent(q); sess.qAtI=null;
   sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; sess.shownAt=null;
   render();
   return true;
@@ -6367,6 +6370,34 @@ function nextLessonAfter(c, key){
   const nx = all.slice(i + 1).find(x => (x.l.items || []).length);
   return nx ? {u: nx.u.id, l: nx.l.id, name: nx.l.name, unit: nx.u.name, newUnit: nx.u.id !== p[1]} : null;
 }
+/* TIME PER QUESTION. An exam has a clock, but until this its results said nothing about
+   pacing -- and a paper is lost on the two questions that ate ten minutes, not on the
+   average. Each answer carries `ms`: time since that question was first shown, plus any
+   time spent on it before a skip. A measurement of one sitting, so it lives on the session
+   entry and never in S. Reading time inside "Replay the lesson" counts: it was spent on
+   that question. */
+function qSpent(q){
+  const before=(sess.spent && sess.spent[q.id]) || 0;
+  return before + (sess.qAt ? Math.max(0, Date.now()-sess.qAt) : 0);
+}
+function fmtDur(ms){
+  const t=Math.round((ms||0)/1000);
+  if(t<60) return `${t} s`;
+  const m=Math.floor(t/60), r=t%60;
+  return r ? `${m} min ${r} s` : `${m} min`;
+}
+/* The paper's pace: the exam's minutes over its questions when it has a clock, otherwise
+   this sitting's own average. The three slowest are the point; the rest is context. */
+function pacingCard(){
+  const a=(sess.answers||[]).map((x,k)=>({k, ms:x.ms})).filter(x=>typeof x.ms==="number");
+  if(!sess.exam || a.length<2) return "";
+  const n=sessN();
+  const per = sess.endsAt && sess.startedAt ? (sess.endsAt-sess.startedAt)/n : a.reduce((t,x)=>t+x.ms,0)/a.length;
+  const slow=a.slice().sort((x,y)=>y.ms-x.ms || x.k-y.k).slice(0,3);
+  return `<div class="card" id="pacing"><b>Where the time went</b>
+    <p class="src">${sess.endsAt?"The paper allows":"Your average was"} about ${esc(fmtDur(per))} a question.</p>
+    <ul class="revisit">${slow.map(x=>`<li>Question ${x.k+1}: ${esc(fmtDur(x.ms))}${x.ms>2*per?" — over twice the pace":""}</li>`).join("")}</ul></div>`;
+}
 function resultsView(){
   stopClock();
   const n=sessN(), r=sess.right;
@@ -6392,6 +6423,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
+   ${pacingCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
        e.n>1?` <span class="src">· ${e.n} misses</span>`:""}${sess.cross?` <span class="src">· ${esc(e.course)}</span>`:""}</li>`).join("")}</ul></div>`:""}
@@ -6403,7 +6435,7 @@ function resultsView(){
             : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. `)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${esc(sess.from[x.q.id].where)}</div>`:""}
-       <div class="src">source: ${esc(x.q.src)}</div>
+       <div class="src">${sess.exam?`Question ${k+1}${typeof x.ms==="number"?` · ${esc(fmtDur(x.ms))}`:""} · `:""}source: ${esc(x.q.src)}</div>
        ${x.ok?`<div class="rowbtns">${guessBtn(x,"guess-"+k)}</div>`:""}
      </div>`).join("") || `<div class="card">Nothing missed.</div>`}
    ${nx?`<p class="src" id="nextwhere">Next in the course${nx.newUnit?` — starts ${tex(nx.unit)}`:""}</p>`:""}
