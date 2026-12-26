@@ -7300,6 +7300,29 @@ function readView(){
    three different wrong answers on one item is unfamiliarity -- different problems needing
    different work. Items you have since got right still appear if the miss count stands:
    the point is the belief, not the current schedule. */
+/* PRACTISE WHAT YOU KEEP MISSING. Its sibling list, "Right but unsure", has drilled its
+   items since it existed; this one ranked them and offered only Back -- the same gap the
+   exam tally had before "(weakest)" became the way into that unit.
+
+   MOST-MISSED FIRST, not shuffled as the unsure list is. That list has no order to
+   contradict; this one's whole claim is a ranking, and serving the questions in another
+   order would disagree with the cards printed above the button.
+
+   ONE ENTRY PER QUESTION. A row here is an (item, option) PAIR -- the same question with
+   two wrong options is two rows with two counts, which is also why missCount() on the home
+   screen is a count of pairs and not of questions -- so a drill built from rows directly
+   would ask one question twice in a session. An item's rank is its LARGEST single-distractor
+   count, the same number the cards are sorted by, NOT the sum of its options: the claim this
+   list makes is "you return to this wrong answer", not "you get this question wrong". Ties
+   keep row order, which locatedItems() has already put the current course first. */
+function missDrill(rows, n){
+  const best=new Map();
+  for(const r of rows){
+    const cur=best.get(r.q.id);
+    if(!cur || r.count>cur.count) best.set(r.q.id, r);
+  }
+  return [...best.values()].sort((a,b)=>b.count-a.count).map(r=>r.q).slice(0, n);
+}
 function missView(){
   /* READS locatedItems(), because this list had the SAME defect the flag lists did and a
      worse reach: it walked units -> lessons -> items, every one of the 82 mixed items
@@ -7317,11 +7340,19 @@ function missView(){
       rows.push({q:r.q, c:r.c, where:r.where, n:+n, count, opt:r.q.options[+n]});
   }
   rows.sort((x,y)=>y.count-x.count);
-  const top=rows.filter(r=>r.opt).slice(0,3);
+  const kept=rows.filter(r=>r.opt);
+  const top=kept.slice(0,3);
+  /* "how often", not "more than once": one wrong pick records a count of 1 and the list
+     shows it -- which is what the empty state has always said. The old line claimed a
+     threshold the code does not apply, and the number beside the home button counts those
+     single picks too, so the claim was wrong in the direction that matters. */
+  const drill=missDrill(kept, revLen());
   el.innerHTML = `
    <h1>What you keep missing</h1>
-   <p class="sub">Ranked by the same wrong answer chosen more than once — a distractor you
+   <p class="sub">Ranked by how often you chose the same wrong answer — a distractor you
      return to is a belief, not a slip.</p>
+   ${drill.length?`<div class="rowbtns" style="margin-bottom:14px">
+       <button class="primary" id="miss-go">Practise these ${drill.length} question${drill.length===1?"":"s"}</button></div>`:""}
    ${top.length?top.map(r=>`
      <div class="card">
        <div class="src">${esc(r.where)} · chosen ${r.count}&times;</div>
@@ -7330,7 +7361,12 @@ function missView(){
        <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>
      </div>`).join(""):`<div class="card">Nothing yet. This fills in as you answer —
        it needs the same wrong option picked at least once to have anything to show.</div>`}
+   ${drill.length>top.length?`<p class="src" id="missmore">The cards show the ${top.length} you
+     return to most; the button covers ${drill.length}.</p>`:""}
    <div class="rowbtns"><button class="primary" id="miss-back">Back</button></div>`;
+  const mg=document.getElementById("miss-go");
+  if(mg) mg.onclick=()=>startSession(drill, "What you keep missing",
+    "Each of these you have answered with the same wrong option before. The explanation names the mistake — read it even when you get it right.", false);
   document.getElementById("miss-back").onclick=()=>{view={name:"home"};render();};
 }
 
