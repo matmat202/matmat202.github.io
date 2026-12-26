@@ -9569,6 +9569,34 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "sm-product",
+         "kind": "num",
+         "stem": "A NEW estimator, not on the sheet: the product estimator $\\hat Y_P=\\bar y\\,\\bar x/\\bar X$, for $x$ NEGATIVELY related to $y$. Linearise it about $(\\bar X,\\bar Y)$ and compare its first-order variance with $\\bar y$'s. With $S_x/\\bar X=0.4$ and $S_y/\\bar Y=0.5$, it beats $\\bar y$ only when $\\rho$ is BELOW what value?",
+         "answer": -0.4,
+         "tol": 0.005,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "With $R=\\bar Y/\\bar X$, $\\hat Y_P\\approx\\bar Y+(\\bar y-\\bar Y)+R(\\bar x-\\bar X)$, so $\\operatorname{Var}\\hat Y_P\\approx\\frac{1-f}{n}(S_y^2+2R\\rho S_xS_y+R^2S_x^2)$. It beats $\\bar y$ iff $R^2S_x^2+2R\\rho S_xS_y<0$, i.e. $\\rho<-\\frac12\\cdot\\frac{RS_x}{S_y}=-\\frac12\\cdot\\frac{0.4}{0.5}=-0.4$ — note $RS_x/S_y$ IS the CV ratio $C_x/C_y$. The cross term enters with a PLUS here, where the ratio estimator's had a minus. Answering $0.4$ is the ratio estimator's threshold with the sign never flipped; $-0.8$ drops the $\\frac12$; $-0.625$ inverts the CV ratio.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.4,
+           "what": "the ratio estimator's threshold, sign not flipped",
+           "why": "The product estimator's cross term is +2RρSxSy, so it needs ρ NEGATIVE."
+          },
+          {
+           "v": -0.8,
+           "what": "the threshold without the ½",
+           "why": "The cross term is 2Rρ against R²: ρ < −½·Cx/Cy."
+          },
+          {
+           "v": -0.625,
+           "what": "the CV ratio inverted",
+           "why": "RSx/Sy is Cx/Cy = 0.4/0.5, not 0.5/0.4."
+          }
+         ]
+        },
+        {
          "id": "sm-ratio-reg",
          "kind": "mcq",
          "stem": "To first order, when is the ratio estimator exactly as good as the regression estimator $\\bar y+B(\\bar X-\\bar x)$?",
@@ -10228,6 +10256,29 @@ const EMBEDDED={
          "correct": 0
         },
         {
+         "id": "es-bern-p2",
+         "kind": "num",
+         "stem": "Bernoulli$(p)$, $n=5$, $T=\\sum X_i=3$. $X_1X_2$ is unbiased for $p^2$. Compute $E[X_1X_2\\mid T=t]$ by COUNTING, then give the UMVUE of $p^2$ on this sample (2 dp).",
+         "answer": 0.3,
+         "tol": 0.005,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "Given $T=t$, the $t$ ones sit on a uniformly random $t$-subset of the $n$ positions, so $E[X_1X_2\\mid t]=P(1,2\\text{ both in it})=C(n-2,t-2)/C(n,t)=\\frac{t(t-1)}{n(n-1)}=\\frac{6}{20}=0.30$. $T$ is complete and sufficient, so Lehmann–Scheffé makes it the UMVUE. Answering $0.36$ is the plug-in $\\bar X^2$, biased up by $p(1-p)/n$; $0.24$ pastes the Poisson answer $t(t-1)/n^2$, which counts with replacement — a Bernoulli position cannot hold two of the ones.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.36,
+           "what": "the plug-in X̄², biased",
+           "why": "E X̄² = p² + p(1 − p)/n; condition X₁X₂ on T instead."
+          },
+          {
+           "v": 0.24,
+           "what": "t(t − 1)/n², the Poisson answer",
+           "why": "Bernoulli positions hold one success each: count without replacement, n(n − 1)."
+          }
+         ]
+        },
+        {
          "id": "es-complete-poly",
          "kind": "mcq",
          "stem": "$T\\sim\\text{Bin}(n,p)$, $0<p<1$. To prove $T$ complete you suppose $E_p\\,g(T)=\\sum_t g(t)C(n,t) p^t(1-p)^{n-t}=0$ for EVERY $p$. Which step finishes the proof?",
@@ -10882,6 +10933,29 @@ const EMBEDDED={
            "v": 0.25,
            "what": "(X̄ − μ₀)² without the n",
            "why": "Each observation adds information, so W scales with n."
+          }
+         ]
+        },
+        {
+         "id": "ht-chi2-2-tail",
+         "kind": "num",
+         "stem": "No calculator. The $\\chi^2_2$ tail is exactly $P(\\chi^2_2>x)=e^{-x/2}$. A GLRT with $2$ df: solve for the $5\\%$ critical value exactly, then give it to 2 dp (use $\\log 2\\approx0.693$, $\\log 5\\approx1.609$).",
+         "answer": 5.99,
+         "tol": 0.01,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "$e^{-c/2}=1/20$ gives $c=2\\log20=2(2\\log2+\\log5)=2(2.996)=5.99$ — which is where the table's $\\chi^2_{2;0.95}=5.99$ comes from, and why a $\\chi^2_2$ $p$-value is just $e^{-x/2}$ (an observed $x=2\\log10$ has $p=0.1$ exactly). Answering $3.00$ solves $e^{-c}=1/20$ and drops the $/2$; $3.84$ is the 1-df critical value.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.995732,
+           "what": "log 20, the /2 dropped",
+           "why": "The χ²₂ tail is e^(−x/2), so c = 2 log 20."
+          },
+          {
+           "v": 3.84,
+           "what": "the 1-df critical value",
+           "why": "Two degrees of freedom: 5.99."
           }
          ]
         },
@@ -12014,6 +12088,33 @@ const EMBEDDED={
           {
            "t": "Bonferroni 1, Holm 4",
            "f": "Holm stops at the first failure and rejects nothing beyond it. $0.30$ fails against $\\alpha=0.05$, so the fourth is not rejected."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "an-holm-why",
+         "kind": "mcq",
+         "stem": "Not on the sheet: WHY does Holm control the FWER at $\\alpha$, under any dependence? Say $m_0$ of the $m$ nulls are true, and the first true null in the sorted list sits at position $j$.",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "At most $m-m_0$ false nulls come before it, so $j\\le m-m_0+1$ and its threshold $\\alpha/(m-j+1)\\le\\alpha/m_0$; any false rejection needs some true-null $p\\le\\alpha/m_0$, which a union bound over the $m_0$ true nulls puts at probability $\\le\\alpha$",
+           "f": "Correct. Holm cannot reach a true null without first rejecting it at position $j$, and the position argument caps that threshold at $\\alpha/m_0$. The union bound $\\sum_{i\\in\\text{true}}P(p_i\\le\\alpha/m_0)\\le m_0\\cdot\\alpha/m_0=\\alpha$ needs no independence."
+          },
+          {
+           "t": "The $m$ step thresholds $\\alpha/m,\\ \\alpha/(m-1),\\dots,\\alpha$ sum to $\\alpha$",
+           "f": "They do not: they sum to $\\alpha(1+\\tfrac12+\\dots+\\tfrac1m)>\\alpha$. The argument never adds the thresholds; it bounds the ONE threshold at which the first true null can fall."
+          },
+          {
+           "t": "It requires independent $p$-values, and then the steps multiply out to $1-\\alpha$",
+           "f": "Holm, like Bonferroni, rests on a union bound and is valid under arbitrary dependence. Independence is not assumed anywhere."
+          },
+          {
+           "t": "Holm never rejects more than Bonferroni, so it inherits Bonferroni's control",
+           "f": "Backwards: Holm rejects everything Bonferroni does and often more. Its control has to be argued directly, which is what the $\\alpha/m_0$ step does."
           }
          ],
          "correct": 0
@@ -13345,6 +13446,34 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$s=3$, so $P(X=x\\mid S=3)=C(3,x)C(3,3-x)/C(6,3)$ with $C(6,3)=20$. The one-sided $p$-value is $P(X\\ge3)=C(3,3)C(3,0)/20=1/20=0.05$. The most extreme table a $3$-vs-$3$ design can produce still only reaches $0.05$ — the design has no power to go below it, which is the real lesson of the small-table case.",
          "unit": ""
+        },
+        {
+         "id": "ca-fisher-tail",
+         "kind": "num",
+         "stem": "Two groups of $4$ trials each, with $x=3$ successes in group 1 and $y=1$ in group 2. List every table with these margins and give the one-sided exact $p$-value $P(X\\ge3\\mid S=4)$ (3 dp).",
+         "answer": 0.24285714285714285,
+         "tol": 0.002,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "$S=4$ and $X$ can be $0,\\dots,4$, with $P(X=x\\mid S=4)=C(4,x)C(4,4-x)/C(8,4)$ and $C(8,4)=70$: weights $1,16,36,16,1$. The tail is $X=3$ AND $X=4$: $(16+1)/70=0.243$. Answering $0.229$ keeps only the observed table; $1/70=0.0143$ keeps only the more extreme one; $0.400$ counts the five tables as equally likely ($2/5$) — the pitfall, since tables carry weight $\\prod C(n_j,x_j)$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.228571,
+           "what": "only the observed table",
+           "why": "A p-value includes every table at least as extreme: X = 3 and X = 4."
+          },
+          {
+           "v": 0.014286,
+           "what": "only the more extreme table",
+           "why": "The observed table itself belongs in the tail."
+          },
+          {
+           "v": 0.4,
+           "what": "the five tables counted as equally likely",
+           "why": "Each table carries weight C(4, x)C(4, 4 − x) out of 70."
+          }
+         ]
         }
        ],
        "read": "When expected counts are small the large-sample rule is simply not safe, and\nthe fix is to stop approximating. Condition on the total $S=\\sum_j X_j$: under $H_0$ the\nunknown common success probability $q$ CANCELS, because\n$P(X=x\\mid S=s)=\\prod_j C(n_j,x_j)/C(n,s)$. The conditional null has no nuisance\nparameter left, so you can enumerate it exactly. And controlling size conditionally\ncontrols it unconditionally, since $E[P(\\text{reject}\\mid S)]\\le\\alpha$ for every $q$.\n\nWorked: two groups of $3$ trials with $x=3$ and $y=0$, so $s=3$. Then\n$P(X=3\\mid S=3)=C(3,3)C(3,0)/C(6,3)=1/20=0.05$, which is the one-sided $p$-value. The\nmost extreme table a 3-vs-3 design can produce only just reaches $0.05$ — the design has\nno power to go below it, which is the real lesson of small tables.\n\nThe trap, flagged inside the review's own recipe: the enumerated tables are NOT equally\nlikely. Weight each by $\\prod_j C(n_j,x_j)$.",
@@ -15656,7 +15785,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 133,
+   "item_count": 138,
    "authored_items": 21,
    "builds_on": [
     {
