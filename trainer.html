@@ -7170,6 +7170,17 @@ function askTally(deck){
   });
   return t;
 }
+/* COMING BACK TO A CHECK YOU ANSWERED. The tally's jumps lead back to a missed check, and
+   it rendered as if new: a blind retry, with the first answer gone. It now says what you
+   picked first, so the revisit is a comparison. The first pick only, as the tally counts. */
+function askEarlierHtml(sl, i){
+  const log = (sess && sess.asks) || {}, k = askKey(i);
+  if(!sl || !sl.ask || !(k in log)) return "";
+  const j = log[k], o = sl.ask.opts[j];
+  if(o === undefined) return "";
+  return `<p class="src tf-earlier" id="tf-earlier">Earlier you picked “${tex(o)}” — ${
+    j === (sl.ask.correct | 0) ? "right" : "missed"}.</p>`;
+}
 function askTallyHtml(deck){
   const t = askTally(deck);
   if(!t.n) return "";
@@ -7232,6 +7243,7 @@ function teachView(){
        <p class="tf-say">${tex(sl.say)}</p>
        ${sl.ask ? `<div class="tf-ask" id="tf-ask">
           <p class="tf-q">${tex(sl.ask.q)}</p>
+          ${askEarlierHtml(sl, i)}
           ${askPerm(sl).map(j => `<button class="opt" data-k="${j}">${tex(sl.ask.opts[j])}</button>`).join("")}
           <div class="fb" id="tf-fb" hidden></div>
         </div>` : ""}
