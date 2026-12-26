@@ -13846,6 +13846,29 @@ const EMBEDDED={
            "why": "That is E[SSE]; the fitted piece has σ² tr H = σ²p."
           }
          ]
+        },
+        {
+         "id": "re-optimism",
+         "kind": "num",
+         "stem": "Simple regression (intercept and slope), $n=20$, $\\sigma^2=3$. The training residuals satisfy $E\\|Y-HY\\|^2=(n-p)\\sigma^2=54$. Now draw an independent copy $Y^*$ of the responses at the SAME $x$'s. What is $E\\|Y^*-HY\\|^2$, the squared error of the fitted values on fresh data?",
+         "answer": 66,
+         "tol": 0.01,
+         "src": "regression/Residuals, leverage, model comparison",
+         "tag": "derive",
+         "f": "$Y^*-HY=\\varepsilon^*-H\\varepsilon$ (the means cancel, since $HX\\beta=X\\beta$), two independent pieces, so $E=\\sigma^2n+\\sigma^2\\operatorname{tr}H=(n+p)\\sigma^2=22\\cdot3=66$. Training SSE has $n-p$; fresh data has $n+p$. The gap $2p\\sigma^2$ is the optimism: $\\hat Y$ was fit to the very noise it is judged on. Answering $54$ repeats the training figure; $60=n\\sigma^2$ forgets the estimation error in $\\hat Y$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 54.0,
+           "what": "(n − p)σ², the TRAINING residual sum",
+           "why": "On fresh data the fit's own noise adds rather than cancels: n + p."
+          },
+          {
+           "v": 60.0,
+           "what": "nσ², the fresh noise alone",
+           "why": "The fitted values carry estimation error too: + σ² tr H = pσ²."
+          }
+         ]
         }
        ],
        "teach": [
@@ -14803,11 +14826,52 @@ const EMBEDDED={
            "why": "The intercept gives every point a floor of 1/n."
           }
          ]
+        },
+        {
+         "id": "re-resvar",
+         "kind": "num",
+         "stem": "$\\sigma=2$, and point $i$ has leverage $h_{ii}=0.75$. What is $\\operatorname{Var}(e_i)$, the variance of its residual?",
+         "answer": 1,
+         "tol": 0.005,
+         "src": "regression/Residuals, leverage, model comparison",
+         "tag": "compute",
+         "f": "$\\operatorname{Cov}(e)=\\sigma^2(I-H)$, so $\\operatorname{Var}e_i=\\sigma^2(1-h_{ii})=4(0.25)=1$. High-leverage points have SMALL residuals: the fit is pulled toward them, which is why a raw residual understates how far off such a point is, and why the studentized residual divides by $s\\sqrt{1-h_{ii}}$. Answering $4$ treats the residual as the error itself; $3=\\sigma^2h_{ii}$ swaps $h$ for $1-h$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 4.0,
+           "what": "σ², the error variance, as if every residual had it",
+           "why": "Residuals are not the errors: Cov(e) = σ²(I − H)."
+          },
+          {
+           "v": 3.0,
+           "what": "σ²h, leverage in place of 1 − h",
+           "why": "The fit absorbs a share h of the point; the residual keeps 1 − h."
+          }
+         ]
+        },
+        {
+         "id": "re-press",
+         "kind": "num",
+         "stem": "Point $i$ has residual $e_i=1.2$ and leverage $h_{ii}=0.6$. What is its leave-one-out (deleted) residual $d_i$, the error you would make predicting $Y_i$ from a fit WITHOUT point $i$?",
+         "answer": 3,
+         "tol": 0.005,
+         "src": "regression/Residuals, leverage, model comparison",
+         "tag": "compute",
+         "f": "$d_i=e_i/(1-h_{ii})=1.2/0.4=3$, with no refit needed — and PRESS $=\\sum d_i^2$. The deleted residual is LARGER than the residual, by more the higher the leverage: the point no longer gets to pull the line toward itself. Answering $0.48=e_i(1-h_{ii})$ multiplies where it should divide.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.48,
+           "what": "e(1 − h), multiplying instead of dividing",
+           "why": "Deleting the point frees it from its own pull, so the error grows: divide by 1 − h."
+          }
+         ]
         }
        ],
        "teach": [
         {
-         "say": "This lecture goes past your review document. You can compute $h_0=1/n+(x_0-\\bar x)^2/S_{xx}$. What IS it? The diagonal of $H$: how much point $i$'s own response moves its own fitted value.",
+         "say": "Your review lists leverage on the sheet, and you can compute $h_0=1/n+(x_0-\\bar x)^2/S_{xx}$. But what IS it? The diagonal of $H$: how much point $i$'s own response moves its own fitted value.",
          "fig": {
           "kind": "algebra",
           "lines": [
@@ -14846,6 +14910,19 @@ const EMBEDDED={
           ],
           "caption": "a budget of p, split n ways"
          }
+        },
+        {
+         "say": "Your review puts the payoff on the sheet. $\\operatorname{Cov}(e)=\\sigma^2(I-H)$, so a high-leverage point has a SMALL residual — the fit leans toward it. Delete the point and refit, and its prediction error is the residual scaled back UP.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Var eᵢ = σ²(1 − hᵢᵢ)",
+           "studentized: eᵢ / (s√(1 − hᵢᵢ))",
+           "leave-one-out: dᵢ = eᵢ / (1 − hᵢᵢ),  PRESS = Σ dᵢ²"
+          ],
+          "caption": "no refit needed: the hat matrix already knows"
+         },
+         "steps": 3
         },
         {
          "say": "Leverage is about $x$ only — it never looks at $y$. A high-leverage point ON the line does no harm; one OFF it drags the fit. Influence is leverage AND a residual together.",
@@ -15499,7 +15576,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 127,
+   "item_count": 130,
    "authored_items": 21,
    "builds_on": [
     {
