@@ -7138,6 +7138,49 @@ function printFill(){
   const pd = document.getElementById("print-deck");
   if(pd && view.name === "read" && sess && sess.teach && sess.teach.length) pd.innerHTML = printDeck(sess.title, sess.teach);
 }
+/* HOW THE CHECKS WENT, on the last slide. A deck's formative checks said "why" and moved
+   on, and nothing ever added them up: a reader reaching "Start the questions" had no way to
+   see that slide 4's check went wrong, or that slide 6's was clicked past unanswered, short
+   of paging back through every dot. So the last slide now says "Checks on the way: 2 of 3
+   right first time" with each missed or untried check as a jump to its slide.
+
+   STILL FORMATIVE. The tally lives on `sess` only: no XP, no schedule, nothing in S, so the
+   lesson stays distinct from the quiz exactly as the check's own handler insists.
+
+   FIRST PICK ONLY. A check answered wrong, then revisited and answered right, still counts
+   as missed -- the second answer follows the explanation, and the line says "first time".
+   Keyed by lesson, version and slide: a quiz session can open several decks from its
+   misses (missOpen), and version B's slide 4 is not version A's. (Today each such deck gets a
+   fresh `sess`, so the lesson in the key is defensive: a plant removing it survives.) */
+function askKey(i){ return `${(sess && sess.key) || ""}/${(sess && sess.ver) || "a"}/${i | 0}`; }
+function askRecord(i, j){
+  if(!sess) return;
+  const log = sess.asks || (sess.asks = {}), k = askKey(i);
+  if(!(k in log)) log[k] = j | 0;
+}
+function askTally(deck){
+  const log = (sess && sess.asks) || {}, t = {n: 0, right: 0, missed: [], untried: []};
+  (deck || []).forEach((sl, i) => {
+    if(!sl.ask) return;
+    t.n++;
+    const k = askKey(i);
+    if(!(k in log)) t.untried.push(i);
+    else if(log[k] === (sl.ask.correct | 0)) t.right++;
+    else t.missed.push(i);
+  });
+  return t;
+}
+function askTallyHtml(deck){
+  const t = askTally(deck);
+  if(!t.n) return "";
+  const tried = t.n - t.untried.length;
+  const jumps = (lab, xs) => xs.length ? ` ${lab}: ${xs.map(i =>
+    `<button class="link" data-as="${i}">slide ${i + 1}</button>`).join(", ")}.` : "";
+  return `<p class="src tf-tally" id="tf-tally">Checks on the way: ${tried
+    ? `${t.right} of ${tried} right first time` : "none answered"}${
+    t.untried.length && tried ? `, ${t.untried.length} not tried` : ""}.${
+    jumps("Missed", t.missed)}${jumps("Not tried", t.untried)}</p>`;
+}
 function teachView(){
   const deck = (sess && sess.teach) || [];
   if(!deck.length) return readView();            /* courses with no deck keep the prose */
@@ -7203,6 +7246,7 @@ function teachView(){
         k < steps - 1 ? "Next step" : last ? (sess.back ? "Back to the questions" : "Start the questions") : "Next"}</button>
      ${sess.back && !(last && k >= steps - 1) ? `<button id="tf-back">Back to the questions</button>` : ""}
    </div>
+   ${last && k >= steps - 1 ? askTallyHtml(deck) : ""}
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
    <p class="src">${esc(provLine(C))} <button class="link print-hide" id="tf-print">Print the whole lesson</button></p>
@@ -7244,6 +7288,11 @@ function teachView(){
   const go = d => tfJump(i + d, i);
   for(const b of el.querySelectorAll(".tf-dot"))
     b.onclick = () => tfJump(+b.dataset.s, i);
+  /* The last slide can carry a check of its own, so answering it re-draws the tally in
+     place (the handler does not re-render, which would replay the figure). */
+  const wireTally = () => { for(const b of el.querySelectorAll("#tf-tally button[data-as]"))
+    b.onclick = () => tfJump(+b.dataset.as, i); };
+  wireTally();
   const nx = document.getElementById("tf-next");
   if(nx) nx.onclick = () => {
     if(k < steps - 1){ tfStop(); view = {name: "read", s: i, k: k + 1}; render(); return; }
@@ -7269,6 +7318,9 @@ function teachView(){
     const fb = document.getElementById("tf-fb");
     document.querySelectorAll("#tf-ask .opt").forEach(b => b.onclick = () => {
       const j = +b.dataset.k, ok = j === sl.ask.correct;
+      askRecord(i, j);
+      const tt = document.getElementById("tf-tally");
+      if(tt && last){ tt.outerHTML = askTallyHtml(deck); wireTally(); }
       document.querySelectorAll("#tf-ask .opt").forEach(x => { x.disabled = true; });
       b.classList.add(ok ? "right" : "wrong");
       if(!ok){ const rb=document.querySelector(`#tf-ask .opt[data-k="${sl.ask.correct|0}"]`); if(rb) rb.classList.add("right"); }
