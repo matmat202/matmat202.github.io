@@ -70,6 +70,13 @@
 .tf-ctlrow input[type=range]{flex:1;min-height:34px;accent-color:var(--key)}
 .tf-ctlrow output{font:600 13px var(--fm);color:var(--ink);min-width:5ch;text-align:right}
 .tf-resume{font:12px/1.5 var(--f);color:var(--ink-3);margin:4px 0 0}
+/* the switch between two versions of one lesson. Wraps rather than shrinks: the names say
+   what each version argues, so they are phrases, not letters, and at 390px two of them do
+   not sit on one line. */
+.tf-ver{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px}
+.tf-verb{font:600 12px var(--f);background:var(--card);color:var(--ink-3);
+  border:1px solid var(--line);border-radius:2px;padding:4px 9px;cursor:pointer}
+.tf-verb.on{background:var(--key);color:var(--bg);border-color:var(--key)}
 /* A NOTE, NOT A WARNING. An authored lecture is not worse, its warrant is different: the
    items cite the user's own review and this exposition does not. Styled like the margin
    annotations rather than like an error, because overstating it would be its own dishonesty. */
@@ -338,7 +345,11 @@ const KEY="stats200.v1";
    lines down threw "Cannot access DEFAULTS before initialization" and the page
    rendered BLANK. node --check passed: it is a runtime error, not a syntax one. */
 const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{}, examFor:{},
-                         cal:{sure:{n:0,right:0}, unsure:{n:0,right:0}}, rec:{}, at:{}});
+                         cal:{sure:{n:0,right:0}, unsure:{n:0,right:0}}, rec:{}, at:{},
+                         /* which version of a lesson that ships two is being read, by deck
+                            key. Absent means the first one, so an old save needs no
+                            migration and a lesson that ships one version never uses it. */
+                         ver:{}});
 let S = load();
 /* DEFAULTS IS THE ONLY PLACE THESE ARE NAMED, and a stored blob is MERGED over it rather
    than returned as-is. The previous version returned the stored object untouched, so a
@@ -1313,9 +1324,24 @@ function tfRangeFig(s, t) {
    on the base in any monospace font and keeps the line's width what cols() counted.
    Latin clusters (X̄, x̃) attach correctly and are left to the font. */
 const TF_SPACING = { "\u0302": "\u02c6", "\u0303": "\u02dc", "\u0304": "\u00af" };
+/* ONE constant for the raise and its restore. Written as two literals they can drift
+   apart, and an unmatched dy is not a cosmetic bug: it moves the text position for every
+   character after it on that line, so one wrong digit walks the rest of the expression
+   off its baseline. */
+const TF_RAISE = 0.15;
 /* A TALL base (β θ δ λ ξ ζ: ascenders) would swallow an accent drawn at x-height, so its
-   accent is raised 0.3em, and a zero-width space carries the baseline back down --
-   a dy moves the text position for everything after it, struck spans included. */
+   accent is raised, and a zero-width space carries the baseline back down -- a dy moves
+   the text position for everything after it, struck spans included.
+   THE RAISE IS 0.15em, NOT 0.3em (2026-12-25). At 0.3em the accent cleared the ascender
+   by so much that it read as a separate floating mark: rendered 4x, "β̂ (OLS)" in the
+   Gauss-Markov figure showed a hat adrift above the letter, which is the "detached accent"
+   this substitution exists to prevent -- overshooting it is the same defect as the font's
+   own undershoot. Measured over β μ θ x at four raises: 0 swallows the hat on β and θ
+   entirely, 0.3 floats it on all four, 0.15 sits it just above the ascender on each.
+   NOTE for anyone re-testing this: advance width cannot tell you whether a font composed
+   a mark. This stack reports ZERO advance for β+U+0302 and still draws the ink to the
+   RIGHT of the letter, so "widths are equal" reads as composed when it is not. Render it
+   and look. */
 /* A RUN of super/subscripts (ⁿ⁻ᵏ, ⁻¹, ²ₙ₋₁, ²³) gives each small glyph a full 0.6em cell,
    so it reads as spaced-out letters: '365²³' looked like '365² ³' (render, 2026-12-25).
    The run is tightened by TF_SUPK em per glyph, and the width it gave up is handed back
@@ -1336,7 +1362,7 @@ function tfSupRuns(esc) {
 function tfAccents(txt) {
   return tfSupRuns(tfEsc(txt)).replace(/([\u0370-\u03ff])([\u0302-\u0304])/g, (m, base, mark) =>
     /[βθδλξζ]/.test(base)
-      ? `${base}<tspan dx="-0.6em" dy="-0.3em">${TF_SPACING[mark]}</tspan><tspan dy="0.3em">\u200b</tspan>`
+      ? `${base}<tspan dx="-0.6em" dy="-${TF_RAISE}em">${TF_SPACING[mark]}</tspan><tspan dy="${TF_RAISE}em">\u200b</tspan>`
       : `${base}<tspan dx="-0.6em">${TF_SPACING[mark]}</tspan>`);
 }
 function tfAlgebra(s, t) {
@@ -4731,7 +4757,7 @@ function startPlanRow(r){
   setCourse(r.c);
   startSession(r.l.items.slice(), `${r.u.name} — ${r.l.name}`, r.l.idea, false,
                r.l.read || "", `${r.c.id}:${r.u.id}:${r.l.id}`, 0, r.l.teach || [],
-               r.l.beyond);
+               r.l.beyond, r.l.alt || null);
 }
 function planView(){
   const rows=planRows();
@@ -4863,7 +4889,8 @@ function home(){
   el.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{
     const u=C.units.find(x=>x.id===b.dataset.u), l=u.lessons.find(x=>x.id===b.dataset.l);
     startSession(l.items.slice(), `${u.name} — ${l.name}`, l.idea, false,
-                 l.read || "", `${C.id}:${u.id}:${l.id}`, 0, l.teach || [], l.beyond);
+                 l.read || "", `${C.id}:${u.id}:${l.id}`, 0, l.teach || [], l.beyond,
+                 l.alt || null);
   });
 }
 
@@ -5246,7 +5273,7 @@ let sess=null;
    merged as a union by sync.py and its allowlist keeps any string key, so this
    syncs across devices for free, where a new top-level field would be stripped. */
 function deckKey(k){ return k ? k + "#deck" : ""; }
-function startSession(items, title, idea, examMode, readText, key, minutes, teach, beyond){
+function startSession(items, title, idea, examMode, readText, key, minutes, teach, beyond, alt){
   stopClock();                     // a previous exam's interval must never outlive it
   sess={items, i:0, title, idea, exam:examMode, answers:[], right:0,
         readText:readText||"", key:key||"", teach:teach||[], beyond:!!beyond,
@@ -5257,6 +5284,22 @@ function startSession(items, title, idea, examMode, readText, key, minutes, teac
         endsAt: examMode && minutes ? Date.now()+minutes*6e4 : 0,
         startedAt: Date.now(), expired:false, lvlStart: C ? levelOf(C).n : 0,
         dayNew: !S.days.includes(new Date().toISOString().slice(0,10))};
+  /* TWO VERSIONS OF ONE LESSON. A lesson may ship a second deck arguing the same result a
+     different way, for the user to judge between. `sess.teach` stays THE ACTIVE DECK, so
+     every reader of it below is unchanged and cannot forget which version is showing; the
+     two decks hang off the session beside it. Resolved here, before `_at` below, because
+     the resume bookmark must be clamped to the deck actually being shown -- version B of
+     `neyman` has nine slides and A has eight, so a bookmark at slide 8 of B would open A
+     one past its end. */
+  sess.teachA = teach || [];
+  sess.teachB = (alt && alt.deck && alt.deck.length) ? alt.deck : null;
+  /* The NAMES come with the content, never from here. "Version B" means nothing to a
+     reader deciding whether to switch; "the exchange argument" tells them what they would
+     be reading. The engine must not know what either version argues, so the lesson says. */
+  sess.verNames = (alt && alt.names && alt.names.length === 2) ? alt.names
+                                                               : ["Version A", "Version B"];
+  sess.ver = sess.teachB && (S.ver || {})[deckKey(key || "")] === "b" ? "b" : "a";
+  sess.teach = sess.ver === "b" ? sess.teachB : sess.teachA;
   /* First time through a lesson that HAS an exposition, read it. After that go straight
      to the questions -- the header keeps a way back in. Exams never divert: an exam is a
      measurement, and reading the argument first would measure something else. */
@@ -5638,6 +5681,26 @@ function tfPlay(slot, from, to, ms){
   tfTimer = requestAnimationFrame(step);
 }
 
+/* SWITCHING BETWEEN TWO VERSIONS OF ONE LESSON, kept out of the click handler so it can be
+   tested: the view's DOM stub hands back an empty node list for every query, so anything
+   living inside an onclick is unreachable from a test and only looks covered.
+   `from` is the slide you were on. It is CLAMPED to the deck you are arriving at, because
+   the two versions need not be the same length -- B of `neyman` runs to nine slides and A
+   to eight -- and carrying index 8 across would open A one past its end on an empty slide. */
+function tfSetVersion(want, from){
+  const v = want === "b" ? "b" : "a";
+  if(!sess || !sess.teachB || v === sess.ver) return;
+  tfStop();
+  sess.ver = v;
+  (S.ver = S.ver || {})[deckKey(sess.key || "")] = v;
+  sess.teach = v === "b" ? sess.teachB : sess.teachA;
+  const j = Math.max(0, Math.min(sess.teach.length - 1, from | 0));
+  if(sess.key) S.at[sess.key] = j;
+  save();
+  view = {name: "read", s: j, k: 0};
+  render();
+}
+
 function teachView(){
   const deck = (sess && sess.teach) || [];
   if(!deck.length) return readView();            /* courses with no deck keep the prose */
@@ -5671,6 +5734,11 @@ function teachView(){
    </div>
    ${view.resumed && i > 0 ? `<p class="tf-resume">Picked up where you left off.
      <button class="link" id="tf-restart">Start again</button></p>` : ""}
+   ${sess.teachB ? `<div class="tf-ver" role="group"
+      aria-label="which version of this lesson to read">${[0, 1].map(j =>
+      `<button class="tf-verb${(sess.ver === "b") === !!j ? " on" : ""}" data-ver="${
+         j ? "b" : "a"}" aria-pressed="${(sess.ver === "b") === !!j}">${esc(sess.verNames[j])
+      }</button>`).join("")}</div>` : ""}
    <div class="tf-body${sl.fig ? "" : " tf-bare"}">
      ${sl.fig ? `<div class="tf-figcol">
        <div class="tf-stage"><div id="tf-slot"></div>${
@@ -5717,6 +5785,13 @@ function teachView(){
      lost your place. S.at is a synced map merged by MAX, so the furthest device wins and a
      lecture resumed on the phone is resumed on the laptop. */
   const mark = j => { if(sess.key){ S.at[sess.key] = j; save(); } };
+  /* SWITCHING VERSION KEEPS YOUR PLACE, CLAMPED. The bookmark indexes the deck you were
+     reading and the other version may be shorter -- B of `neyman` runs to nine slides and
+     A to eight -- so carrying the index across unclamped opens one past the end and draws
+     an empty slide. Saved under the same deck key as the bookmark, so the choice survives
+     a reload and syncs with everything else. */
+  for(const b of el.querySelectorAll(".tf-verb"))
+    b.onclick = () => tfSetVersion(b.dataset.ver, i);
   const go = d => {
     tfStop();
     const j = i + d;
@@ -6721,7 +6796,147 @@ const EMBEDDED={
         {
          "say": "Keep that inequality in view: it is about to do this job twice more. Cramér–Rao is the same argument applied to an estimator and a score, and the most powerful test is the same argument applied to signal and noise."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Split the population into strata and the variance becomes a sum: each stratum contributes $W_h^2S_h^2/n_h$. You have $n$ units to hand out, and handing one to a stratum only shrinks that stratum's term. Where should they go?",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            2,
+            8
+           ],
+           "labels": [
+            "stratum A",
+            "stratum B"
+           ],
+           "caption": "within-stratum SD"
+          }
+         },
+         {
+          "say": "Before any algebra, try it. This is the total variance against the split, and the dot is yours to move. Equal allocation is marked. Find the bottom.",
+          "fig": {
+           "kind": "alloc",
+           "W": [
+            0.5,
+            0.5
+           ],
+           "S": [
+            2.0,
+            8.0
+           ],
+           "n": 50,
+           "pick": 25,
+           "caption": "total variance against the split",
+           "control": {
+            "field": "pick",
+            "min": 2,
+            "max": 48,
+            "step": 1,
+            "label": "n₁"
+           }
+          }
+         },
+         {
+          "say": "Equal is not the bottom. So something about the noisier stratum earns it a bigger share — and the useful question is not which split is best, but a much smaller one: you are holding ONE more unit. Which stratum should get it?",
+          "fig": {
+           "kind": "alloc",
+           "W": [
+            0.5,
+            0.5
+           ],
+           "S": [
+            2.0,
+            8.0
+           ],
+           "n": 50,
+           "pick": 25,
+           "caption": "at 25 and 25 — is one more unit better spent in A or in B?"
+          }
+         },
+         {
+          "say": "Answer that and you have the whole thing, because the best split is just the one where that question has no good answer left. Give the unit to stratum $h$ and its term falls from $W_h^2S_h^2/n_h$ to $W_h^2S_h^2/(n_h+1)$. That drop is what the unit BUYS.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "buy(h) = Wₕ²Sₕ²/nₕ − Wₕ²Sₕ²/(nₕ+1)",
+            "       = Wₕ²Sₕ² · ( 1/nₕ − 1/(nₕ+1) )",
+            "       = Wₕ²Sₕ² / ( nₕ(nₕ+1) )",
+            "       ≈ Wₕ²Sₕ² / nₕ²          for nₕ not tiny"
+           ],
+           "caption": "what one more unit buys in stratum h"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Now the argument. At the equal split those two numbers are nowhere near equal — B's next unit buys sixteen times what A's does. So move a unit across: you gain more than you give up, the total falls, and the equal split was not the bottom.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            1,
+            16
+           ],
+           "labels": [
+            "stratum A",
+            "stratum B"
+           ],
+           "caption": "what one more unit buys at 25 and 25, relative"
+          }
+         },
+         {
+          "say": "So at the bottom no exchange can help, which forces every stratum's next unit to buy exactly the SAME amount. That single sentence is the whole derivation — the rest is reading it off.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "at the minimum:  buy(h) is the same for every h",
+            "Wₕ²Sₕ² / nₕ²  =  λ            for all h",
+            "WₕSₕ / nₕ  =  √λ",
+            "nₕ  ∝  WₕSₕ"
+           ],
+           "caption": "equal marginal gain IS the allocation"
+          },
+          "steps": 4
+         },
+         {
+          "say": "That is Neyman allocation, and the exchange argument says plainly why it carries $S_h$ and not $W_h$ alone: a unit's value in a stratum depends on $W_h^2S_h^2$, the size of the term it is shrinking, so size alone cannot be the answer.",
+          "ask": {
+           "q": "At the best split, what is equal across strata?",
+           "opts": [
+            "what one more unit would buy",
+            "the number of units",
+            "the variance"
+           ],
+           "correct": 0,
+           "why": "Not the counts and not the per-stratum variances -- those stay unequal. What is equalised is the MARGINAL gain: if one stratum's next unit bought more, moving a unit there would lower the total, so you were not at the bottom."
+          }
+         },
+         {
+          "say": "One caution, because the argument has a gap worth seeing: no small move helping is not the same as being at the minimum. It is here, because each term $W_h^2S_h^2/n_h$ is convex in $n_h$ — so the sum has one bottom and no false ones, and that bottom is at 10 and 40.",
+          "fig": {
+           "kind": "alloc",
+           "W": [
+            0.5,
+            0.5
+           ],
+           "S": [
+            2.0,
+            8.0
+           ],
+           "n": 50,
+           "pick": 10,
+           "caption": "convex: one bottom, and no local trap to stop at"
+          }
+         },
+         {
+          "say": "Version A reaches the same $n_h \\propto W_hS_h$ from Cauchy–Schwarz, as the EQUALITY CASE of an inequality. Both are honest; A's inequality comes back twice more in this course, while this route needs no inequality at all."
+         }
+        ],
+        "names": [
+         "via Cauchy–Schwarz",
+         "via the exchange argument"
+        ]
+       }
       },
       {
        "id": "ratio",
