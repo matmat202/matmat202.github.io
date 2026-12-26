@@ -9591,6 +9591,83 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "sm-model-blue",
+         "kind": "num",
+         "stem": "Model $y_i=\\beta x_i+\\varepsilon_i$ with $\\operatorname{Var}\\varepsilon_i=\\sigma^2x_i$. A sample has $x=(1,2,3,4)$ and $y=(4,3,5,4)$. What is the BLUE of $\\beta$ (2 dp)?",
+         "answer": 1.6,
+         "tol": 0.005,
+         "src": "sampling/model-based view",
+         "tag": "compute",
+         "f": "Weighted least squares with weights $1/x_i$ gives $\\hat\\beta=\\sum y_i/\\sum x_i=\\bar y/\\bar x=16/10=1.60$ — the ratio estimator's own ratio. Ordinary least squares through the origin, $\\sum x_iy_i/\\sum x_i^2=41/30=1.37$, ignores that the variance grows with $x$; the mean of the ratios $y_i/x_i$, $2.04$, is the BLUE only when $\\operatorname{Var}\\varepsilon_i\\propto x_i^2$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.366667,
+           "what": "ordinary least squares through the origin",
+           "why": "Var ε grows with x, so the BLUE downweights large x: weights 1/x_i."
+          },
+          {
+           "v": 2.041667,
+           "what": "the mean of the ratios y_i/x_i",
+           "why": "That is the BLUE when Var ε ∝ x², not ∝ x."
+          }
+         ]
+        },
+        {
+         "id": "sm-model-design",
+         "kind": "mcq",
+         "stem": "The ratio estimator is design-biased, yet under $y_i=\\beta x_i+\\varepsilon_i$ with $\\operatorname{Var}\\varepsilon_i\\propto x_i$ it is model-unbiased. How can both hold?",
+         "src": "sampling/model-based view",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "They average over different randomness: the sampling draw versus the model's errors",
+           "f": "Correct. Design bias averages over which units the sample picks, with the population values fixed; model unbiasedness averages over $\\varepsilon$, with the sample fixed. The two statements answer different questions and do not conflict."
+          },
+          {
+           "t": "One of them must be wrong; an estimator cannot be both",
+           "f": "Bias is always relative to a distribution. Here there are two, so 'biased' and 'unbiased' can both be true."
+          },
+          {
+           "t": "The design bias disappears when the model holds",
+           "f": "The design bias is $-\\operatorname{Cov}(\\hat R,\\bar x)/\\bar X$ over the sampling draw, and that is not zero just because a model fits; it is small, which is a different claim."
+          },
+          {
+           "t": "Model unbiasedness requires simple random sampling",
+           "f": "Under the model, $E[\\bar y/\\bar x\\mid \\text{sample}]=\\beta$ for ANY fixed sample, however it was chosen — that is what makes the model-based view attractive."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "sm-ratio-cochran",
+         "kind": "mcq",
+         "stem": "$\\hat R=\\bar y/\\bar x$ is biased. Cochran's bound, $|\\text{Bias}|/\\text{SD}(\\hat R)\\le\\text{CV}(\\bar x)$, tells you:",
+         "src": "sampling/ratio estimator bias",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "The bias is negligible beside the standard error whenever $\\bar x$ is estimated precisely",
+           "f": "Correct. $\\text{CV}(\\bar x)$ shrinks like $1/\\sqrt n$, so for a reasonable sample the bias is a small fraction of the SE and the interval is barely affected. It comes from $E\\hat R-R=-\\operatorname{Cov}(\\hat R,\\bar x)/\\bar X$ and Cauchy–Schwarz."
+          },
+          {
+           "t": "The bias is zero when $x$ and $y$ are correlated",
+           "f": "The bias is $-\\operatorname{Cov}(\\hat R,\\bar x)/\\bar X$, which is not zero in general; the bound limits its SIZE relative to the SE."
+          },
+          {
+           "t": "The bias grows with $n$",
+           "f": "$\\text{CV}(\\bar x)$ falls like $1/\\sqrt n$, so the bound tightens as $n$ grows."
+          },
+          {
+           "t": "You must correct for the bias before using $\\hat R$",
+           "f": "The point of the bound is that you need not: the bias is dwarfed by the sampling error."
+          }
+         ],
+         "correct": 0
         }
        ],
        "teach": [
@@ -9696,6 +9773,33 @@ const EMBEDDED={
           "at": 4.0,
           "width": 0.6,
           "caption": "a band pushed through g, as in the toolkit"
+         }
+        },
+        {
+         "say": "Its bias is real but small. Exactly, $E\\hat R-R=-\\operatorname{Cov}(\\hat R,\\bar x)/\\bar X$, and Cauchy–Schwarz turns that into Cochran's bound: the bias is at most $\\text{CV}(\\bar x)$ standard errors — a fraction that shrinks like $1/\\sqrt n$."
+        },
+        {
+         "say": "There is a second way to see the same estimator. Suppose $y_i=\\beta x_i+\\varepsilon_i$ with error variance growing like $x_i$. Then weighted least squares gives exactly $\\bar y/\\bar x$: the ratio is the BLUE, and model-unbiased for ANY fixed sample.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.9,
+          "intercept": 0.0,
+          "spread": 0.5,
+          "n": 16,
+          "seed": 7,
+          "show": [
+           "fit"
+          ],
+          "caption": "the model: a line through the origin"
+         },
+         "ask": {
+          "q": "Design-biased but model-unbiased. The two averages are over:",
+          "opts": [
+           "different randomness: the draw vs the errors",
+           "the same randomness"
+          ],
+          "correct": 0,
+          "why": "Design bias averages over which units are sampled, values fixed; the model averages over ε, sample fixed. Both statements are true at once."
          }
         }
        ]
@@ -15395,7 +15499,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 124,
+   "item_count": 127,
    "authored_items": 21,
    "builds_on": [
     {
