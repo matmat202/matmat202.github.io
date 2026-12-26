@@ -114,12 +114,13 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 /* PRINT: paper, light, nothing to press. A deck prints its #print-deck (every slide, filled
    on beforeprint); the reference sheet prints its two lists without the drill. */
 #print-deck{display:none}
+.tf-linkurl{width:100%;max-width:100%;box-sizing:border-box;font:16px/1.3 ui-monospace,monospace;margin-top:.4em;padding:.35em .5em}
 @media print{
   :root:not(#x){--ink:#000;--ink-2:#222;--ink-3:#444;--bg:#fff;--card:#fff;--line:#999;--grid:#fff;
     --go:#1E6B45;--no:#B4233F;--key:#2346A0;--gold:#6E5A00;--margin:0px;color-scheme:light}
   body{background:#fff !important}
   body::before,body::after{display:none !important}
-  .rowbtns,.tf-body,.tf-dots,.tf-nav,.tf-ver,.tf-resume,.tf-step,.tf-beyond,.sh-drill,.find,.print-hide,.bar,.lvlrow{display:none !important}
+  .rowbtns,.tf-body,.tf-dots,.tf-nav,.tf-ver,.tf-resume,.tf-linkurl,.tf-step,.tf-beyond,.sh-drill,.find,.print-hide,.bar,.lvlrow{display:none !important}
   button.link{border:0;background:none;padding:0;color:inherit;text-decoration:none;font:inherit}
   #print-deck{display:block}
   .tf-head:has(~ #print-deck){display:none}
@@ -5174,6 +5175,56 @@ function missOpen(h){
      that first render had no way back on it. */
   if(sess !== was){ sess.back = was; if(view.name !== "read") view = {name: "read", s: h.s, k: 0}; tfStop(); render(); }
 }
+/* A LINK TO THIS SLIDE. While a lesson's deck is open the address bar carries
+   `#read=<course>/<unit>/<lesson>/<a|b>/<slide, 1-based>` (replaceState: no history entry
+   per slide, no hashchange), so a browser bookmark, a reload, or a link sent to someone
+   opens THAT slide in THAT version. Any other view clears it. Pure halves, so the stub DOM
+   pins them: slideHash(key, ver, s) -> "" when the session is not one lesson (a review, an
+   exam); slideFromHash(data, hash) -> a findOpen hit plus its course id, or null when any
+   part names nothing real. The slide is CLAMPED to the deck, not refused: version B of
+   `neyman` is a slide longer than A, and a link one past the end should still open it. */
+/* The window, or the bare global in a stub DOM that has none (content_test's smoke boot):
+   a link is a nicety, and a missing `window` must cost the link, never the page. */
+const WIN = typeof window !== "undefined" ? window : globalThis;
+function slideHash(key, ver, s){
+  const p = String(key || "").split(":");
+  if(p.length !== 3 || !p.every(Boolean)) return "";
+  return "#read=" + p.map(encodeURIComponent).join("/") + "/" + (ver === "b" ? "b" : "a") + "/" + ((s | 0) + 1);
+}
+function slideFromHash(data, hash){
+  const m = /^#read=([^/]+)\/([^/]+)\/([^/]+)\/([ab])\/(\d+)$/.exec(String(hash || ""));
+  if(!m || !data) return null;
+  let id; try{ id = [m[1], m[2], m[3]].map(decodeURIComponent); }catch(e){ return null; }
+  const c = data.courses.find(x => x.id === id[0]), u = c && c.units.find(x => x.id === id[1]);
+  const l = u && u.lessons.find(x => x.id === id[2]);
+  if(!l) return null;
+  const deck = m[4] === "b" && l.alt && l.alt.deck && l.alt.deck.length ? l.alt.deck : (l.teach || []);
+  const ver = deck === (l.teach || []) ? "a" : "b";
+  if(!deck.length) return {c: c.id, kind: "lesson", u: u.id, l: l.id};
+  return {c: c.id, kind: "slide", u: u.id, l: l.id, ver, s: Math.max(0, Math.min(deck.length - 1, (+m[5] | 0) - 1))};
+}
+function hashOpen(){
+  const h = slideFromHash(DATA, (WIN.location || {}).hash);
+  if(!h) return false;
+  if(!C || C.id !== h.c){ C = DATA.courses.find(x => x.id === h.c); try{ localStorage.setItem(CKEY, C.id); }catch(e){} }
+  sess = null; view = {name: "home"};
+  findOpen(h);
+  if(view.name === "home") render();
+  return true;
+}
+/* What the address bar should say for the view now on screen. */
+function hashNow(){
+  return view.name === "read" && sess && sess.teach && sess.teach.length
+    ? slideHash(sess.key, sess.ver, view.s) : "";
+}
+function hashSync(){
+  try{
+    const want = hashNow(), loc = WIN.location, has = (loc && loc.hash) || "";
+    if(!loc || !WIN.history) return;
+    if(want === has || (!want && !/^#read=/.test(has))) return;
+    WIN.history.replaceState(null, "", want || (loc.pathname + loc.search));
+  }catch(e){}
+}
 function missBack(){
   tfStop();
   if(sess.back && sess.back !== true) sess = sess.back; else sess.back = false;
@@ -6216,9 +6267,22 @@ function teachView(){
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
    <p class="src">${esc(provLine(C))} <button class="link print-hide" id="tf-print">Print the whole lesson</button></p>
+   ${slideHash(sess.key, sess.ver, i) ? `<p class="src print-hide"><button class="link" id="tf-link">Copy a link to this slide</button></p>` : ""}
    <div id="print-deck"></div>`;
   const tp = document.getElementById("tf-print");
   if(tp) tp.onclick = () => { printFill(); window.print(); };
+  const tl = document.getElementById("tf-link");
+  if(tl) tl.onclick = () => {
+    const url = WIN.location.href.split("#")[0] + slideHash(sess.key, sess.ver, i);
+    /* When the clipboard refuses (no focus, no permission, an old browser) the link is put
+       in a selected field in the button's place -- prompt() is unsupported in some shells
+       and was the first fallback here; it failed silently in the probe. */
+    const show = () => { const f = document.createElement("input"); f.id = "tf-linkurl"; f.readOnly = true;
+      f.value = url; f.setAttribute("aria-label", "link to this slide"); f.className = "tf-linkurl";
+      tl.replaceWith(f); try{ f.focus(); f.select(); }catch(e){} };
+    try{ navigator.clipboard.writeText(url).then(() => { tl.textContent = "Link copied"; }, show); }
+    catch(e){ show(); }
+  };
 
   const slot = document.getElementById("tf-slot");
   const paint = t => { if(slot) slot.innerHTML = teachfig(specNow(), t === undefined ? figT : t); };
@@ -6504,7 +6568,8 @@ function coursesView(){
     setCourse(DATA.courses.find(x=>x.id===b.dataset.c)));
 }
 
-function render(){
+function render(){ renderView(); hashSync(); }
+function renderView(){
   if(view.name==="session"&&sess) return sessionView();
   if(view.name==="read"&&sess) return teachView();
   if(view.name==="courses") return coursesView();
@@ -47997,6 +48062,7 @@ const EMBEDDED={
   }
  ]
 };
-Promise.resolve(EMBEDDED).then(j=>{DATA=j;C=pickCourse();render();syncPush();})
+Promise.resolve(EMBEDDED).then(j=>{DATA=j;C=pickCourse();if(!hashOpen())render();syncPush();
+   WIN.addEventListener && WIN.addEventListener("hashchange",()=>{ if(/^#read=/.test(WIN.location.hash)) hashOpen(); });})
  .catch(e=>{el.innerHTML=`<h1>Stats 200</h1><p class="sub">Could not load content.json — ${esc(e.message)}</p>`;});
 </script>
