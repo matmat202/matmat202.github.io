@@ -651,6 +651,33 @@ function masteryTier(l){
 }
 /* Fifths: [0,.2) weak ... [.8,1] strong. 1.0 exactly is tier 4, not a sixth tier. */
 function masteryFifth(m){ return Math.max(0, Math.min(4, Math.floor(m * 5))); }
+/* PRACTISE YOUR WEAKEST LESSONS. The map shows which lessons are weak; nothing started a
+   session from them -- mixed review draws by DUE date, so a lesson read once and failed
+   waits for its schedule. This draws from STARTED lessons only (a never-tried lesson is not
+   weak, it is new: that is "Lessons (n new)"), below "strong", weakest first and ties in
+   course order; inside a lesson its weakest items first, ties in lesson order; up to
+   revLen() questions. */
+function weakLessons(c){
+  const out=[];
+  c.units.forEach(u=>u.lessons.forEach(l=>{ const t=masteryTier(l);
+    if(t>=0 && t<4 && l.items.length) out.push({u, l, m: lessonMastery(l), k: out.length}); }));
+  return out.sort((a,b)=>a.m-b.m || a.k-b.k);
+}
+function weakItems(c, n){
+  const its=[];
+  for(const w of weakLessons(c)){
+    const xs=w.l.items.map((q,k)=>({q, s: strength(q.id), k})).sort((a,b)=>a.s-b.s || a.k-b.k);
+    for(const x of xs){ if(its.length>=n) return its; its.push(x.q); }
+  }
+  return its;
+}
+function startWeak(){
+  const ws=weakLessons(C), its=weakItems(C, revLen());
+  if(!its.length) return false;
+  const names=[]; for(const w of ws){ if(its.some(q=>w.l.items.includes(q))) names.push(w.l.name); }
+  startSession(its, "Weakest lessons", `From ${names.length===1?"your weakest lesson":`your ${names.length} weakest lessons`}: ${names.join(", ")}.`, false);
+  return true;
+}
 function masteryMap(c){
   if(!c.units.some(u => u.lessons.some(l => masteryTier(l) >= 0))) return "";
   const word = ["weak", "shaky", "middling", "solid", "strong"];
@@ -5098,6 +5125,7 @@ function home(){
    </div>
    <div class="rowbtns nav" style="margin-bottom:16px">
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
+     ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
@@ -5149,6 +5177,7 @@ function home(){
     save(); render();
   };
   document.getElementById("go-mixed").onclick=()=>startMixed();
+  { const gw=document.getElementById("go-weak"); if(gw) gw.onclick=()=>startWeak(); }
   const gx=document.getElementById("go-cross");
   if(gx) gx.onclick=()=>startCross();
   const gl=document.getElementById("go-lesson");
