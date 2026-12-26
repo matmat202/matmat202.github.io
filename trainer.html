@@ -707,6 +707,53 @@ function startWeak(){
   startSession(its, "Weakest lessons", `From ${names.length===1?"your weakest lesson":`your ${names.length} weakest lessons`}: ${names.join(", ")}.`, false);
   return true;
 }
+/* BY KIND OF QUESTION. Every item in every course carries a `tag` -- compute, derive,
+   pitfall, concept, or (mixed review) select, choosing the method -- and until this nothing
+   read it. Lessons cut the course by TOPIC;
+   this cuts it by SKILL, which is a different weakness and a different fix: someone 18 of
+   20 on computations and 3 of 9 on derivations is not weak in a unit, they are weak at
+   producing an argument, in every unit. The counts are every answer to the current course's
+   items (lessons and mixed review), not first answers only, because `seen`/`right` are what
+   the store keeps. A kind needs CAL_MIN answers before its ratio is printed (the calibration
+   view's rule, for the same reason), and "weakest" is offered only when two kinds are
+   readable -- with one, there is nothing to be weakest against. */
+const KINDS = [["compute", "Computation", "computations", "Computations"], ["derive", "Derivation", "derivations", "Derivations"],
+               ["pitfall", "Pitfall", "pitfalls", "Pitfalls"], ["concept", "Concept", "concept questions", "Concept questions"],
+               ["select", "Which method", "which-method questions", "Which method"]];
+function kindTally(c){
+  const by={}; for(const k of KINDS) by[k[0]]={tag:k[0], name:k[1], plural:k[2], n:0, seen:0, right:0, items:[]};
+  for(const q of courseItems(c)){ const b=by[q.tag]; if(!b) continue;
+    b.n++; b.items.push(q); const it=S.items[q.id]; if(it){ b.seen+=it.seen||0; b.right+=it.right||0; } }
+  return KINDS.map(k=>by[k[0]]).filter(b=>b.n);
+}
+function kindWeakest(c){
+  const read=kindTally(c).filter(b=>b.seen>=CAL_MIN);
+  if(read.length<2) return null;
+  return read.reduce((w,b)=> b.right/b.seen < w.right/w.seen ? b : w);
+}
+/* Weakest first, ANSWERED before unseen at equal strength (a 0 that you missed outranks a 0
+   you never met -- the second is new, not weak), ties in course order; up to revLen(). */
+function kindItems(c, tag, n){
+  const b=kindTally(c).find(x=>x.tag===tag); if(!b) return [];
+  return b.items.map((q,k)=>({q, s: strength(q.id), u: (S.items[q.id]||{}).seen ? 0 : 1, k}))
+    .sort((x,y)=>x.s-y.s || x.u-y.u || x.k-y.k).slice(0, n).map(x=>x.q);
+}
+function kindRow(c){
+  const t=kindTally(c); if(!t.some(b=>b.seen)) return "";
+  const w=kindWeakest(c);
+  const cell=b=> b.seen>=CAL_MIN ? `${esc(b.name)} <b>${b.right}/${b.seen}</b>`
+                                 : `${esc(b.name)} <span class="src">${b.seen ? `${b.seen} answered` : "none yet"}</span>`;
+  return `<div class="card kinds" id="kinds"><div class="src">By kind of question · right / answered</div>
+    <p style="margin:6px 0">${t.map(cell).join(" · ")}</p>
+    ${w?`<div class="rowbtns"><button id="go-kind" data-tag="${esc(w.tag)}">Practise ${esc(w.plural)}</button></div>`
+       :`<div class="src">${CAL_MIN} answers of a kind before it gets a ratio; two kinds before one can be weakest.</div>`}</div>`;
+}
+function startKind(tag){
+  const b=KINDS.find(k=>k[0]===tag), its=kindItems(C, tag, revLen());
+  if(!b || !its.length) return false;
+  startSession(its, b[3], `Your weakest kind of question in this course: ${b[2]}, weakest first.`, false);
+  return true;
+}
 function masteryMap(c){
   if(!c.units.some(u => u.lessons.some(l => masteryTier(l) >= 0))) return "";
   const word = ["weak", "shaky", "middling", "solid", "strong"];
@@ -5294,6 +5341,7 @@ function home(){
             value="${esc(findQ)}" style="font:inherit;font-size:16px">
      <div id="find-out" aria-live="polite">${findList(C, findQ)}</div></div>
    ${masteryMap(C)}
+   ${kindRow(C)}
    <h2>Units and lessons</h2>
    ${C.units.map(u=>`
      <div class="card unit">
@@ -5340,6 +5388,8 @@ function home(){
   if(gp) gp.onclick=()=>{view={name:"plan"};render();};
   document.getElementById("go-exams").onclick=()=>{view={name:"exams"};render();};
   document.getElementById("go-how").onclick=()=>{view={name:"how"};render();};
+  const gkd=document.getElementById("go-kind");
+  if(gkd) gkd.onclick=()=>startKind(gkd.dataset.tag);
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
   const gc=document.getElementById("go-courses");
