@@ -11508,6 +11508,32 @@ const EMBEDDED={
            "what": "D̄/S_D, no √n",
            "why": "The denominator is the SE of the mean difference, S_D/√n."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Sixteen pairs give $\\bar D=1.5$ and $S_D=4$. What is the paired $t$ statistic (2 dp)?",
+           "answer": 1.5,
+           "f": "Treat the differences as one sample: $t=\\bar D/(S_D/\\sqrt n)=1.5/(4/\\sqrt{16})=1.50$, on $n-1=15$ df (not $2n-2=30$). Answering $0.38$ divides by $S_D$, the SD of ONE difference, instead of by the standard error of their mean.",
+           "traps": [
+            {
+             "v": 0.375,
+             "what": "D̄/S_D, no √n",
+             "why": "The denominator is the SE of the mean difference, S_D/√n."
+            }
+           ]
+          },
+          {
+           "stem": "Twenty-five pairs give $\\bar D=3$ and $S_D=8$. What is the paired $t$ statistic (2 dp)?",
+           "answer": 1.875,
+           "f": "Treat the differences as one sample: $t=\\bar D/(S_D/\\sqrt n)=3/(8/\\sqrt{25})=1.88$, on $n-1=24$ df (not $2n-2=48$). Answering $0.38$ divides by $S_D$, the SD of ONE difference, instead of by the standard error of their mean.",
+           "traps": [
+            {
+             "v": 0.375,
+             "what": "D̄/S_D, no √n",
+             "why": "The denominator is the SE of the mean difference, S_D/√n."
+            }
+           ]
+          }
          ]
         },
         {
@@ -11543,6 +11569,32 @@ const EMBEDDED={
            "v": 0.42,
            "what": "divided by Var U, not its root",
            "why": "Standardising divides by the SD, √16.67."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Mann–Whitney with $n=5$ and $m=6$ under a common continuous distribution, and $U=24$. What is the standardised $z=(U-EU)/\\operatorname{SD}(U)$ (2 dp)?",
+           "answer": 1.643,
+           "f": "$EU=nm/2=15$ and $\\operatorname{Var}U=nm(n+m+1)/12=5\\cdot6\\cdot12/12=30.00$, so $z=9/\\sqrt{30.00}=1.64$. Answering $0.30$ divides by the variance instead of its root. With samples this small the exact permutation null is better than this normal approximation.",
+           "traps": [
+            {
+             "v": 0.3,
+             "what": "divided by Var U, not its root",
+             "why": "Standardising divides by the SD, not the variance."
+            }
+           ]
+          },
+          {
+           "stem": "Mann–Whitney with $n=6$ and $m=6$ under a common continuous distribution, and $U=9$. What is the standardised $z=(U-EU)/\\operatorname{SD}(U)$ (2 dp)?",
+           "answer": -1.441,
+           "f": "$EU=nm/2=18$ and $\\operatorname{Var}U=nm(n+m+1)/12=6\\cdot6\\cdot13/12=39.00$, so $z=-9/\\sqrt{39.00}=-1.44$. Answering $-0.23$ divides by the variance instead of its root. With samples this small the exact permutation null is better than this normal approximation.",
+           "traps": [
+            {
+             "v": -0.230769,
+             "what": "divided by Var U, not its root",
+             "why": "Standardising divides by the SD, not the variance."
+            }
+           ]
           }
          ]
         },
@@ -13606,7 +13658,21 @@ const EMBEDDED={
          "src": "stats200/authored:simplex",
          "tag": "compute",
          "f": "The log-likelihood is $(2n_1+n_2)\\log\\theta+(n_2+2n_3)\\log(1-\\theta)$ plus a constant, so $\\hat\\theta=(2n_1+n_2)/(2N)=110/200=0.55$: count the A alleles. $G^2$ at the fit is only $0.01$ — these data sit almost on the curve.",
-         "unit": ""
+         "unit": "",
+         "alt": [
+          {
+           "stem": "Genotype counts AA, Aa, aa $=40,40,20$. Under Hardy–Weinberg $(\\theta^2,2\\theta(1-\\theta),(1-\\theta)^2)$, what is the MLE of $\\theta$?",
+           "answer": 0.6,
+           "f": "The log-likelihood is $(2n_1+n_2)\\log\\theta+(n_2+2n_3)\\log(1-\\theta)$ plus a constant, so $\\hat\\theta=(2n_1+n_2)/(2N)=120/200=0.6$: count the A alleles. $G^2$ at the fit is $2.77$ on 1 df.",
+           "traps": []
+          },
+          {
+           "stem": "Genotype counts AA, Aa, aa $=10,60,30$. Under Hardy–Weinberg $(\\theta^2,2\\theta(1-\\theta),(1-\\theta)^2)$, what is the MLE of $\\theta$?",
+           "answer": 0.4,
+           "f": "The log-likelihood is $(2n_1+n_2)\\log\\theta+(n_2+2n_3)\\log(1-\\theta)$ plus a constant, so $\\hat\\theta=(2n_1+n_2)/(2N)=80/200=0.4$: count the A alleles. $G^2$ at the fit is $6.44$ on 1 df, past 3.84: the fit is rejected.",
+           "traps": []
+          }
+         ]
         },
         {
          "id": "ca-simplex-df",
@@ -15261,7 +15327,21 @@ const EMBEDDED={
          "src": "regression/Checkpoint 7(b)",
          "tag": "compute",
          "f": "$F=t^2=6.25$. For a single added predictor the nested $F$ test and the two-sided $t$ test are the same test — the FWL split shows $SSE_R-SSE_F=\\hat\\beta_x^2\\,\\tilde x^\\top\\tilde x$, and dividing by $s^2$ gives exactly $T^2$.",
-         "unit": ""
+         "unit": "",
+         "alt": [
+          {
+           "stem": "You add one predictor to a regression and its $t$ statistic is $1.8$. What is the partial $F$ for that predictor?",
+           "answer": 3.24,
+           "f": "$F=t^2=3.24$. For a single added predictor the nested $F$ test and the two-sided $t$ test are the same test — the FWL split shows $SSE_R-SSE_F=\\hat\\beta_x^2\\,\\tilde x^\\top\\tilde x$, and dividing by $s^2$ gives exactly $T^2$.",
+           "traps": []
+          },
+          {
+           "stem": "You add one predictor to a regression and its $t$ statistic is $3.2$. What is the partial $F$ for that predictor?",
+           "answer": 10.24,
+           "f": "$F=t^2=10.24$. For a single added predictor the nested $F$ test and the two-sided $t$ test are the same test — the FWL split shows $SSE_R-SSE_F=\\hat\\beta_x^2\\,\\tilde x^\\top\\tilde x$, and dividing by $s^2$ gives exactly $T^2$.",
+           "traps": []
+          }
+         ]
         },
         {
          "id": "re-hpz",
@@ -15452,7 +15532,21 @@ const EMBEDDED={
          "src": "regression/Checkpoint 7(c)",
          "tag": "compute",
          "f": "Bias $=\\beta_2\\cdot S_{12}/S_{11}=3\\times 0.5=1.5$. The omitted predictor's effect is routed through the correlation between the two predictors: the surviving slope absorbs whatever share of $x_2$ it can explain. Note it vanishes if either $\\beta_2=0$ or the predictors are orthogonal.",
-         "unit": ""
+         "unit": "",
+         "alt": [
+          {
+           "stem": "The true model has $\\beta_2=2$, but you fit without $x_2$. With $S_{12}/S_{11}=0.4$, what is the bias of the simple slope on $x_1$?",
+           "answer": 0.8,
+           "f": "Bias $=\\beta_2\\cdot S_{12}/S_{11}=2\\times 0.4=0.8$. The omitted predictor's effect is routed through the correlation between the two predictors: the surviving slope absorbs whatever share of $x_2$ it can explain. Note it vanishes if either $\\beta_2=0$ or the predictors are orthogonal.",
+           "traps": []
+          },
+          {
+           "stem": "The true model has $\\beta_2=-4$, but you fit without $x_2$. With $S_{12}/S_{11}=0.25$, what is the bias of the simple slope on $x_1$?",
+           "answer": -1.0,
+           "f": "Bias $=\\beta_2\\cdot S_{12}/S_{11}=-4\\times 0.25=-1$. The omitted predictor's effect is routed through the correlation between the two predictors: the surviving slope absorbs whatever share of $x_2$ it can explain. Note it vanishes if either $\\beta_2=0$ or the predictors are orthogonal.",
+           "traps": []
+          }
+         ]
         }
        ],
        "read": "\"The coefficient on $x_1$ holding $x_2$ fixed\" has a mechanical meaning,\nand Frisch-Waugh-Lovell is it: regress $x_1$ on the other predictors, keep the residual\n$\\tilde x$, and $\\hat\\beta_1$ is the simple regression of $Y$ on that residual. So a\nmultiple-regression coefficient is a simple regression on the part of its predictor\nnothing else explains. Two corollaries fall out: adding to $x$ any vector already in the\nother predictors' span leaves $\\hat\\beta_x$ unchanged, and for a single added predictor\nthe partial $F$ equals $t^2$.\n\nWhat it costs to omit one: if the true model has $\\beta_2$ and you drop $x_2$, the\nsurviving slope absorbs whatever share of it the predictors share. Worked: $\\beta_2=3$\nwith $S_{12}/S_{11}=0.5$ gives a bias of $3\\times0.5=1.5$. It vanishes only if\n$\\beta_2=0$ or the predictors are orthogonal.\n\nA last trap: adjusted $R^2$ rises whenever the added predictor has $|t|>1$ — a far weaker\nbar than significance.",
@@ -16055,7 +16149,21 @@ const EMBEDDED={
          "src": "stats200/authored:collinearity",
          "tag": "compute",
          "f": "$\\operatorname{Var}\\hat\\beta_1=\\sigma^2/\\|\\tilde x_1\\|^2$ and $\\|\\tilde x_1\\|^2=\\|x_1-\\bar x_1\\|^2(1-R^2_{x_1})$, so the inflation is $1/(1-0.9)=10$ — the standard error is $\\sqrt{10}\\approx3.2$ times larger.",
-         "unit": ""
+         "unit": "",
+         "alt": [
+          {
+           "stem": "Regressing $x_1$ on the other predictors gives $R^2_{x_1}=0.8$. By what factor is $\\operatorname{Var}\\hat\\beta_1$ larger than it would be if $x_1$ were orthogonal to them?",
+           "answer": 5.0,
+           "f": "$\\operatorname{Var}\\hat\\beta_1=\\sigma^2/\\|\\tilde x_1\\|^2$ and $\\|\\tilde x_1\\|^2=\\|x_1-\\bar x_1\\|^2(1-R^2_{x_1})$, so the inflation is $1/(1-0.8)=5$ — the standard error is $\\sqrt{5}\\approx2.2$ times larger.",
+           "traps": []
+          },
+          {
+           "stem": "Regressing $x_1$ on the other predictors gives $R^2_{x_1}=0.95$. By what factor is $\\operatorname{Var}\\hat\\beta_1$ larger than it would be if $x_1$ were orthogonal to them?",
+           "answer": 20.0,
+           "f": "$\\operatorname{Var}\\hat\\beta_1=\\sigma^2/\\|\\tilde x_1\\|^2$ and $\\|\\tilde x_1\\|^2=\\|x_1-\\bar x_1\\|^2(1-R^2_{x_1})$, so the inflation is $1/(1-0.95)=20$ — the standard error is $\\sqrt{20}\\approx4.5$ times larger.",
+           "traps": []
+          }
+         ]
         },
         {
          "id": "re-collin-yhat",
