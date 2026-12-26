@@ -6410,6 +6410,14 @@ function numSlip(q, a){
     return {what: "close to the answer, but outside its tolerance (±" + t + ")", why: "Usually an intermediate value rounded too early."};
   return null;
 }
+/* "Second time you have given this answer": one wrong pick is a slip until it recurs, so
+   nothing below 2. `n` is answer()'s count from it.miss AT THE TIME of answering (stored on
+   the entry as missN), so an exam's held review says what was true when it was answered. */
+function againLine(n, id){
+  if(!(n>=2)) return "";
+  return `<div class="fb cocky again"${id?` id="${id}"`:""}><b>${n===2?"Second":n===3?"Third":n+"th"} time you have given this answer.</b>
+     One you return to is a belief, not a slip &mdash; it is on "What you keep missing".</div>`;
+}
 function slipLine(q, a){
   const s = numSlip(q, a);
   return s ? `Your ${a} is ${s.what}. ${s.why} ` : "";
@@ -6518,6 +6526,7 @@ function answer(q,a){
       const k="t"+sl.trap; it.miss[k] = (it.miss[k]||0) + 1; missN=it.miss[k]; save();
     }
   }
+  entry.missN = missN;             // read by the results review, which an exam holds back to
   /* THE PREDICTION, SCORED. Read once, here, from a value set before any of this ran --
      which is the entire reason the control sits above the options rather than beside the
      "I guessed" toggle. */
@@ -6590,8 +6599,7 @@ function answer(q,a){
      for someone who opens it; the answer that is a repeat is the one place the user is
      certainly looking. Counted from the same it.miss the list reads, so the two agree, and
      only from the second time: one wrong pick is a slip until it recurs. */
-  const again = missN>=2 ? `<div class="fb cocky" id="again"><b>${missN===2?"Second":missN===3?"Third":missN+"th"} time you have given this answer.</b>
-     One you return to is a belief, not a slip &mdash; it is on "What you keep missing".</div>` : "";
+  const again = againLine(missN, "again");
   /* The row becomes the RECORD of what was predicted. Left as live buttons it would
      invite a change after the result is known, which is the hindsight this feature exists
      to get out from under. */
@@ -7196,6 +7204,7 @@ function resultsView(){
          tex(x.q.kind==="mcq" ? x.q.options[x.a].f
             : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. ${slipLine(x.q, x.a)}`)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
+       ${x.ok?"":againLine(x.missN)}
        ${noteOf(x.q.id)?`<p class="src mynote">${noteLine(noteOf(x.q.id))}</p>`:""}
        ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${esc(sess.from[x.q.id].where)}</div>`:""}
        <div class="src">${sess.exam?`Question ${k+1}${typeof x.ms==="number"?` · ${esc(fmtDur(x.ms))}`:""} · `:""}source: ${esc(x.q.src)}</div>
