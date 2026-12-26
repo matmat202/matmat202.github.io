@@ -13766,7 +13766,19 @@ const EMBEDDED={
          "src": "math51/authored:dot-product",
          "tag": "compute",
          "f": "$u\\cdot v=1$, $|u|=|v|=\\sqrt2$, so $\\operatorname{cos}\\theta=\\frac{1}{2}$ and $\\theta=60°$. Answering $45$ takes $\\operatorname{cos}\\theta=\\frac{1}{\\sqrt2}$, dividing by only one length. Answering 90 confuses 'they share a zero coordinate' with 'perpendicular': the dot product is 1, not 0.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 45.0,
+           "what": "cos θ = 1/√2, dividing by only one length",
+           "why": "cos θ = u·v / (|u||v|) = 1/(√2·√2) = 1/2."
+          },
+          {
+           "v": 90,
+           "what": "a right angle",
+           "why": "Perpendicular means u·v = 0, and here u·v = 1."
+          }
+         ]
         },
         {
          "id": "m51-dot-proj",
@@ -13777,7 +13789,19 @@ const EMBEDDED={
          "src": "math51/authored:projection",
          "tag": "compute",
          "f": "$\\frac{a\\cdot b}{a\\cdot a}=\\frac{3+8}{1+4}=\\frac{11}{5}$, so the projection is $\\frac{11}{5}(1,2)=(2.2,4.4)$. Dividing by $b\\cdot b=25$ instead gives $0.44$, the slip of dividing by the wrong vector. Answering $1.32$ projects $a$ onto $b$, the reverse problem.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.44,
+           "what": "a·b divided by b·b",
+           "why": "Projecting onto a divides by a·a = 5."
+          },
+          {
+           "v": 1.32,
+           "what": "the projection of a onto b",
+           "why": "The question projects b onto a."
+          }
+         ]
         },
         {
          "id": "m51-dot-proj-formula",
@@ -13954,7 +13978,19 @@ const EMBEDDED={
          "src": "math51/authored:rank",
          "tag": "compute",
          "f": "Row 2 minus twice row 1 is zero. Row 3 minus row 1 is $(0,-2,-2)$. Two nonzero rows remain: rank 2. Answering 3 counts rows. Answering 1 notices that row 2 copies row 1 but misses that row 3 is genuinely new.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "the number of rows",
+           "why": "Row 2 is twice row 1: count the nonzero rows after elimination."
+          },
+          {
+           "v": 1,
+           "what": "the rank with row 3 missed",
+           "why": "Row 3 is not a multiple of row 1."
+          }
+         ]
         },
         {
          "id": "m51-rr-solve",
@@ -13965,7 +14001,19 @@ const EMBEDDED={
          "src": "math51/authored:row-reduction",
          "tag": "compute",
          "f": "Subtract 3 times the first equation from the second: $-2y=-4$, so $y=2$, and then $x=1$. Answering 1 reports $x$. Answering $-2$ drops the sign on both sides of $-2y=-4$ on only one of them.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "the value of x, not y",
+           "why": "Back-substitute once more: the question asks for y."
+          },
+          {
+           "v": -2,
+           "what": "a sign dropped on one side of −2y = −4",
+           "why": "−2y = −4 gives y = +2."
+          }
+         ]
         },
         {
          "id": "m51-rr-count",
@@ -14147,7 +14195,14 @@ const EMBEDDED={
          "src": "math51/authored:matrix-product",
          "tag": "compute",
          "f": "Row 2 of $A$ dotted with column 1 of $B$: $(3,4)\\cdot(0,1)=4$. $AB$ has rows $(2,1),(4,3)$: $B$ swaps the columns of $A$. Answering 1 computes $BA$, rows $(3,4),(1,2)$, which swaps the rows instead.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "the entry of BA",
+           "why": "Order matters: AB is row 2 of A dotted with column 1 of B."
+          }
+         ]
         },
         {
          "id": "m51-mx-inv",
@@ -14158,7 +14213,19 @@ const EMBEDDED={
          "src": "math51/authored:inverse",
          "tag": "compute",
          "f": "$\\operatorname{det}A=6-5=1$. Swap the diagonal, negate the off-diagonal: $A^{-1}$ has rows $(3,-1),(-5,2)$, so the entry is $-5$. Answering $5$ forgets to negate. Answering $-1$ reads the wrong off-diagonal slot.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 5,
+           "what": "the entry without its sign",
+           "why": "The off-diagonal entries are negated: −5."
+          },
+          {
+           "v": -1,
+           "what": "the other off-diagonal slot",
+           "why": "Row 2, column 1 of A⁻¹ is −c/det = −5."
+          }
+         ]
         },
         {
          "id": "m51-mx-inv-prod",
@@ -14333,7 +14400,19 @@ const EMBEDDED={
          "src": "math51/authored:determinant",
          "tag": "compute",
          "f": "Expand along row 1, using its zero: $2(3\\cdot2-2\\cdot1)-0+1(1\\cdot1-3\\cdot1)=2\\cdot4+(-2)=6$. Answering 10 drops the alternating sign and adds $+2$ for the last cofactor. Answering 8 stops after the first term.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 10,
+           "what": "the last cofactor with its sign flipped",
+           "why": "Cofactor signs alternate: + − +, so the last term is 1·(1·1 − 3·1) = −2."
+          },
+          {
+           "v": 8,
+           "what": "the first term of the expansion alone",
+           "why": "Add the third term too."
+          }
+         ]
         },
         {
          "id": "m51-det-scale",
@@ -14344,7 +14423,14 @@ const EMBEDDED={
          "src": "math51/authored:determinant-rules",
          "tag": "compute",
          "f": "$2A$ doubles every one of the 3 rows, and each doubled row doubles the determinant: $2^3\\cdot3=24$. Answering 6 treats $\\operatorname{det}$ as linear in the whole matrix; it is linear in each ROW separately.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 6,
+           "what": "2·det A, det treated as linear",
+           "why": "Each of the 3 rows doubles: 2³·3."
+          }
+         ]
         },
         {
          "id": "m51-det-area",
@@ -14355,7 +14441,19 @@ const EMBEDDED={
          "src": "math51/authored:determinant-area",
          "tag": "compute",
          "f": "$|\\operatorname{det}|$ of the matrix with those columns: $|3\\cdot2-1\\cdot1|=5$. Answering 7 adds the cross term, $ad+bc$. Answering $2.5$ halves it, which is the triangle on the same two sides.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 7,
+           "what": "ad + bc, the cross term added",
+           "why": "The determinant subtracts the cross term: ad − bc."
+          },
+          {
+           "v": 2.5,
+           "what": "the triangle's area",
+           "why": "The parallelogram is twice the triangle."
+          }
+         ]
         },
         {
          "id": "m51-det-rule",
@@ -14511,7 +14609,14 @@ const EMBEDDED={
          "src": "math51/authored:rank-nullity",
          "tag": "compute",
          "f": "Row 3 is row 1 plus row 2, so the rank is 2 (pivots in columns 1 and 3). Rank-nullity: $5-2=3$, one basis vector per free variable ($x_2,x_4,x_5$). Answering 2 reports the rank. Answering 0 assumes a matrix with more columns than rows can be one-to-one; it never can.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "the rank of A",
+           "why": "Nullity = columns − rank = 5 − 2."
+          }
+         ]
         },
         {
          "id": "m51-ss-dim",
@@ -14522,7 +14627,19 @@ const EMBEDDED={
          "src": "math51/authored:dimension",
          "tag": "compute",
          "f": "$(1,1,2)$ is the sum of the first two, and $(2,1,3)$ is twice the first plus the second. Only the first two are independent: dimension 2. Answering 4 counts vectors. Answering 3 assumes four vectors in $ℝ^3$ must span it all.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 4,
+           "what": "the number of vectors",
+           "why": "Two are combinations of the first two."
+          },
+          {
+           "v": 3,
+           "what": "the dimension of ℝ³",
+           "why": "Four vectors need not span ℝ³: only two here are independent."
+          }
+         ]
         },
         {
          "id": "m51-ss-basis",
@@ -14705,7 +14822,19 @@ const EMBEDDED={
          "src": "math51/authored:eigenvalues",
          "tag": "compute",
          "f": "Trace 7, determinant $12-2=10$: $\\lambda^2-7\\lambda+10=(\\lambda-5)(\\lambda-2)$, so 5. Answering 4 reads the diagonal, which works only for triangular matrices. Answering 7 reports the trace, the SUM of the eigenvalues.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 4,
+           "what": "a diagonal entry",
+           "why": "Diagonal entries are eigenvalues only of a triangular matrix."
+          },
+          {
+           "v": 7,
+           "what": "the trace",
+           "why": "The trace is the SUM of the eigenvalues, 5 + 2."
+          }
+         ]
         },
         {
          "id": "m51-eig-sum",
@@ -14715,8 +14844,20 @@ const EMBEDDED={
          "tol": 0.01,
          "src": "math51/authored:eigenvalues",
          "tag": "compute",
-         "f": "$A$ is upper triangular, so its eigenvalues are the diagonal entries $2,-1,4$, summing to $5$ (the trace, as always). Answering $-8$ gives their product, the determinant. Answering 22 sums every entry.",
-         "unit": ""
+         "f": "$A$ is upper triangular, so its eigenvalues are the diagonal entries $2,-1,4$, summing to $5$ (the trace, as always). Answering $-8$ gives their product, the determinant. Answering 20 sums every entry.",
+         "unit": "",
+         "traps": [
+          {
+           "v": -8,
+           "what": "the product, the determinant",
+           "why": "The SUM is the trace."
+          },
+          {
+           "v": 20,
+           "what": "the sum of every entry",
+           "why": "Only the diagonal: the trace."
+          }
+         ]
         },
         {
          "id": "m51-eig-diag",
@@ -14907,8 +15048,25 @@ const EMBEDDED={
          "tol": 0.01,
          "src": "math51/authored:matrix-powers",
          "tag": "compute",
-         "f": "Eigenvalues 1 and 2, eigenvectors $(1,0)$ and $(1,1)$. Diagonalizing gives $A^k$ with rows $(1,2^k-1),(0,2^k)$, so $2^5-1=31$. Answering 5 raises entrywise ($1^5=1$ on the diagonal is right, but the corner is not $1^5$ either). Answering 32 reads the other diagonal entry.",
-         "unit": ""
+         "f": "Eigenvalues 1 and 2, eigenvectors $(1,0)$ and $(1,1)$. Diagonalizing gives $A^k$ with rows $(1,2^k-1),(0,2^k)$, so $2^5-1=31$. Answering 1 raises entrywise ($1^5=1$ on the diagonal is right, but the corner is not $1^5$). Answering 5 is the corner of the shear with rows $(1,1),(0,1)$, which ignores the 2 on the diagonal. Answering 32 reads the other diagonal entry.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "the corner raised entrywise",
+           "why": "Powers of a matrix are not entrywise powers."
+          },
+          {
+           "v": 5,
+           "what": "the corner of the shear (1, 1), (0, 1) to the 5th",
+           "why": "The 2 on the diagonal compounds: 2⁵ − 1."
+          },
+          {
+           "v": 32,
+           "what": "the other diagonal entry",
+           "why": "The question asks for row 1, column 2."
+          }
+         ]
         },
         {
          "id": "m51-dg-quad",
@@ -14919,7 +15077,19 @@ const EMBEDDED={
          "src": "math51/authored:quadratic-forms",
          "tag": "compute",
          "f": "The form is $x^{\\top}Ax$ with $A$ rows $(3,1),(1,3)$ (the $2xy$ splits as 1 and 1). Eigenvalues 4 and 2, so the max on the unit circle is 4, at $(1,1)/\\sqrt2$. Answering 5 puts the full 2 off the diagonal of $A$. Answering 3 reads a diagonal entry, the value at $(1,0)$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 5,
+           "what": "the eigenvalue with the full 2 off the diagonal",
+           "why": "2xy splits as 1 and 1 in a symmetric matrix."
+          },
+          {
+           "v": 3,
+           "what": "a diagonal entry, the value at (1, 0)",
+           "why": "The maximum is the top eigenvalue, at (1, 1)/√2."
+          }
+         ]
         },
         {
          "id": "m51-dg-which",
@@ -15129,7 +15299,19 @@ const EMBEDDED={
          "src": "math51/authored:directional-derivative",
          "tag": "compute",
          "f": "$∇f=(2xy,x^2+3y^2)=(4,13)$ at $(1,2)$. The unit direction is $(0.6,0.8)$, so $D_uf=2.4+10.4=12.8$. Answering 64 dots with $(3,4)$ itself, forgetting to normalise. Answering $13.6$ gives the steepest rate, in the gradient's own direction.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 64,
+           "what": "∇f dotted with (3, 4) unnormalised",
+           "why": "Divide (3, 4) by its length 5."
+          },
+          {
+           "v": 13.601471,
+           "what": "|∇f|, the steepest rate",
+           "why": "That is along ∇f, not along (3, 4)."
+          }
+         ]
         },
         {
          "id": "m51-pd-max",
@@ -15140,7 +15322,19 @@ const EMBEDDED={
          "src": "math51/authored:gradient",
          "tag": "compute",
          "f": "The maximum is $|∇f|=\\sqrt{4^2+13^2}=\\sqrt{185}\\approx13.60$, attained along the gradient. Answering 17 adds the components; answering 13 takes the larger one.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 17,
+           "what": "the components added",
+           "why": "The length is √(4² + 13²)."
+          },
+          {
+           "v": 13,
+           "what": "the larger component",
+           "why": "The length is √(4² + 13²)."
+          }
+         ]
         },
         {
          "id": "m51-pd-level",
@@ -15315,7 +15509,19 @@ const EMBEDDED={
          "src": "math51/authored:chain-rule",
          "tag": "compute",
          "f": "At $t=1$: $x=1$, $y=4$. $f_x=y^2=16$, $f_y=2xy=8$, $x'=2t=2$, $y'=3$. So $16\\cdot2+8\\cdot3=56$. Answering 32 keeps only the path through $x$; answering 24 only the path through $y$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 32,
+           "what": "only the path through x",
+           "why": "Add the path through y: f_y·y′ = 8·3."
+          },
+          {
+           "v": 24,
+           "what": "only the path through y",
+           "why": "Add the path through x: f_x·x′ = 16·2."
+          }
+         ]
         },
         {
          "id": "m51-ch-jac",
@@ -15325,8 +15531,20 @@ const EMBEDDED={
          "tol": 0.01,
          "src": "math51/authored:jacobian",
          "tag": "compute",
-         "f": "$DF$ has rows $(2u,-2v),(2v,2u)$, which at $(1,2)$ is $(2,-4),(4,2)$. $\\operatorname{det}=4+16=20$. Answering $-12$ computes $4-16$, dropping the sign inside $-(-4)(4)$. Answering 4 reports $|DF|$'s top-left entry.",
-         "unit": ""
+         "f": "$DF$ has rows $(2u,-2v),(2v,2u)$, which at $(1,2)$ is $(2,-4),(4,2)$. $\\operatorname{det}=4+16=20$. Answering $-12$ computes $4-16$, dropping the sign inside $-(-4)(4)$. Answering 2 reports a single entry of $DF$, not its determinant.",
+         "unit": "",
+         "traps": [
+          {
+           "v": -12,
+           "what": "4 − 16, a sign dropped",
+           "why": "det = 2·2 − (−4)(4) = 4 + 16."
+          },
+          {
+           "v": 2,
+           "what": "a single entry of DF",
+           "why": "The area factor is |det DF|."
+          }
+         ]
         },
         {
          "id": "m51-ch-terms",
@@ -15494,7 +15712,14 @@ const EMBEDDED={
          "src": "math51/authored:critical-points",
          "tag": "compute",
          "f": "$∇f=(3x^2-3,2y)=0$ at $(\\pm1,0)$. At $(1,0)$, $D=6\\cdot2-0=12>0$ with $f_{xx}=6>0$: a local min, $f=1-3=-2$. Answering 2 evaluates the other critical point, $(-1,0)$, which is a saddle ($D=-12$).",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "f at (−1, 0), the saddle",
+           "why": "D = −12 there; the minimum is at (1, 0)."
+          }
+         ]
         },
         {
          "id": "m51-op-hess",
@@ -15505,7 +15730,14 @@ const EMBEDDED={
          "src": "math51/authored:hessian",
          "tag": "compute",
          "f": "$f_{xx}=2$, $f_{yy}=2$, $f_{xy}=4$: $D=4-16=-12$, so the origin is a saddle. Answering 0 uses $f_{xy}=2$, halving the cross term (that is the off-diagonal of the quadratic form's matrix, not the second derivative). Answering 20 adds instead of subtracting.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 20,
+           "what": "f_xx f_yy + f_xy²",
+           "why": "D SUBTRACTS f_xy²: 4 − 16."
+          }
+         ]
         },
         {
          "id": "m51-op-fxx",
@@ -15676,7 +15908,19 @@ const EMBEDDED={
          "src": "math51/authored:lagrange",
          "tag": "compute",
          "f": "$(y,x)=\\lambda(1,2)$ gives $y=\\lambda$, $x=2\\lambda$; then $4\\lambda=8$, so $\\lambda=2$ and $(x,y)=(4,2)$, giving $8$. Answering 16 takes $x=y=4$, which violates the constraint ($4+8\\neq8$). Answering 2 reports $\\lambda$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 16,
+           "what": "x = y = 4, off the constraint",
+           "why": "4 + 2·4 ≠ 8: the optimum is (4, 2)."
+          },
+          {
+           "v": 2,
+           "what": "λ, not the value",
+           "why": "The question asks for the maximum of xy."
+          }
+         ]
         },
         {
          "id": "m51-lg-dist",
@@ -15687,7 +15931,14 @@ const EMBEDDED={
          "src": "math51/authored:lagrange",
          "tag": "compute",
          "f": "$(2x,2y)=\\lambda(3,4)$ makes $(x,y)$ a multiple of $(3,4)$: $(x,y)=s(3,4)$ with $25s=10$, $s=0.4$, the point $(1.2,1.6)$. Then $1.44+2.56=4$, the squared distance from the origin to the line. Answering 2 gives the distance itself, not its square.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.0,
+           "what": "the distance itself",
+           "why": "x² + y² is the SQUARED distance."
+          }
+         ]
         },
         {
          "id": "m51-lg-lambda",
@@ -15698,7 +15949,19 @@ const EMBEDDED={
          "src": "math51/authored:multiplier-meaning",
          "tag": "compute",
          "f": "That rate is the multiplier: $\\lambda=2$. Check directly: the optimum is $x=\\frac{c}{2}$, $y=\\frac{c}{4}$, so $V(c)=\\frac{c^2}{8}$ and $V'(8)=2$. Answering 1 assumes each unit of $c$ adds one unit of value. Answering 8 reports the value, not its rate.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "one unit of value per unit of c",
+           "why": "The rate is the multiplier λ = 2."
+          },
+          {
+           "v": 8,
+           "what": "the value, not its rate",
+           "why": "The rate is dV/dc, which is the multiplier λ."
+          }
+         ]
         },
         {
          "id": "m51-lg-cond",
@@ -15874,8 +16137,20 @@ const EMBEDDED={
          "tol": 0.01,
          "src": "math51/authored:least-squares",
          "tag": "compute",
-         "f": "$A^{\\top}A$ has rows $(4,6),(6,14)$ (count, $\\sum x$; $\\sum x$, $\\sum x^2$) and $A^{\\top}b=(12,24)$ ($\\sum y$, $\\sum xy$). Multiply the first equation by 1.5 and subtract: $5m=6$, so $m=1.2$ and $c=1.2$. Answering $1.33$ joins the two end points, ignoring the middle two. Answering 1 or 2 reads a single step between neighbours.",
-         "unit": ""
+         "f": "$A^{\\top}A$ has rows $(4,6),(6,14)$ (count, $\\sum x$; $\\sum x$, $\\sum x^2$) and $A^{\\top}b=(12,24)$ ($\\sum y$, $\\sum xy$). Multiply the first equation by 1.5 and subtract: $5m=6$, so $m=1.2$ and $c=1.2$. Answering $1.33$ joins the two end points, ignoring the middle two. Answering 2 reads a single step between neighbours, and the middle step is flat.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.333333,
+           "what": "the slope through the two end points",
+           "why": "Least squares uses all four points: (AᵀA)x̂ = Aᵀb."
+          },
+          {
+           "v": 2,
+           "what": "a single step between neighbours",
+           "why": "Least squares uses all four points."
+          }
+         ]
         },
         {
          "id": "m51-ls-scalar",
@@ -15886,7 +16161,19 @@ const EMBEDDED={
          "src": "math51/authored:least-squares",
          "tag": "compute",
          "f": "$A$ is a column of ones, so $A^{\\top}A=3$ and $A^{\\top}b=9$: $\\hat x=3$, the MEAN. Answering 2 gives the median, which minimises the sum of ABSOLUTE errors, not squared ones. Answering 9 stops at $A^{\\top}b$ without dividing by $A^{\\top}A$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "the median",
+           "why": "Squared error is minimised by the MEAN."
+          },
+          {
+           "v": 9,
+           "what": "Aᵀb, not divided by AᵀA",
+           "why": "x̂ = Aᵀb / AᵀA = 9/3."
+          }
+         ]
         },
         {
          "id": "m51-ls-perp",
@@ -16065,7 +16352,19 @@ const EMBEDDED={
          "src": "math51/authored:steady-state",
          "tag": "compute",
          "f": "$P$ has rows $(0.8,0.3),(0.2,0.7)$. $(P-I)q=0$ reads $-0.2q_A+0.3q_B=0$, so $q_A=1.5q_B$, and $q_A+q_B=1$ gives $q_A=0.6$. Answering 0.8 reports A's staying rate, a column entry, not the balance. Answering 0.5 assumes symmetry the chain does not have: A loses bikes faster than B does.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.8,
+           "what": "A's staying rate",
+           "why": "Balance the flows: 0.2 q_A = 0.3 q_B."
+          },
+          {
+           "v": 0.5,
+           "what": "an even split",
+           "why": "The chain is not symmetric: A loses bikes faster."
+          }
+         ]
         },
         {
          "id": "m51-mk-rate",
@@ -16076,7 +16375,24 @@ const EMBEDDED={
          "src": "math51/authored:steady-state",
          "tag": "compute",
          "f": "The eigenvalues sum to the trace, $0.8+0.7=1.5$, and one is 1, so the other is $0.5$: the part of $x_k$ along the second eigenvector halves every day. Answering 0.7 or 0.8 reads a diagonal entry. Answering 1.5 is the trace itself.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.7,
+           "what": "a diagonal entry",
+           "why": "The rate is the second eigenvalue, trace − 1."
+          },
+          {
+           "v": 0.8,
+           "what": "a diagonal entry",
+           "why": "The rate is the second eigenvalue, trace − 1."
+          },
+          {
+           "v": 1.5,
+           "what": "the trace",
+           "why": "One eigenvalue is 1; the other is 1.5 − 1."
+          }
+         ]
         },
         {
          "id": "m51-mk-one",
@@ -16263,7 +16579,19 @@ const EMBEDDED={
          "src": "math51/authored:pca",
          "tag": "compute",
          "f": "Trace 9, determinant $18-4=14$: $\\lambda^2-9\\lambda+14=(\\lambda-7)(\\lambda-2)$. PC1 carries $\\lambda_1=7$ of the total $9$, so $\\frac79\\approx0.778$. Answering $0.667$ divides the larger VARIANCE, 6, by the total, ignoring the covariance. Answering $0.875$ divides 7 by $7+1$ after misfactoring.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.666667,
+           "what": "the larger variance over the total",
+           "why": "PC1 carries the top EIGENVALUE, 7, not 6."
+          },
+          {
+           "v": 0.875,
+           "what": "7/(7 + 1), a misfactored characteristic polynomial",
+           "why": "λ² − 9λ + 14 = (λ − 7)(λ − 2)."
+          }
+         ]
         },
         {
          "id": "m51-pca-slope",
@@ -16274,7 +16602,14 @@ const EMBEDDED={
          "src": "math51/authored:pca",
          "tag": "compute",
          "f": "$S-7I$ has rows $(-1,2),(2,-4)$, so the eigenvector is $(2,1)$ and the slope is $\\frac12$. Answering 2 inverts it, reading the eigenvector as $(1,2)$. Answering $\\frac13$ is the regression slope of $y$ on $x$, $\\frac{2}{6}$: a different line.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "the slope inverted, eigenvector read as (1, 2)",
+           "why": "(S − 7I) has rows (−1, 2), (2, −4): (2, 1)."
+          }
+         ]
         },
         {
          "id": "m51-pca-regress",
@@ -16728,7 +17063,14 @@ const EMBEDDED={
          "src": "math53/authored:newton-cooling",
          "tag": "compute",
          "f": "$T-20=80e^{-kt}$. At $t=10$ the excess has halved, from 80 to 40, so at $t=20$ it halves again to 20, and $T=40$. Answering 20 assumes the drop is linear (40 degrees every 10 minutes); exponential decay halves the EXCESS, not the temperature.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 20,
+           "what": "a LINEAR drop, 40 degrees every 10 minutes",
+           "why": "Cooling is exponential: the EXCESS over 20 halves every 10 minutes."
+          }
+         ]
         },
         {
          "id": "m53-sep-blow",
@@ -16739,7 +17081,14 @@ const EMBEDDED={
          "src": "math53/authored:separable-blowup",
          "tag": "compute",
          "f": "Separate: $y^{-2}dy=dt$, so $-1/y=t+C$. $y(0)=1$ gives $C=-1$, so $y=\\frac{1}{1-t}$ and $y(0.5)=2$. The solution blows up at $t=1$ even though $y^2$ is smooth everywhere: existence is only LOCAL. Answering $1.5$ (from $y=1+t$) treats the right side as the constant $y(0)^2$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.5,
+           "what": "y = 1 + t, the slope frozen at y(0)² = 1",
+           "why": "The slope is y², which grows with y: separate and integrate."
+          }
+         ]
         },
         {
          "id": "m53-lin-t",
@@ -16931,7 +17280,14 @@ const EMBEDDED={
          "src": "math53/authored:euler-method",
          "tag": "compute",
          "f": "$y_1=1+0.5\\cdot1=1.5$, then $y_2=1.5+0.5\\cdot1.5=2.25$. The true value is $e\\approx2.718$: Euler undershoots a convex solution because each tangent line lies below the curve.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.718282,
+           "what": "the EXACT value e, not Euler's estimate",
+           "why": "The question asks for the two-step Euler estimate, which undershoots."
+          }
+         ]
         },
         {
          "id": "m53-exact-F",
@@ -17171,7 +17527,14 @@ const EMBEDDED={
          "src": "math53/authored:wronskian",
          "tag": "compute",
          "f": "$W=e^{2t}\\cdot3e^{3t}-2e^{2t}\\cdot e^{3t}=e^{5t}$, so $W(0)=1$. Getting $-1$ means the order was reversed ($y_1'y_2-y_1y_2'$). The sign does not affect independence, but it matters later in variation of parameters.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": -1,
+           "what": "the Wronskian taken in the other order, y₁′y₂ − y₁y₂′",
+           "why": "W = y₁y₂′ − y₁′y₂."
+          }
+         ]
         },
         {
          "id": "m53-cplx-ivp",
@@ -17182,7 +17545,14 @@ const EMBEDDED={
          "src": "math53/authored:complex-roots-ivp",
          "tag": "compute",
          "f": "Roots $-1\\pm2i$, so $y=e^{-t}(c_1\\operatorname{cos}2t+c_2\\operatorname{sin}2t)$. $y(0)=1$ gives $c_1=1$. Differentiating, $y'(0)=-c_1+2c_2=0$, so $c_2=\\tfrac12$. Then $y(0.5)=e^{-0.5}(\\operatorname{cos}1+\\tfrac12\\operatorname{sin}1)\\approx0.583$. If you got $0.328$, you set $c_2=0$ from $y'(0)=0$: the decay factor $e^{-t}$ also has a derivative, so $y'(0)$ is not just $2c_2$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.32771,
+           "what": "the answer with c₂ = 0",
+           "why": "y′(0) also differentiates e^(−t): −c₁ + 2c₂ = 0, so c₂ = ½."
+          }
+         ]
         },
         {
          "id": "m53-rep-ivp",
@@ -17193,7 +17563,14 @@ const EMBEDDED={
          "src": "math53/authored:repeated-roots-ivp",
          "tag": "compute",
          "f": "Double root $-2$, so $y=(c_1+c_2t)e^{-2t}$. $y(0)=1$ gives $c_1=1$, and $y'(0)=c_2-2c_1=0$ gives $c_2=2$. So $y=(1+2t)e^{-2t}$ and $y(1)=3e^{-2}\\approx0.406$. Getting $0.135$ means $c_2=0$: the same trap as reading $y'(0)$ off one term only.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.135335,
+           "what": "the answer with c₂ = 0",
+           "why": "y′(0) also differentiates e^(−2t): c₂ − 2c₁ = 0, so c₂ = 2."
+          }
+         ]
         },
         {
          "id": "m53-crit",
@@ -17204,7 +17581,14 @@ const EMBEDDED={
          "src": "math53/authored:damping",
          "tag": "compute",
          "f": "Critical damping is the repeated-root case: the discriminant $c^2-4\\cdot1\\cdot9$ is zero, so $c=6$. Below 6 the roots are complex and the mass oscillates while it decays; above 6 they are real and distinct, and it creeps back without oscillating. Answering 3 takes $\\sqrt{k}$ for $2\\sqrt{mk}$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3.0,
+           "what": "√k, where critical damping needs 2√(mk)",
+           "why": "The discriminant c² − 4·9 is zero at c = 6."
+          }
+         ]
         },
         {
          "id": "m53-why-t",
@@ -17325,7 +17709,14 @@ const EMBEDDED={
          "src": "math53/authored:undetermined-coefficients",
          "tag": "compute",
          "f": "Try $y_p=A$. Then $y_p'=y_p''=0$, so $2A=4$ and $A=2$. Answering 4 forgets that the coefficient of $y$ is 2.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 4,
+           "what": "the forcing itself",
+           "why": "The y term carries a 2: 2A = 4."
+          }
+         ]
         },
         {
          "id": "m53-yp-exp",
@@ -17514,7 +17905,14 @@ const EMBEDDED={
          "src": "math53/authored:laplace-table",
          "tag": "compute",
          "f": "$\\mathrm{L}\\{\\operatorname{sin}bt\\}=\\frac{b}{s^2+b^2}=\\frac{3}{16+9}=0.12$. Using $\\frac{s}{s^2+b^2}$ (the cosine entry) gives 0.16.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.16,
+           "what": "s/(s² + b²), the COSINE entry",
+           "why": "L{sin bt} = b/(s² + b²)."
+          }
+         ]
         },
         {
          "id": "m53-lap-inv",
@@ -17601,7 +17999,14 @@ const EMBEDDED={
          "src": "math53/authored:laplace-shift",
          "tag": "compute",
          "f": "$\\mathrm{L}\\{t\\}=\\frac1{s^2}$, and multiplying by $e^{t}$ shifts $s\\to s-1$, giving $\\frac{1}{(s-1)^2}=\\frac14$ at $s=3$. Shifting the wrong way, $\\frac1{(s+1)^2}$, gives $0.0625$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.0625,
+           "what": "the shift taken the wrong way, 1/(s + 1)²",
+           "why": "Multiplying by e^(at) moves s to s − a."
+          }
+         ]
         },
         {
          "id": "m53-lap-step",
@@ -17744,7 +18149,14 @@ const EMBEDDED={
          "src": "math53/authored:determinant",
          "tag": "compute",
          "f": "$\\operatorname{det}A=ad-bc=3\\cdot2-1\\cdot4=2$. Answering 10 adds the cross term ($ad+bc$) instead of subtracting it.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 10,
+           "what": "ad + bc, the cross term added",
+           "why": "The determinant SUBTRACTS the cross term: ad − bc."
+          }
+         ]
         },
         {
          "id": "m53-eig",
@@ -17755,7 +18167,14 @@ const EMBEDDED={
          "src": "math53/authored:eigenvalues",
          "tag": "compute",
          "f": "$\\lambda^2-(\\operatorname{tr}A)\\lambda+\\operatorname{det}A=\\lambda^2-2\\lambda-3=(\\lambda-3)(\\lambda+1)$, so the eigenvalues are 3 and $-1$. The diagonal entries (1 and 1) are the eigenvalues only for a triangular matrix.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "a diagonal entry",
+           "why": "Diagonal entries are the eigenvalues only of a triangular matrix."
+          }
+         ]
         },
         {
          "id": "m53-defective",
@@ -17835,7 +18254,14 @@ const EMBEDDED={
          "src": "math53/authored:system-ivp",
          "tag": "compute",
          "f": "From the reading, $x=c_1e^{3t}(1,1)+c_2e^{-t}(1,-1)$. At $t=0$: $c_1+c_2=2$ and $c_1-c_2=0$, so $c_1=c_2=1$. Then $x_1=e^{3t}+e^{-t}$ and $x_1(0.5)=e^{1.5}+e^{-0.5}\\approx5.088$. If you got $8.963$ ($2e^{1.5}$), you used $x(0)=(2,0)$ as the coefficients: $c_1,c_2$ come from solving a linear system, since the eigenvectors are not the coordinate axes.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 8.963378,
+           "what": "x(0) used as the coefficients",
+           "why": "The eigenvectors are not the axes: solve c₁ + c₂ = 2, c₁ − c₂ = 0."
+          }
+         ]
         },
         {
          "id": "m53-freq",
@@ -17846,7 +18272,19 @@ const EMBEDDED={
          "src": "math53/authored:complex-eigenvalues",
          "tag": "compute",
          "f": "$T=2$ and $D=1+4=5$, so $\\lambda=\\frac{2\\pm\\sqrt{4-20}}{2}=1\\pm2i$: $\\alpha=1$ (the spiral grows) and $\\beta=2$. Answering 4 takes $\\sqrt{16}$ without the halving; answering 1 reads off the real part.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 4.0,
+           "what": "√16 without the halving",
+           "why": "λ = (T ± √(T² − 4D))/2."
+          },
+          {
+           "v": 1,
+           "what": "the real part α",
+           "why": "β is the IMAGINARY part of 1 ± 2i."
+          }
+         ]
         }
        ],
        "teach": [
@@ -18123,7 +18561,14 @@ const EMBEDDED={
          "src": "math53/authored:node-dominant",
          "tag": "compute",
          "f": "$T=-5$, $D=4+2=6$, so $\\lambda^2+5\\lambda+6=0$ gives $\\lambda=-2,-3$. Both modes decay, but $e^{-3t}$ dies faster, so trajectories enter the origin along the eigenvector of $-2$, the eigenvalue CLOSEST to zero. Answering $-3$ picks the larger magnitude, which is the mode that disappears first.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": -3,
+           "what": "the eigenvalue of larger magnitude",
+           "why": "e^(−3t) dies first; the one closest to zero dominates."
+          }
+         ]
         },
         {
          "id": "m53-jac-det",
@@ -18309,7 +18754,24 @@ const EMBEDDED={
          "src": "math53/authored:fourier-coefficients",
          "tag": "compute",
          "f": "By parts: $\\int_{-\\pi}^{\\pi}x\\operatorname{sin}(nx)\\,dx=[-\\frac{x\\operatorname{cos}(nx)}{n}]_{-\\pi}^{\\pi}+\\frac1n\\int_{-\\pi}^{\\pi}\\operatorname{cos}(nx)\\,dx=-\\frac{2\\pi\\operatorname{cos}(n\\pi)}{n}$, so $b_n=\\frac{2(-1)^{n+1}}{n}$ and $b_3=\\frac23\\approx0.667$. Answering $-0.667$ drops a sign in the boundary term. Answering 2.094 forgets the $\\frac1\\pi$ in front. Answering 0.212 divides by $\\pi$ twice.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": -0.666667,
+           "what": "the answer with the boundary term's sign dropped",
+           "why": "−cos(3π) = +1, so b₃ = +2/3."
+          },
+          {
+           "v": 2.094395,
+           "what": "the integral without the 1/π in front",
+           "why": "bₙ = (1/π)∫ f sin nx dx."
+          },
+          {
+           "v": 0.212207,
+           "what": "the answer divided by π twice",
+           "why": "The 1/π enters once."
+          }
+         ]
         },
         {
          "id": "m53-fs-sq",
@@ -18320,7 +18782,24 @@ const EMBEDDED={
          "src": "math53/authored:fourier-convergence",
          "tag": "compute",
          "f": "$\\operatorname{sin}\\frac\\pi2=1$ and $\\operatorname{sin}\\frac{3\\pi}2=-1$, so the sum is $\\frac4\\pi(1-\\frac13)=\\frac{8}{3\\pi}\\approx0.849$. Two terms undershoot the true value 1; more terms close the gap away from the jumps. Answering 1 reports $f$ instead of the partial sum. Answering 1.273 stops at one term. Answering 1.698 takes $\\operatorname{sin}\\frac{3\\pi}2$ as $+1$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "f(π/2), not the partial sum",
+           "why": "Two terms only approximate f: add b₁ and b₃·sin(3π/2)."
+          },
+          {
+           "v": 1.27324,
+           "what": "the first term alone",
+           "why": "The partial sum has two terms: add b₃ sin(3π/2)."
+          },
+          {
+           "v": 1.697653,
+           "what": "sin(3π/2) taken as +1",
+           "why": "sin(3π/2) = −1, so b₃ enters with a minus."
+          }
+         ]
         },
         {
          "id": "m53-fs-jump",
@@ -18470,7 +18949,19 @@ const EMBEDDED={
          "src": "math53/authored:heat-equation",
          "tag": "compute",
          "f": "Each mode decays on its own: $u=3e^{-t}\\operatorname{sin}x+e^{-4t}\\operatorname{sin}(2x)$. At $x=\\frac\\pi2$, $\\operatorname{sin}(2x)=\\operatorname{sin}\\pi=0$, so $u=3e^{-1}\\approx1.104$. Answering 3 forgets the decay. Answering 1.122 adds $e^{-4}$, forgetting that the second mode vanishes at the midpoint.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "the starting value, with no decay",
+           "why": "Mode n decays as e^(−n²t): 3e^(−1)."
+          },
+          {
+           "v": 1.121954,
+           "what": "the second mode added in",
+           "why": "sin(2·π/2) = sin π = 0: that mode vanishes at the midpoint."
+          }
+         ]
         },
         {
          "id": "m53-ht-half",
@@ -18481,7 +18972,19 @@ const EMBEDDED={
          "src": "math53/authored:heat-equation",
          "tag": "compute",
          "f": "$\\lambda=(\\frac\\pi\\pi)^2=1$, so $u=e^{-0.5t}\\operatorname{sin}x$. $e^{-0.5t}=\\frac12$ gives $t=2\\operatorname{ln}2\\approx1.386$. Answering 0.693 drops $k$. Answering 2 is the e-folding time $\\frac1{0.5}$, when the temperature has fallen to $e^{-1}\\approx0.37$ of its start, not to half.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.693147,
+           "what": "the half-time with k dropped",
+           "why": "The decay is e^(−kλt) with k = 0.5."
+          },
+          {
+           "v": 2.0,
+           "what": "the e-folding time 1/k",
+           "why": "That is the fall to e^(−1) ≈ 0.37, not to one half."
+          }
+         ]
         },
         {
          "id": "m53-ht-modes",
@@ -18822,7 +19325,14 @@ const EMBEDDED={
          "src": "cs109/authored:counting",
          "tag": "compute",
          "f": "$6!$ orders the six letters, but the three A's are interchangeable ($3!$) and so are the two N's ($2!$): $\\frac{720}{6\\cdot 2}=60$. Answering 720 counts each string many times over.",
-         "unit": "strings"
+         "unit": "strings",
+         "traps": [
+          {
+           "v": 720,
+           "what": "6!, every ordering of the six letters",
+           "why": "The three A's and the two N's are interchangeable: divide by 3!·2!."
+          }
+         ]
         },
         {
          "id": "c109-cb-committee",
@@ -18833,7 +19343,14 @@ const EMBEDDED={
          "src": "cs109/authored:counting",
          "tag": "compute",
          "f": "A committee has no order, so it is $\\frac{10!}{3!\\,7!}=120$. The common slip is $10\\cdot9\\cdot8=720$, which counts ordered slates (president, VP, treasurer).",
-         "unit": "committees"
+         "unit": "committees",
+         "traps": [
+          {
+           "v": 720,
+           "what": "10·9·8, the ORDERED slates",
+           "why": "A committee has no order: divide by 3! for C(10, 3)."
+          }
+         ]
         },
         {
          "id": "c109-cb-order",
@@ -18882,7 +19399,14 @@ const EMBEDDED={
          "src": "cs109/authored:counting",
          "tag": "compute",
          "f": "$6!=720$ line-ups, but each circular seating appears 6 times (once per rotation): $720/6=5!=120$. Answering 720 counts rotations as different seatings.",
-         "unit": "seatings"
+         "unit": "seatings",
+         "traps": [
+          {
+           "v": 720,
+           "what": "6!, the straight-line seatings",
+           "why": "Each circular seating appears once per rotation: divide by 6."
+          }
+         ]
         }
        ],
        "teach": [
@@ -18973,7 +19497,14 @@ const EMBEDDED={
          "src": "cs109/authored:counting",
          "tag": "compute",
          "f": "Count the complement: all distinct has probability $\\prod_{k=0}^{22}\\frac{365-k}{365}\\approx0.493$, so at least one match is $\\approx0.507$. Intuition says small because it compares you to 22 people, but there are $\\frac{23\\cdot22}{2}=253$ pairs.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.492703,
+           "what": "the probability that all 23 birthdays DIFFER",
+           "why": "That is the complement; at least one match is 1 minus it."
+          }
+         ]
         },
         {
          "id": "c109-cb-incl-excl",
@@ -18984,7 +19515,14 @@ const EMBEDDED={
          "src": "cs109/authored:counting",
          "tag": "compute",
          "f": "Inclusion–exclusion: $0.5+0.4-0.2=0.7$. Adding to 0.9 counts the overlap twice; you add the overlap back only once.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.9,
+           "what": "P(A) + P(B) with the overlap left in",
+           "why": "The overlap is counted twice: subtract P(A and B) once."
+          }
+         ]
         },
         {
          "id": "c109-cb-disjoint",
@@ -19132,7 +19670,14 @@ const EMBEDDED={
          "src": "cs109/authored:conditional",
          "tag": "compute",
          "f": "$P(D\\mid+)=\\frac{0.01\\cdot0.9}{0.01\\cdot0.9+0.99\\cdot0.05}=\\frac{0.009}{0.0585}\\approx0.154$. Answering 0.9 confuses $P(+\\mid D)$ with $P(D\\mid+)$: the 99% healthy majority produce most of the positives.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.9,
+           "what": "P(+ | D), the test's sensitivity",
+           "why": "The question asks P(D | +): the healthy 99% produce most of the positives."
+          }
+         ]
         },
         {
          "id": "c109-cd-flip",
@@ -19185,7 +19730,14 @@ const EMBEDDED={
          "src": "cs109/authored:conditional",
          "tag": "compute",
          "f": "Given status the tests multiply: $P(++\\mid D)=0.81$, $P(++\\mid D^c)=0.0025$. So $\\frac{0.01\\cdot0.81}{0.01\\cdot0.81+0.99\\cdot0.0025}\\approx0.766$. One positive gives only $\\approx0.154$. The second test helps so much because it hits the rare false positive with another factor of 0.05. Equivalently, the posterior after test 1 is the prior for test 2.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.153846,
+           "what": "the posterior after ONE positive",
+           "why": "Use it as the prior for the second test, or multiply the likelihoods."
+          }
+         ]
         },
         {
          "id": "c109-cd-prosecutor",
@@ -19306,7 +19858,14 @@ const EMBEDDED={
          "src": "cs109/authored:conditional",
          "tag": "compute",
          "f": "$0.6\\cdot0.02+0.4\\cdot0.05=0.012+0.020=0.032$. Averaging the two failure rates (0.035) ignores that A carries more traffic.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.035,
+           "what": "the plain average of the two failure rates",
+           "why": "A carries 60% of the traffic: weight each rate by its share."
+          }
+         ]
         },
         {
          "id": "c109-cd-condind",
@@ -19344,7 +19903,14 @@ const EMBEDDED={
          "src": "cs109/authored:conditional",
          "tag": "compute",
          "f": "Weight each case by its share: $0.5\\cdot0.01+0.3\\cdot0.02+0.2\\cdot0.03=0.005+0.006+0.006=0.017$. The plain average of the rates (0.02) would be right only if every factory made the same number of parts.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.02,
+           "what": "the plain average of the three defect rates",
+           "why": "The factories make different shares: weight each rate by its share."
+          }
+         ]
         },
         {
          "id": "c109-cd-second-ace",
@@ -19497,7 +20063,14 @@ const EMBEDDED={
          "src": "cs109/authored:discrete",
          "tag": "compute",
          "f": "$\\frac{5!}{2!\\,3!}(0.3)^2(0.7)^3=10\\cdot0.09\\cdot0.343=0.3087$. Forgetting the $\\frac{5!}{2!3!}=10$ arrangements gives 0.0309 — the probability of one specific sequence.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.03087,
+           "what": "the probability of ONE specific sequence",
+           "why": "Two successes can sit in C(5, 2) = 10 places: multiply by 10."
+          }
+         ]
         },
         {
          "id": "c109-ds-poisson",
@@ -19519,7 +20092,14 @@ const EMBEDDED={
          "src": "cs109/authored:discrete",
          "tag": "compute",
          "f": "Geometric with $p=0.2$ has mean $1/p=5$. Answering 4 counts the failures before the success, which is a different (shifted) convention.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 4.0,
+           "what": "the expected number of FAILURES before the success",
+           "why": "The question counts the successful attempt too: 1/p."
+          }
+         ]
         },
         {
          "id": "c109-ds-select",
@@ -19557,7 +20137,14 @@ const EMBEDDED={
          "src": "cs109/authored:discrete",
          "tag": "compute",
          "f": "Hypergeometric, because the cards are drawn without replacement: $\\frac{C(13,2)\\,C(39,3)}{C(52,5)}\\approx0.274$. The binomial $C(5,2)(0.25)^2(0.75)^3\\approx0.264$ treats each card as a fresh 1-in-4 draw. That is close here, since 5 is small against 52, but it is the wrong model.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.263672,
+           "what": "the binomial answer",
+           "why": "The cards are drawn without replacement: hypergeometric."
+          }
+         ]
         },
         {
          "id": "c109-ds-poisson-approx",
@@ -19568,7 +20155,14 @@ const EMBEDDED={
          "src": "cs109/authored:discrete",
          "tag": "compute",
          "f": "$\\lambda=np=2$, so $P(X\\ge2)=1-e^{-2}(1+2)\\approx0.594$. The exact binomial gives 0.5943, so the approximation is excellent when $n$ is large and $p$ small. Answering $1-e^{-2}\\approx0.865$ computes 'at least one' and forgets to subtract $P(X=1)$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.864665,
+           "what": "P(at least ONE failure)",
+           "why": "At least two also subtracts P(X = 1) = 2e^(−2)."
+          }
+         ]
         }
        ],
        "teach": [
@@ -19715,7 +20309,14 @@ const EMBEDDED={
          "src": "cs109/authored:discrete",
          "tag": "compute",
          "f": "$\\operatorname{Var}(aX+b)=a^2\\operatorname{Var}(X)=4\\cdot9=36$. The shift $b$ moves the distribution without spreading it. Answering 21 ($2\\cdot9+3$) treats variance as linear.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 21,
+           "what": "2·Var(X) + 3, variance treated as linear",
+           "why": "Var(aX + b) = a²Var(X): the constant squares and the shift drops out."
+          }
+         ]
         },
         {
          "id": "c109-ds-derive-var",
@@ -19741,7 +20342,14 @@ const EMBEDDED={
          "src": "cs109/authored:discrete",
          "tag": "compute",
          "f": "Split the wait into stages. With $k$ faces seen, a roll is new with probability $\\frac{6-k}{6}$, so that stage is Geometric with mean $\\frac{6}{6-k}$. Linearity adds the stages: $6(1+\\frac12+\\frac13+\\frac14+\\frac15+\\frac16)=14.7$. Answering 6 assumes each roll brings a new face. The last face alone takes 6 rolls on average.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 6,
+           "what": "one roll per face",
+           "why": "Each new face gets harder to find: the stages are Geometric, 6/(6 − k) each."
+          }
+         ]
         },
         {
          "id": "c109-ds-max-dice",
@@ -19752,7 +20360,19 @@ const EMBEDDED={
          "src": "cs109/authored:discrete",
          "tag": "compute",
          "f": "$P(\\max\\le m)=(m/6)^2$, so $P(\\max=m)=\\frac{2m-1}{36}$ and $E=\\sum_m m\\frac{2m-1}{36}=\\frac{161}{36}\\approx4.472$. Answering 3.5 is one die's mean. Answering 6 is the most the max can be, not its average.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3.5,
+           "what": "one die's mean",
+           "why": "The larger of two is pulled upward: P(max = m) = (2m − 1)/36."
+          },
+          {
+           "v": 6,
+           "what": "the largest the max can be",
+           "why": "The question asks for its average."
+          }
+         ]
         }
        ],
        "teach": [
@@ -19915,7 +20535,14 @@ const EMBEDDED={
          "src": "cs109/authored:continuous",
          "tag": "compute",
          "f": "Integrate the density: $\\int_{0.5}^1 3x^2\\,dx=1-0.5^3=0.875$. Answering $f(0.5)=0.75$ reads the density as a probability. A density value is a rate per unit of $x$, and only its area is a probability.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.75,
+           "what": "the density f(0.5), read as a probability",
+           "why": "Only an AREA under a density is a probability: integrate from 0.5 to 1."
+          }
+         ]
         },
         {
          "id": "c109-ct-normalise",
@@ -20018,7 +20645,14 @@ const EMBEDDED={
          "src": "cs109/authored:continuous",
          "tag": "compute",
          "f": "$\\sigma=\\sqrt4=2$, so $z=(12-10)/2=1$ and $P(Z>1)\\approx0.1587$. Dividing by the variance gives $z=0.5$ and 0.3085 — the most common normal-table error.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.308538,
+           "what": "z computed by dividing by the VARIANCE",
+           "why": "Standardise by σ = √4 = 2."
+          }
+         ]
         },
         {
          "id": "c109-ct-sd-var",
@@ -20056,7 +20690,14 @@ const EMBEDDED={
          "src": "cs109/authored:continuous",
          "tag": "compute",
          "f": "$z=\\pm1$, so $P(-1<Z<1)=1-2P(Z>1)=1-2(0.1587)\\approx0.6827$, the 68 in the 68–95–99.7 rule. Answering $0.8413$ is $P(Z<1)$: it forgot to remove the lower tail.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.841345,
+           "what": "P(Z < 1), with the lower tail still in",
+           "why": "Remove the lower tail too: 1 − 2P(Z > 1)."
+          }
+         ]
         },
         {
          "id": "c109-ct-quantile",
@@ -20067,7 +20708,14 @@ const EMBEDDED={
          "src": "cs109/authored:continuous",
          "tag": "compute",
          "f": "The 95th percentile of $Z$ is $1.645$, and $\\sigma=10$, so $x=50+1.645\\cdot10\\approx66.45$. Un-standardising runs the other way: multiply by $\\sigma$, then add $\\mu$. Using $1.96$ gives $69.6$, the two-sided 95% point, which leaves only 2.5% above.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 69.6,
+           "what": "the TWO-sided 95% point, z = 1.96",
+           "why": "The 95th percentile leaves 5% above, in one tail: z = 1.645."
+          }
+         ]
         },
         {
          "id": "c109-ct-sum",
@@ -20078,7 +20726,14 @@ const EMBEDDED={
          "src": "cs109/authored:continuous",
          "tag": "compute",
          "f": "A sum of independent normals is normal, with means adding and VARIANCES adding: $X+Y\\sim N(3,\\,9)$, so $\\sigma=3$ and $z=(6-3)/3=1$, giving $0.1587$. Adding the standard deviations ($2+\\sqrt5\\approx4.24$) gives $z\\approx0.71$ and $0.239$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.239409,
+           "what": "the answer with the SDs added",
+           "why": "Independent VARIANCES add: 4 + 5 = 9, so σ = 3."
+          }
+         ]
         }
        ],
        "teach": [
@@ -20200,7 +20855,19 @@ const EMBEDDED={
          "src": "cs109/authored:joint",
          "tag": "compute",
          "f": "$\\operatorname{Var}(X-Y)=\\operatorname{Var}(X)+(-1)^2\\operatorname{Var}(Y)=13$. Answering $-5$ subtracts the variances, but a variance cannot be negative; answering $5$ adds the SDs $2+3$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 5,
+           "what": "the two SDs added",
+           "why": "Variances add, even for a difference: 4 + 9."
+          },
+          {
+           "v": -5,
+           "what": "the variances subtracted",
+           "why": "A variance cannot be negative: (−1)² = 1, so Var(Y) is ADDED."
+          }
+         ]
         },
         {
          "id": "c109-jt-zero-cov",
@@ -20252,8 +20919,25 @@ const EMBEDDED={
          "tol": 0.05,
          "src": "cs109/authored:joint",
          "tag": "compute",
-         "f": "$\\operatorname{Cov}=\\rho\\,\\sigma_X\\sigma_Y=0.5\\cdot2\\cdot3=3$, so $\\operatorname{Var}(X+Y)=4+9+2\\cdot3=19$. Answering 13 drops the covariance term, which is the step that assumes independence. Answering 14 adds the covariance only once.",
-         "unit": ""
+         "f": "$\\operatorname{Cov}=\\rho\\,\\sigma_X\\sigma_Y=0.5\\cdot2\\cdot3=3$, so $\\operatorname{Var}(X+Y)=4+9+2\\cdot3=19$. Answering 13 drops the covariance term, which is the step that assumes independence. Answering 16 adds the covariance only once, and 14 puts the correlation 0.5 where the covariance belongs.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 13,
+           "what": "the variances added with no covariance term",
+           "why": "That assumes independence; these are correlated: add 2·Cov = 6."
+          },
+          {
+           "v": 16.0,
+           "what": "the covariance added only once",
+           "why": "Var(X + Y) = Var X + Var Y + 2·Cov(X, Y)."
+          },
+          {
+           "v": 14.0,
+           "what": "the correlation used where the covariance belongs",
+           "why": "Cov = ρσ_Xσ_Y = 0.5·2·3 = 3."
+          }
+         ]
         },
         {
          "id": "c109-jt-cov-scale",
@@ -20264,7 +20948,14 @@ const EMBEDDED={
          "src": "cs109/authored:joint",
          "tag": "compute",
          "f": "Covariance is bilinear and ignores constant shifts: $\\operatorname{Cov}(2X+1,3Y-4)=2\\cdot3\\cdot\\operatorname{Cov}(X,Y)=9$. Answering 54 squares the constants as a variance would. That rule applies to $\\operatorname{Cov}(aX,aX)$, where both slots carry the same $a$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 54.0,
+           "what": "the constants squared, as for a variance",
+           "why": "Covariance is bilinear: each slot's constant comes out once, 2·3."
+          }
+         ]
         }
        ],
        "teach": [
@@ -20401,7 +21092,14 @@ const EMBEDDED={
          "src": "cs109/authored:joint",
          "tag": "compute",
          "f": "The sample mean has standard error $6/\\sqrt{36}=1$, so $z=(11.5-10)/1=1.5$ and $P(Z>1.5)\\approx0.0668$. Using the single draw's SD 6 gives $z=0.25$ and $\\approx0.40$, which is the probability for ONE draw, not for the average.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.401294,
+           "what": "the probability for ONE draw, SD 6",
+           "why": "The mean of 36 has standard error 6/√36 = 1."
+          }
+         ]
         }
        ],
        "teach": [
@@ -20556,7 +21254,14 @@ const EMBEDDED={
          "src": "cs109/authored:inference",
          "tag": "compute",
          "f": "$LL(\\lambda)=n\\operatorname{log}\\lambda-\\lambda\\sum x_i=3\\operatorname{log}\\lambda-10\\lambda$. Setting $\\frac3\\lambda-10=0$ gives $\\hat\\lambda=0.3=1/\\bar x$. Answering $3.33$ reports the mean waiting time, $\\bar x$, but $\\lambda$ is a RATE: events per unit time, the reciprocal of the mean.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3.333333,
+           "what": "the mean waiting time x̄",
+           "why": "λ is a RATE, the reciprocal of the mean: 1/x̄."
+          }
+         ]
         },
         {
          "id": "c109-in-mle-poisson",
@@ -20578,7 +21283,14 @@ const EMBEDDED={
          "src": "cs109/authored:inference",
          "tag": "compute",
          "f": "$L(\\theta)=\\theta^{-3}$ when $\\theta\\ge\\max x_i$ and 0 otherwise, so it DECREASES in $\\theta$ and is maximised at the boundary $\\hat\\theta=\\max x_i=3.5$. Setting $L'(\\theta)=0$ finds nothing: the maximum is at the edge of the support, not at a stationary point. Answering $2\\bar x=5.0$ is the method-of-moments estimate.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 5.0,
+           "what": "2x̄, the method-of-moments estimate",
+           "why": "The likelihood θ^(−3) falls in θ, so the MLE sits at the boundary max xᵢ."
+          }
+         ]
         }
        ],
        "teach": [
@@ -20650,7 +21362,14 @@ const EMBEDDED={
          "src": "cs109/authored:inference",
          "tag": "compute",
          "f": "Posterior is Beta$(2+7,\\,2+3)=$Beta$(9,5)$, with mean $\\frac{9}{9+5}\\approx0.643$. The prior pulls the raw 0.7 toward 0.5 as if you had seen 2 extra heads and 2 extra tails.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.7,
+           "what": "the raw proportion, the MLE",
+           "why": "The Beta(2, 2) prior adds 2 pseudo-heads and 2 pseudo-tails: (2 + 7)/(4 + 10)."
+          }
+         ]
         },
         {
          "id": "c109-in-beta-map",
@@ -20661,7 +21380,19 @@ const EMBEDDED={
          "src": "cs109/authored:inference",
          "tag": "compute",
          "f": "MAP is the posterior MODE: $\\frac{a-1}{a+b-2}$ for Beta$(9,5)$ gives $\\frac{8}{12}\\approx0.667$. Not the mean (0.643), and not the MLE (0.700): the three agree only in the limit of lots of data.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.642857,
+           "what": "the posterior MEAN",
+           "why": "MAP is the MODE: (a − 1)/(a + b − 2)."
+          },
+          {
+           "v": 0.7,
+           "what": "the MLE, the raw 7/10",
+           "why": "MAP keeps the prior: the mode of Beta(9, 5)."
+          }
+         ]
         },
         {
          "id": "c109-in-uniform-prior",
@@ -20710,7 +21441,14 @@ const EMBEDDED={
          "src": "cs109/authored:inference",
          "tag": "compute",
          "f": "Posterior Beta$(17,13)$, mean $\\frac{17}{30}\\approx0.567$. Compare Beta(2,2)'s 0.643 on the same data: the prior is worth 20 pseudo-flips here, so 10 real flips move it only part of the way from 0.5 toward 0.7.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.7,
+           "what": "the raw proportion, the MLE",
+           "why": "The Beta(10, 10) prior is worth 20 pseudo-flips: (10 + 7)/(20 + 10)."
+          }
+         ]
         }
        ],
        "teach": [
