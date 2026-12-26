@@ -9029,6 +9029,78 @@ const EMBEDDED={
          "tag": "compute",
          "f": "Neyman allocates $\\propto W_hS_h$: $(0.5)(2)=1$ and $(0.5)(8)=4$, so $1{:}4$, giving $10$ and $40$. The noisier stratum gets more, which is the whole point of Neyman over proportional.",
          "unit": ""
+        },
+        {
+         "id": "sm-prop-ney",
+         "kind": "num",
+         "stem": "Same strata: $W=(0.5,0.5)$, $S=(2,8)$, $n=50$, FPC dropped. By how much does $\\operatorname{Var}\\bar y_{st}$ under PROPORTIONAL allocation exceed its value under Neyman allocation (2 dp)?",
+         "answer": 0.18,
+         "tol": 0.005,
+         "src": "sampling/derive",
+         "tag": "compute",
+         "f": "$\\operatorname{Var}_{prop}-\\operatorname{Var}_{Ney}=\\frac1n\\sum_hW_h(S_h-\\bar S)^2$ with $\\bar S=\\sum W_hS_h=5$: $\\frac{1}{50}(0.5\\cdot9+0.5\\cdot9)=0.18$. Check it both ways: proportional gives $\\frac1n\\sum W_hS_h^2=34/50=0.68$ and Neyman gives the Cauchy–Schwarz minimum $(\\sum W_hS_h)^2/n=25/50=0.50$. Answering $9$ forgets the $1/n$; the gap is a variance, so it shrinks with the sample.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 9.0,
+           "what": "the gap without the 1/n",
+           "why": "Both variances carry 1/n, so their difference does too."
+          }
+         ]
+        },
+        {
+         "id": "sm-ney-cost",
+         "kind": "mcq",
+         "stem": "Stratum $h$ costs $c_h$ per unit sampled, and the budget $\\sum c_hn_h$ is fixed. The variance-minimising allocation is $n_h\\propto$",
+         "src": "sampling/derive",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$N_hS_h/\\sqrt{c_h}$",
+           "f": "Correct. Costs enter through a square root: the same Cauchy–Schwarz step, run against the budget instead of against $\\sum n_h=n$. With equal costs it is Neyman's $N_hS_h$."
+          },
+          {
+           "t": "$N_hS_h/c_h$",
+           "f": "Too harsh on the expensive stratum. The minimisation pairs $W_hS_h/\\sqrt{n_h}$ with $\\sqrt{c_hn_h}$, so the cost arrives as $\\sqrt{c_h}$, not $c_h$."
+          },
+          {
+           "t": "$N_hS_h\\sqrt{c_h}$",
+           "f": "Backwards — this would buy MORE of the stratum that costs more. A unit that costs more should be bought less often."
+          },
+          {
+           "t": "$N_h/\\sqrt{c_h}$",
+           "f": "This drops $S_h$, which is the part that makes optimal allocation differ from proportional at all: a noisier stratum still deserves more units."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "sm-fpc-cancel",
+         "kind": "mcq",
+         "stem": "Choosing between allocations, the review drops the finite-population correction from $\\operatorname{Var}\\bar y_{st}$. Why is that allowed even when the sampling fraction is large?",
+         "src": "sampling/pitfall",
+         "tag": "pitfall",
+         "note": "",
+         "options": [
+          {
+           "t": "Its term $-\\sum_hW_h^2S_h^2/N_h$ does not depend on the $n_h$, so it is the same for every allocation",
+           "f": "Correct — the review's pitfall. Expanding $\\frac{1-f_h}{n_h}$ splits off a piece with no $n_h$ in it; it shifts every allocation's variance by the same amount and cannot change which one is smallest."
+          },
+          {
+           "t": "Because the FPC is always close to $1$",
+           "f": "It is not when $f_h$ is large — and the review is explicit that you only drop the FPC from a VARIANCE when $f\\approx0$. Here the reason is different: the term is constant across allocations."
+          },
+          {
+           "t": "Because Neyman allocation assumes sampling with replacement",
+           "f": "Nothing in the derivation assumes replacement. The FPC is dropped because its term does not depend on $n_h$."
+          },
+          {
+           "t": "It is not allowed; the optimum changes with the FPC",
+           "f": "The optimum does not change: the FPC contributes $-\\sum W_h^2S_h^2/N_h$, which is free of $n_h$. The minimised VALUE changes, the minimiser does not."
+          }
+         ],
+         "correct": 0
         }
        ],
        "teach": [
@@ -9292,6 +9364,56 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "sm-ratio-rho",
+         "kind": "num",
+         "stem": "$S_x/\\bar X=0.4$ and $S_y/\\bar Y=0.5$. Above what correlation $\\rho$ does the ratio estimator beat $\\bar y$ to first order?",
+         "answer": 0.4,
+         "tol": 0.005,
+         "src": "sampling/Checkpoint 2(c)",
+         "tag": "compute",
+         "f": "The ratio estimator wins iff $R^2S_x^2<2R\\rho S_xS_y$, that is $\\rho>\\frac12\\cdot\\frac{C_x}{C_y}=\\frac12\\cdot\\frac{0.4}{0.5}=0.4$. Answering $0.8$ drops the $\\frac12$ (the $2$ in the cross term $2RS_{xy}$); answering $0.625$ inverts the CV ratio — it is $x$'s CV on top, because a noisy auxiliary is what has to be paid for.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.8,
+           "what": "C_x/C_y without the one-half",
+           "why": "The cross term is 2RS_xy, so the bound is HALF the CV ratio."
+          },
+          {
+           "v": 0.625,
+           "what": "the CV ratio inverted, C_y/C_x",
+           "why": "x's CV goes on top: a noisy auxiliary is the cost."
+          }
+         ]
+        },
+        {
+         "id": "sm-ratio-reg",
+         "kind": "mcq",
+         "stem": "To first order, when is the ratio estimator exactly as good as the regression estimator $\\bar y+B(\\bar X-\\bar x)$?",
+         "src": "sampling/derive",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "When $R=B$: the best-fitting line passes through the origin",
+           "f": "Correct. $V_R-V_{reg}=\\frac{1-f}{n}S_x^2(R-B)^2\\ge0$, and the ratio estimator is the difference estimator with $c=R$ instead of the optimal $c=B$."
+          },
+          {
+           "t": "When $\\rho>\\frac12\\,C_x/C_y$",
+           "f": "That is the condition for the ratio estimator to beat the plain $\\bar y$, not to match the regression estimator."
+          },
+          {
+           "t": "Always, since both are unbiased",
+           "f": "Neither claim holds: the ratio estimator is biased (slightly), and the variances differ by $\\frac{1-f}{n}S_x^2(R-B)^2$."
+          },
+          {
+           "t": "When $\\rho=1$",
+           "f": "Perfect correlation makes both very precise, but the ratio estimator still pays $(R-B)^2$ unless the line goes through the origin."
+          }
+         ],
+         "correct": 0
         }
        ],
        "teach": [
@@ -9443,6 +9565,60 @@ const EMBEDDED={
           {
            "t": "Each implies the other for large $n$",
            "f": "'For large $n$' is not a property of an estimator at a given $n$, and the counterexamples hold at every $n$."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-mse-biased",
+         "kind": "mcq",
+         "stem": "Uniform$(0,\\theta)$: $\\frac{n+1}{n}X_{(n)}$ is unbiased and $\\frac{n+2}{n+1}X_{(n)}$ is not. Which has the smaller mean squared error?",
+         "src": "estimation/pitfall",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "The biased $\\frac{n+2}{n+1}X_{(n)}$",
+           "f": "Correct — the review's own example. $\\text{MSE}=\\operatorname{Var}+\\text{Bias}^2$, and shrinking slightly toward zero cuts more variance than it adds squared bias. Among multiples $cX_{(n)}$, $c=\\frac{n+2}{n+1}$ is the MSE minimiser."
+          },
+          {
+           "t": "The unbiased $\\frac{n+1}{n}X_{(n)}$",
+           "f": "Unbiasedness minimises nothing on its own. MSE adds the squared bias to the VARIANCE, and the unbiased version pays for its zero bias with extra variance."
+          },
+          {
+           "t": "They are equal, since both are functions of $X_{(n)}$",
+           "f": "Being functions of the same sufficient statistic does not make two estimators equally good; the constant in front changes both the bias and the variance."
+          },
+          {
+           "t": "It depends on $\\theta$",
+           "f": "Both MSEs are $\\theta^2$ times a function of $n$ alone, so the comparison comes out the same way at every $\\theta$."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-consistent-how",
+         "kind": "mcq",
+         "stem": "Which argument shows an estimator $T_n$ is consistent for $\\theta$?",
+         "src": "estimation/pitfall",
+         "tag": "pitfall",
+         "note": "",
+         "options": [
+          {
+           "t": "Show $\\text{MSE}(T_n)\\to0$, then apply Markov's inequality",
+           "f": "Correct, and it is one of the review's two routes (the other is LLN plus the continuous mapping theorem). $P(|T_n-\\theta|>\\epsilon)\\le\\text{MSE}/\\epsilon^2\\to0$."
+          },
+          {
+           "t": "Show $T_n$ is unbiased",
+           "f": "The named pitfall: unbiased does not imply consistent. $X_1$ is unbiased for $\\mu$ and never converges."
+          },
+          {
+           "t": "Show $\\operatorname{Var}(T_n)\\to0$",
+           "f": "Not enough on its own: $T_n=\\theta+1$ plus vanishing noise has variance $\\to0$ and converges to the wrong value. The BIAS must vanish too, which is what MSE $\\to0$ says."
+          },
+          {
+           "t": "Apply the central limit theorem to $T_n$",
+           "f": "The CLT describes fluctuations around a limit at rate $\\sqrt n$; it presupposes the centring, it does not establish it."
           }
          ],
          "correct": 0
@@ -10534,6 +10710,56 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "an-emsb-num",
+         "kind": "num",
+         "stem": "Three groups of $n_i=10$ with true means $4,5,6$ and $\\sigma=2$. What is $E[MSB]$?",
+         "answer": 14,
+         "tol": 0.05,
+         "src": "anova/derive",
+         "tag": "compute",
+         "f": "$E[MSB]=\\sigma^2+\\frac{1}{k-1}\\sum_in_i(\\mu_i-\\bar\\mu)^2=4+\\frac{10(1+0+1)}{2}=4+10=14$, against $E[MSW]=4$. Answering $28$ gives $E[SSB]=(k-1)\\sigma^2+\\sum n_i(\\mu_i-\\bar\\mu)^2$ without dividing by its df; answering $24$ divides only the $\\sigma^2$ part.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 28.0,
+           "what": "E[SSB], not divided by its df",
+           "why": "A mean square is a sum of squares over its df, k − 1 = 2."
+          },
+          {
+           "v": 24.0,
+           "what": "only the σ² part divided by k − 1",
+           "why": "The whole of E[SSB] is divided by k − 1."
+          }
+         ]
+        },
+        {
+         "id": "an-ems-normal",
+         "kind": "mcq",
+         "stem": "Which assumption does $E[MSB]=\\sigma^2+\\frac{1}{k-1}\\sum n_i(\\mu_i-\\bar\\mu)^2$ actually use?",
+         "src": "anova/derive",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "Uncorrelated errors with mean $0$ and common variance $\\sigma^2$ — not normality",
+           "f": "Correct. The derivation only uses $\\operatorname{Var}\\bar Y_{i\\cdot}=\\sigma^2/n_i$ and $E[X^2]=\\operatorname{Var}X+(EX)^2$. Normality is what you add to get the $F$ DISTRIBUTION, not the expectation."
+          },
+          {
+           "t": "Normal errors",
+           "f": "Normality is needed for $SSB/\\sigma^2\\sim\\chi^2$ and the exact $F$, but an expectation of a sum of squares needs only first and second moments."
+          },
+          {
+           "t": "Equal group sizes",
+           "f": "The size-weighted grand mean $\\bar\\mu=\\sum n_i\\mu_i/N$ handles unequal $n_i$; the formula holds for any sizes."
+          },
+          {
+           "t": "That $H_0$ holds",
+           "f": "The formula is for the general case — under $H_0$ the second term is zero and it reduces to $\\sigma^2$."
+          }
+         ],
+         "correct": 0
         }
        ],
        "teach": [
@@ -10624,6 +10850,51 @@ const EMBEDDED={
          "src": "anova/derive",
          "tag": "derive",
          "note": "The step people drop is the fourth: $SSW$ keeps its $\\chi^2$ distribution under the ALTERNATIVE too, because $\\mu$ lies in $V_1$ whatever the group means are. That is what makes $MSW$ a valid yardstick when the null is false."
+        },
+        {
+         "id": "an-f-lecture",
+         "kind": "num",
+         "stem": "The lecture's data: T1 $=\\{4,5,6\\}$, T2 $=\\{5,6,7\\}$, T3 $=\\{9,10,11\\}$. What is the one-way $F$ statistic?",
+         "answer": 21,
+         "tol": 0.05,
+         "src": "anova/the lecture's three-treatment data",
+         "tag": "compute",
+         "f": "Means $5,6,10$, grand mean $7$. $SSB=3(4+1+9)=42$ on $k-1=2$ df and $SSW=2+2+2=6$ on $N-k=6$ df, so $F=\\frac{42/2}{6/6}=21>F_{2,6;0.95}=5.14$. Answering $7$ is $SSB/SSW$ with the degrees of freedom left out — $F$ is a ratio of MEAN squares.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 7.0,
+           "what": "SSB/SSW with the df left out",
+           "why": "F is a ratio of MEAN squares: (42/2)/(6/6)."
+          }
+         ]
+        },
+        {
+         "id": "an-f-k2",
+         "kind": "mcq",
+         "stem": "One-way ANOVA with exactly $k=2$ groups is the same test as:",
+         "src": "anova/derive",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "The two-sided pooled $t$-test, with $F=T_p^2$",
+           "f": "Correct. $SSB=\\frac{(\\bar X-\\bar Y)^2}{1/n+1/m}$ and $MSW=S_p^2$, so $F=T_p^2$ on $(1,N-2)$ df. Squaring loses the sign, which is why it matches the TWO-sided test."
+          },
+          {
+           "t": "The one-sided pooled $t$-test",
+           "f": "$F$ squares the difference, so it cannot tell which group is larger — it can only match the two-sided test."
+          },
+          {
+           "t": "Welch's $t$-test",
+           "f": "ANOVA pools the variance ($MSW=S_p^2$); Welch's test is the one that does not."
+          },
+          {
+           "t": "The paired $t$-test",
+           "f": "ANOVA treats the groups as independent samples; pairing would need a block term."
+          }
+         ],
+         "correct": 0
         }
        ],
        "read": "The $F$ test here is exact, not approximate, and seeing why makes the df\nunforgettable. Stack the $N$ observations. Let $V_0$ be the constant vectors\n(dimension $1$) and $V_1$ the vectors constant within each group (dimension $k$), so\n$V_0\\subset V_1$. Then $Y$ splits into three orthogonal pieces of dimensions $1$, $k-1$\nand $N-k$: the grand mean, the group-mean deviations, and the within-group residual.\n\n$SSB$ and $SSW$ are the squared lengths of the last two. The step people drop: because\n$\\mu$ lies in $V_1$ whatever the group means are, $SSW/\\sigma^2\\sim\\chi^2_{N-k}$ even\nunder the ALTERNATIVE — which is what makes $MSW$ a valid yardstick when $H_0$ is false.\nUnder $H_0$, $\\mu$ additionally lies in $V_0$, so $SSB/\\sigma^2\\sim\\chi^2_{k-1}$.\nOrthogonal projections of a Gaussian are independent, so the ratio of mean squares is\nexactly $F_{k-1,\\,N-k}$.\n\nThe same template reappears in regression as the nested $F$ test. It is one argument, not\ntwo.",
@@ -12461,6 +12732,51 @@ const EMBEDDED={
            "why": "p COUNTS the intercept: 4 slopes + 1 = 5."
           }
          ]
+        },
+        {
+         "id": "re-resid-orth",
+         "kind": "mcq",
+         "stem": "OLS with an intercept. Which statement about the residual vector $e=(I-H)Y$ is guaranteed?",
+         "src": "regression/keyidea",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$X^\\top e=0$, so $\\sum_ie_i=0$ and $e$ is orthogonal to every column of $X$",
+           "f": "Correct — the normal equations ARE this statement. With an intercept, the column of ones is one of those columns, which is where $\\sum e_i=0$ comes from."
+          },
+          {
+           "t": "$\\sum_ie_i=0$ whether or not the model has an intercept",
+           "f": "Only with an intercept: $\\sum e_i=1^\\top e$, and $1^\\top e=0$ is guaranteed only when $1$ lies in Col($X$)."
+          },
+          {
+           "t": "$\\operatorname{Cov}(e)=\\sigma^2I$",
+           "f": "$\\operatorname{Cov}(e)=\\sigma^2(I-H)$: residuals are correlated, and less variable at high-leverage points."
+          },
+          {
+           "t": "$e$ is independent of $Y$",
+           "f": "$e=(I-H)Y$ is a function of $Y$. What is true (under normality) is that $e$ is independent of $\\hat Y=HY$."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "re-intercept",
+         "kind": "num",
+         "stem": "Simple regression: $S_{xy}=30$, $S_{xx}=40$, $\\bar x=5$, $\\bar Y=10$. What is the fitted intercept $\\hat\\beta_0$?",
+         "answer": 6.25,
+         "tol": 0.005,
+         "src": "regression/keyidea",
+         "tag": "compute",
+         "f": "$\\hat\\beta_1=S_{xy}/S_{xx}=0.75$ and the line passes through $(\\bar x,\\bar Y)$, so $\\hat\\beta_0=10-0.75\\cdot5=6.25$. Inverting the slope to $S_{xx}/S_{xy}$ gives $3.33$; a regression of $Y$ on $x$ divides by the spread of $x$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 3.333333,
+           "what": "the slope inverted to S_xx/S_xy",
+           "why": "The slope of Y on x is S_xy/S_xx = 0.75."
+          }
+         ]
         }
        ],
        "teach": [
@@ -12587,6 +12903,51 @@ const EMBEDDED={
          "src": "regression/derive",
          "tag": "derive",
          "note": "The trace trick is the general tool, not a regression trick: it answers any question of the form 'what is the expected squared length of a projection of the noise?' That is also why the df is $n-p$ and not $n$ — $\\operatorname{tr}H$ counts the directions least squares already spent."
+        },
+        {
+         "id": "re-sse-normal",
+         "kind": "mcq",
+         "stem": "Which of these needs NORMAL errors, rather than just $E\\varepsilon=0$ and $\\operatorname{Cov}\\varepsilon=\\sigma^2I$?",
+         "src": "regression/derive",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "$SSE/\\sigma^2\\sim\\chi^2_{n-p}$, independent of $\\hat\\beta$",
+           "f": "Correct. The distribution and the independence come from projections of a GAUSSIAN vector. The expectation $E[SSE]=(n-p)\\sigma^2$ is the trace trick and needs no normality."
+          },
+          {
+           "t": "$E[SSE]=(n-p)\\sigma^2$",
+           "f": "This is exactly the claim the review proves 'without normality': $E[\\varepsilon^\\top A\\varepsilon]=\\sigma^2\\operatorname{tr}A$ uses only the first two moments."
+          },
+          {
+           "t": "$s^2=SSE/(n-p)$ being unbiased",
+           "f": "That is the same statement as $E[SSE]=(n-p)\\sigma^2$, which the trace trick gives with no distributional assumption."
+          },
+          {
+           "t": "$\\operatorname{tr}H=p$",
+           "f": "That is linear algebra about $X$ alone — $H$ is a rank-$p$ projection — and involves no errors at all."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "re-trace-fit",
+         "kind": "num",
+         "stem": "$n=20$, $p=3$ (intercept included), $\\sigma^2=4$. What is $E\\,‖H\\varepsilon‖^2$, the expected squared length of the noise's projection onto Col($X$)?",
+         "answer": 12,
+         "tol": 0.05,
+         "src": "regression/derive",
+         "tag": "compute",
+         "f": "$‖H\\varepsilon‖^2=\\varepsilon^\\top H\\varepsilon$ because $H$ is a symmetric projection, so $E=\\sigma^2\\operatorname{tr}H=4\\cdot3=12$. The trace trick works for ANY projection; answering $68=\\sigma^2(n-p)$ gives the residual piece $E[SSE]$, the other side of the same split, and the two add to $n\\sigma^2=80$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 68.0,
+           "what": "σ²(n − p), the residual piece",
+           "why": "That is E[SSE]; the fitted piece has σ² tr H = σ²p."
+          }
+         ]
         }
        ],
        "teach": [
@@ -12699,6 +13060,60 @@ const EMBEDDED={
          "src": "regression/derive",
          "tag": "derive",
          "note": "Normality is NOT among the assumptions — that is what makes Gauss–Markov stronger than it first looks, and a standard exam probe."
+        },
+        {
+         "id": "re-gm-scope",
+         "kind": "mcq",
+         "stem": "Gauss–Markov says OLS has the smallest variance among which estimators of $\\beta$?",
+         "src": "regression/derive",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "Linear unbiased estimators",
+           "f": "Correct — Best LINEAR UNBIASED. The review is explicit: it says nothing about nonlinear or biased estimators, and needs no normality."
+          },
+          {
+           "t": "All unbiased estimators",
+           "f": "That stronger claim needs more than the Gauss–Markov assumptions (under normality OLS is UMVUE, by a different argument). Gauss–Markov compares only linear rules $AY$."
+          },
+          {
+           "t": "All estimators",
+           "f": "A biased estimator can have lower MSE — shrinkage is the standard case. Gauss–Markov's comparison class is restricted to unbiased ones."
+          },
+          {
+           "t": "All linear estimators",
+           "f": "Without unbiasedness, $\\tilde\\beta=0$ is linear and has variance $0$. Unbiasedness ($AX=I$) is what makes the comparison meaningful."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "re-gm-single",
+         "kind": "mcq",
+         "stem": "For one target $a^\\top\\beta$: $c^\\top Y$ is unbiased iff $X^\\top c=a$, every such $c$ is $XVa+d$ with $X^\\top d=0$, and $\\operatorname{Var}(c^\\top Y)=\\sigma^2(‖XVa‖^2+‖d‖^2)$. What finishes the proof?",
+         "src": "regression/derive",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "The variance is smallest at $d=0$, where $c^\\top Y=a^\\top\\hat\\beta$",
+           "f": "Correct. $‖d‖^2\\ge0$ is the whole inequality, and $c=XVa$ gives $c^\\top Y=a^\\top VX^\\top Y=a^\\top\\hat\\beta$, the OLS estimate."
+          },
+          {
+           "t": "Choose $d$ to cancel $XVa$",
+           "f": "$X^\\top d=0$ makes $d$ orthogonal to Col($X$), where $XVa$ lives, so it cannot cancel it — that orthogonality is why the cross term vanished."
+          },
+          {
+           "t": "Normality makes $d$ zero",
+           "f": "$d$ is a free choice of estimator, not a random quantity, and normality is not used anywhere in Gauss–Markov."
+          },
+          {
+           "t": "Every $d$ gives the same variance, so all such estimators tie",
+           "f": "The $‖d‖^2$ term is extra variance: every $d\\neq0$ is strictly worse."
+          }
+         ],
+         "correct": 0
         }
        ],
        "teach": [
@@ -14132,7 +14547,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 79,
+   "item_count": 96,
    "authored_items": 14,
    "builds_on": [
     {
