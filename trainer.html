@@ -203,6 +203,9 @@ button:disabled{opacity:.55;cursor:default}
 .opt{display:block;width:100%;text-align:left;margin-bottom:8px;padding:11px 13px}
 .opt.right{background:var(--go-soft);border-color:var(--go)}
 .opt.wrong{background:var(--no-soft);border-color:var(--no)}
+/* crossed out (strikeToggle): still pressable -- a paper-exam strike is a note, not a lock */
+.opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
+.opt[data-n]{-webkit-touch-callout:none}
 .fb{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:12px 0 0;
   font-size:14.5px;color:var(--ink-2)}
 .fb.right{border-color:var(--go)} .fb.wrong{border-color:var(--no)}
@@ -262,6 +265,8 @@ button:disabled{opacity:.55;cursor:default}
 .missread{margin:10px 0 0;text-align:left;font-size:15px}.missread .link{text-align:left}
 .kbd{display:none;margin:8px 0 0;font:12px var(--fm);color:var(--ink-3)}
 @media (hover:hover) and (pointer:fine){.kbd{display:block}}
+.tch{display:none;margin:8px 0 0;font:12px var(--fm);color:var(--ink-3)}
+@media (pointer:coarse){.tch{display:block}}
 .revisit{margin:6px 0 0;padding-left:18px}.revisit li{margin:4px 0}.revisit .link{text-align:left}
 .calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
   margin:2px 0 2px;font-variant-numeric:tabular-nums}
@@ -5741,7 +5746,8 @@ function sessionView(){
   const pct=Math.round(100*sess.i/sess.items.length);
   let body="";
   if(q.kind==="mcq"){
-    body=q.options.map((o,n)=>`<button class="opt" data-n="${n}">${tex(o.t)}</button>`).join("");
+    const st=struckNow();
+    body=q.options.map((o,n)=>`<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`).join("");
   } else if(q.kind==="num"){
     body=`<div><input type="text" id="numin" inputmode="decimal" autocomplete="off"
             aria-label="your answer"> <button class="primary" id="numgo">Check</button></div>`;
@@ -5763,7 +5769,8 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
       ${nameRow()}${predictRow()}${body}
-      ${q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind==="mcq"?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button></div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -5775,7 +5782,18 @@ function sessionView(){
   if(rr) rr.onclick=()=>{view={name:"read", s:0};render();};
 
   wirePredict(); wireName();
-  if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>b.onclick=()=>answer(q,+b.dataset.n));
+  if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
+    b.onclick=()=>{ if(b.__held){ b.__held=false; return; } answer(q,+b.dataset.n); };
+    b.addEventListener("contextmenu",e=>{ e.preventDefault(); strikeToggle(+b.dataset.n); });
+    /* A long press, for touch screens that send no contextmenu (iOS). Android sends BOTH,
+       so strikeToggle drops a second toggle of one option inside 700 ms. The click that
+       ends the press is swallowed: holding must never answer. */
+    let hold=0;
+    const stop=()=>{ clearTimeout(hold); hold=0; };
+    b.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse") return; stop();
+      hold=setTimeout(()=>{ hold=0; b.__held=true; strikeToggle(+b.dataset.n); },500); });
+    ["pointerup","pointercancel","pointerleave"].forEach(t=>b.addEventListener(t,stop));
+  });
   if(q.kind==="num"){
     const go=()=>answer(q, parseFloat(document.getElementById("numin").value));
     document.getElementById("numgo").onclick=go;
@@ -5814,6 +5832,11 @@ function sessionKey(ev){
   }
   if(typing) return;
   const q=sess.items[sess.i]; if(!q) return;
+  /* Shift+digit crosses out. Read from ev.code: with Shift held ev.key is "!" or "@" (and
+     differs by keyboard layout), so the plain-digit test below never sees these. */
+  if(ev.shiftKey && q.kind==="mcq" && /^Digit[1-9]$/.test(ev.code||"")){
+    ev.preventDefault(); strikeToggle(+ev.code.slice(5)-1); return;
+  }
   if(/^[1-9]$/.test(ev.key)){
     const k=+ev.key-1;
     const b = q.kind==="mcq" ? el.querySelector(`.opt[data-n="${k}"]`)
@@ -5856,7 +5879,37 @@ function isRight(q,a){
   if(q.kind==="order") return a.every((v,n)=>v===n);
   return false;
 }
+/* CROSS OUT AN OPTION, the way one works a paper exam: strike a distractor through before
+   choosing. A note on the screen and nothing else -- it is not a pick, never calls grade(),
+   is never saved or synced (it lives on `sess`, which dies with the session), and is
+   cleared once the question is answered so the right/wrong marks read clean. Keyed to the
+   question's index, so moving on (next(), or an exam's auto-advance) starts clean. */
+function struckNow(){
+  const s=sess&&sess.struck;
+  return s && s.i===sess.i && !s.done ? s.on : [];
+}
+function strikeToggle(n){
+  if(view.name!=="session" || !sess) return false;
+  const q=sess.items[sess.i];
+  if(!q || q.kind!=="mcq" || !(n>=0 && n<q.options.length)) return false;
+  if(!sess.struck || sess.struck.i!==sess.i) sess.struck={i:sess.i, on:[], done:false, t:{}};
+  const s=sess.struck;
+  if(s.done) return false;                       // graded: the marks are right/wrong now
+  const now=Date.now();
+  if(now-(s.t[n]||-1e9)<700) return false;      // a long press AND its contextmenu
+  s.t[n]=now;
+  const at=s.on.indexOf(n);
+  if(at<0) s.on.push(n); else s.on.splice(at,1);
+  const b=el.querySelector(`.opt[data-n="${n}"]`);
+  if(b){ b.classList[at<0?"add":"remove"]("struck");
+         if(at<0) b.setAttribute("aria-description","crossed out"); else b.removeAttribute("aria-description"); }
+  return true;
+}
 function answer(q,a){
+  if(q.kind==="mcq" && sess){
+    sess.struck={i:sess.i, on:[], done:true, t:{}};
+    el.querySelectorAll(".opt.struck").forEach(b=>{ b.classList.remove("struck"); b.removeAttribute("aria-description"); });
+  }
   const ok=isRight(q,a);
   const od = q.kind==="order" ? orderDetail(q,a) : null;
   const before=snap(S.items[q.id]), xpBefore=S.xp;
@@ -6033,7 +6086,7 @@ function wireGuess(e,id){
   const b=document.getElementById(id); if(!b) return;
   b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); };
 }
-function next(){ sess.i++; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; render(); }
+function next(){ sess.i++; sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; render(); }
 
 /* What this session did to the level, in either direction. A drop is reported as
    plainly as a rise: a wrong answer resets an item, and the level is the truth about
