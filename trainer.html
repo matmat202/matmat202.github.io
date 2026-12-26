@@ -5369,6 +5369,46 @@ function examWord(c){
 function hasUpcoming(){
   return DATA.courses.some(c=>{ const d=examDaysOff(c.id); return d!==null && d>=0; });
 }
+/* WRITE IT OUT FIRST. The plan picks lessons to drill, and every drill CUES: free recall
+   (recallView) is the one uncued retrieval here, but nothing sent a learner to it. Of the
+   units the plan's rows fall in, the one carrying the most plan score whose unit has never
+   been written out, or was last written PLAN_RECALL_DAYS or more calendar days ago (the
+   same calendar count recallAgo prints), is offered above the list. Only units the recall
+   view accepts (two lessons or more). Ties keep the rows' order -- the Map keeps insertion
+   order and the sort is stable. A lesson the latest FRESH write-out missed says so on its
+   row: the plan already ranks it, and that is the reason in the learner's own words. */
+const PLAN_RECALL_DAYS=7;
+function recallDaysOff(ts, now=Date.now()){
+  const day=t=>{ const d=new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  return Math.round((day(now)-day(ts))/864e5);
+}
+function recallFresh(r){ return !!r && recallDaysOff(r.ts) < PLAN_RECALL_DAYS; }
+function planRecall(rows){
+  const by=new Map();
+  for(const r of rows){
+    if(r.u.lessons.length<2) continue;
+    const k=recallKey(r.c, r.u);
+    if(!by.has(k)) by.set(k, {c:r.c, u:r.u, score:0});
+    by.get(k).score+=r.score;
+  }
+  const xs=[...by.values()].filter(e=>!recallFresh(recallLast(e.c, e.u)));
+  xs.sort((a,b)=>b.score-a.score);
+  return xs[0] || null;
+}
+function planRecallMissed(r){
+  const x=recallLast(r.c, r.u);
+  return recallFresh(x) && (x.miss||[]).includes(r.l.id) ? x : null;
+}
+function planRecallCard(e){
+  if(!e) return "";
+  const r=recallLast(e.c, e.u);
+  const when=r ? `last written out ${esc(recallAgo(r.ts))}, ${r.k} of ${r.n} key ideas` : "never written out from memory";
+  return `<div class="card plan-recall">
+       <h3>First: write ${tex(e.u.name)} out from memory</h3>
+       <p class="src">${esc(e.c.course)} · ${when}. Every drill below shows you the question; a blank page shows what you can produce without one.</p>
+       <div class="rowbtns"><button class="primary" id="plan-rc">Write it out</button></div>
+     </div>`;
+}
 function startPlanRow(r){
   setCourse(r.c);
   startSession(r.l.items.slice(), `${r.u.name} — ${r.l.name}`, r.l.idea, false,
@@ -5376,21 +5416,24 @@ function startPlanRow(r){
                r.l.beyond, r.l.alt || null);
 }
 function planView(){
-  const rows=planRows();
+  const rows=planRows(), rc=planRecall(rows);
   el.innerHTML = `
    <h1>This week</h1>
    <p class="sub">Every course with an exam date, ranked together: what you have not
      mastered, weighted by how much its exam leans on the unit, divided by the days left.</p>
+   ${planRecallCard(rc)}
    ${rows.length ? rows.map((r,i)=>`
      <div class="card plan">
        <h3>${i+1}. ${tex(r.l.name)}</h3>
-       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}</p>
+       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}${planRecallMissed(r)?` · <span class="plan-missed">missed when you wrote it out ${esc(recallAgo(planRecallMissed(r).ts))}</span>`:""}</p>
        <div class="rowbtns"><button class="primary" data-p="${i}">Start</button></div>
      </div>`).join("")
    : `<div class="card"><p>Every lesson in your dated courses is at ${Math.round(PLAN_DONE*100)}% or better. Mixed review keeps it there.</p></div>`}
    <div class="rowbtns" style="margin-top:12px"><button id="plan-back">Back</button></div>
    <footer>Set an exam date on a course's home page to bring it into this plan; name which exam, and only the units it covers are planned.</footer>`;
   el.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>startPlanRow(rows[+b.dataset.p]));
+  const prc=document.getElementById("plan-rc");
+  if(prc) prc.onclick=()=>{ setCourse(rc.c); view=recallStart(rc.u.id); render(); };
   const bk=document.getElementById("plan-back");
   if(bk) bk.onclick=()=>{view={name:"home"};render();};
 }
