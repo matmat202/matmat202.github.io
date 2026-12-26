@@ -6852,6 +6852,20 @@ function unitTrend(h){
   }
   return lines.length ? `<ul class="revisit" id="unittrend">${lines.join("")}</ul>` : "";
 }
+/* WHEN TIME RAN OUT, THE UNREACHED TOO. The questions the clock cut off are exactly the
+   ones never practised in that sitting. Only when the clock expired: a sitting that ended
+   normally reached everything. In paper order, after the misses. */
+function drillItems(){ return [...examMisses(), ...examUnreached()]; }
+function examUnreached(){
+  if(!sess || !sess.exam || !sess.expired) return [];
+  const got=new Set(sess.answers.map(x=>x.q.id));
+  return sess.items.slice(0, sessN()).filter(q=>!got.has(q.id));
+}
+function drillLabel(m, u){
+  if(m && u) return `Practise the ${m} you missed and the ${u} you did not reach`;
+  if(u) return `Practise the ${u} you did not reach`;
+  return `Practise the ${m} you missed`;
+}
 function resultsView(){
   stopClock();
   recordSitting();
@@ -6897,11 +6911,12 @@ function resultsView(){
      </div>`).join("") || `<div class="card">Nothing missed.</div>`}
    ${nx?`<p class="src" id="nextwhere">Next in the course${nx.newUnit?` — starts ${tex(nx.unit)}`:""}</p>`:""}
    <div class="rowbtns">${nx?`<button class="primary" id="nextl">Next: ${tex(nx.name)}</button>`:""}${
-     examMisses().length?`<button class="primary" id="drillmiss">Practise the ${examMisses().length} you missed</button>`:""}<button${nx||examMisses().length?"":` class="primary"`} id="home">Back to units</button></div>`;
+     drillItems().length?`<button class="primary" id="drillmiss">${drillLabel(examMisses().length, examUnreached().length)}</button>`:""}<button${nx||drillItems().length?"":` class="primary"`} id="home">Back to units</button></div>`;
   const nb=document.getElementById("nextl");
   if(nb) nb.onclick=()=>{ stopClock(); sess=null; openLesson(nx.u, nx.l); };
   const dm=document.getElementById("drillmiss");
-  if(dm){ const ms=examMisses(), t=sess.title; dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — the ones you missed`, "", false, "", ""); }; }
+  if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
+          dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
   if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
