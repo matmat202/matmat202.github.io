@@ -10304,6 +10304,56 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "es-unif-suff",
+         "kind": "mcq",
+         "stem": "$X_1,\\dots,X_n\\text{ iid Uniform}(0,\\theta)$. Why is $X_{(n)}$, and not $\\bar X$, the statistic to build on?",
+         "src": "estimation/Checkpoint 3(c)",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$L(\\theta)=\\theta^{-n}$ for $\\theta\\ge X_{(n)}$ and $0$ below it, so it depends on the data only through $X_{(n)}$; $\\bar X$ is not sufficient",
+           "f": "Correct — Checkpoint 3(c). By factorisation $X_{(n)}$ is sufficient, and $\\bar X$ is not: the samples $(1,3)$ and $(2,2)$ share $\\bar X=2$, yet at $\\theta=2.5$ the first has likelihood $0$ and the second does not."
+          },
+          {
+           "t": "$\\bar X$ is biased for $\\theta$",
+           "f": "$2\\bar X$ is unbiased for $\\theta$. Bias is fixed by a constant; what $\\bar X$ lacks is sufficiency, and no constant repairs that."
+          },
+          {
+           "t": "$X_{(n)}$ attains the Cramér–Rao bound",
+           "f": "The family is not regular — the support depends on $\\theta$ — so the Cramér–Rao bound does not apply. $X_{(n)}$'s variance is $O(1/n^2)$, below anything a regular $1/(nI)$ bound would allow."
+          },
+          {
+           "t": "$X_{(n)}$ is the MLE, and an MLE is always sufficient",
+           "f": "$X_{(n)}$ is the MLE here, but that is not the reason: an MLE need not be sufficient. The argument is factorisation of the likelihood."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-unif-var-ratio",
+         "kind": "num",
+         "stem": "Same Uniform$(0,\\theta)$ sample, $n=10$. Both $2\\bar X$ and the UMVUE $\\frac{n+1}{n}X_{(n)}$ are unbiased. How many times larger is $\\operatorname{Var}(2\\bar X)$ than the UMVUE's variance?",
+         "answer": 4,
+         "tol": 0.02,
+         "src": "estimation/Checkpoint 3(c)",
+         "tag": "compute",
+         "f": "$\\operatorname{Var}(2\\bar X)=4\\cdot\\frac{\\theta^2}{12n}=\\frac{\\theta^2}{30}$. $\\operatorname{Var}X_{(n)}=\\frac{n\\theta^2}{(n+1)^2(n+2)}$, so $\\operatorname{Var}(\\frac{n+1}{n}X_{(n)})=\\frac{\\theta^2}{n(n+2)}=\\frac{\\theta^2}{120}$, and the ratio is $\\frac{n+2}{3}=4$ — it grows with $n$, because one variance is $O(1/n)$ and the other $O(1/n^2)$. Answering $4.84$ uses $\\operatorname{Var}X_{(n)}$ without the $(\\frac{n+1}{n})^2$; answering $1$ forgets that doubling $\\bar X$ quadruples its variance.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 4.84,
+           "what": "Var X₍ₙ₎ without the ((n + 1)/n)² factor",
+           "why": "The unbiased estimator scales X₍ₙ₎ by 11/10, so its variance gains (11/10)²."
+          },
+          {
+           "v": 1.0,
+           "what": "Var X̄ used for Var 2X̄",
+           "why": "Doubling an estimator quadruples its variance: 4·θ²/(12n)."
+          }
+         ]
         }
        ],
        "teach": [
@@ -10625,6 +10675,79 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$c=\\theta_0+z_{0.95}\\sigma/\\sqrt n=100+1.645\\cdot15/6=104.11$. No alternative appears anywhere in this calculation, which is the point: size alone fixes $c$.",
          "unit": ""
+        },
+        {
+         "id": "ht-discrete-conservative",
+         "kind": "mcq",
+         "stem": "$X\\sim\\text{Binomial}(10,p)$, testing $p=\\tfrac12$ against $p>\\tfrac12$ at $\\alpha=0.05$. The test 'reject when $X\\ge9$' has size $11/1024=0.0107$, and 'reject when $X\\ge8$' has size $0.0547$. Which statement is right?",
+         "src": "testing/pitfall",
+         "tag": "pitfall",
+         "note": "",
+         "options": [
+          {
+           "t": "$X\\ge9$ is a valid level-$0.05$ test but conservative: it spends only $0.0107$ of the allowed $\\alpha$, and no non-randomised cutoff does better",
+           "f": "Correct — the named pitfall: 'discrete statistics give conservative tests unless you randomize.' The size jumps from $0.0107$ to $0.0547$ with nothing in between, so the only exact level-$0.05$ test randomises at $X=8$."
+          },
+          {
+           "t": "$X\\ge8$ is the level-$0.05$ test, since $0.0547$ is the size closest to $0.05$",
+           "f": "Level means size AT MOST $\\alpha$. $0.0547>0.05$, so this test rejects a true $H_0$ more often than allowed; closeness is not the criterion."
+          },
+          {
+           "t": "$X\\ge9$ is not a valid level-$0.05$ test, because its size is not exactly $0.05$",
+           "f": "A level-$\\alpha$ test needs size $\\le\\alpha$, not $=\\alpha$. It is valid — just conservative, and it pays for that in power."
+          },
+          {
+           "t": "With a large enough $n$ the size is exactly $0.05$ for some cutoff",
+           "f": "Larger $n$ makes the jumps smaller but almost never lands one on $0.05$. The discreteness shrinks; it does not vanish."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "ht-discrete-size",
+         "kind": "num",
+         "stem": "Same Binomial$(10,\\tfrac12)$ null, one-sided $p>\\tfrac12$, $\\alpha=0.05$. Take the smallest non-randomised cutoff $c$ with $P(X\\ge c)\\le0.05$. What is the test's ACTUAL size (4 dp)?",
+         "answer": 0.0107421875,
+         "tol": 6e-05,
+         "src": "testing/pitfall",
+         "tag": "pitfall",
+         "f": "$P(X\\ge9)=(C(10,9)+C(10,10))/2^{10}=11/1024=0.0107$, and $c=8$ is ruled out because $P(X\\ge8)=56/1024=0.0547$ exceeds $0.05$. Answering $0.0500$ assumes the nominal $\\alpha$ is attained — the pitfall, since a discrete statistic's size can only take the values its tail sums allow; answering $0.0547$ picks the cutoff whose size overshoots $\\alpha$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.05,
+           "what": "the nominal α, assumed attained",
+           "why": "A discrete tail sum jumps from 11/1024 to 56/1024; nothing lands on 0.05."
+          },
+          {
+           "v": 0.054688,
+           "what": "the X ≥ 8 cutoff, size over α",
+           "why": "Level means size ≤ α, and 0.0547 > 0.05."
+          }
+         ]
+        },
+        {
+         "id": "ht-randomise-gamma",
+         "kind": "num",
+         "stem": "Make that test exact: reject when $X\\ge9$, and when $X=8$ reject with probability $\\gamma$. What $\\gamma$ gives size exactly $0.05$ (3 dp)? ($P(X=8)=45/1024$.)",
+         "answer": 0.8933333333333334,
+         "tol": 0.001,
+         "src": "testing/pitfall",
+         "tag": "pitfall",
+         "f": "Size is $P(X\\ge9)+\\gamma P(X=8)=\\tfrac{11}{1024}+\\gamma\\tfrac{45}{1024}=0.05$, so $\\gamma=(51.2-11)/45=0.893$. Answering $1.138$ divides all of $\\alpha$ by $P(X=8)$, forgetting the $0.0107$ already spent on $X\\ge9$ — and a probability above $1$ is the tell; answering $0.0393$ is the missing size $0.05-0.0107$, never divided by $P(X=8)$. This is the 'unless you randomize' half of the pitfall: the randomised test is the UMP one.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.137778,
+           "what": "all of α divided by P(X = 8)",
+           "why": "X ≥ 9 already spends 11/1024; only the rest is left for X = 8."
+          },
+          {
+           "v": 0.039258,
+           "what": "the missing size, not divided by P(X = 8)",
+           "why": "γ·P(X = 8) must equal 0.05 − 0.0107, so divide by 45/1024."
+          }
+         ]
         },
         {
          "id": "ht-exp-ump",
@@ -15785,7 +15908,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 138,
+   "item_count": 143,
    "authored_items": 21,
    "builds_on": [
     {
