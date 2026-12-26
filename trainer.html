@@ -256,6 +256,7 @@ button:disabled{opacity:.55;cursor:default}
 /* The reveal in a cross-course session: which course the question came from, said only
    after the answer, in body ink because it is the point of the exercise, not a footnote. */
 .fromline{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
+.missread{margin:10px 0 0;text-align:left;font-size:15px}.missread .link{text-align:left}
 .calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
   margin:2px 0 2px;font-variant-numeric:tabular-nums}
 /* The "I guessed" toggle. Pressed reads as a state, not a colour alone: the label changes,
@@ -5110,6 +5111,71 @@ function findOpen(h){
   if(view.name === "read" && (view.s | 0) === h.s) return;
   tfJump(h.s, h.s);
 }
+/* AFTER A MISS, THE SLIDE THAT TEACHES IT. A wrong answer's feedback names one slide of the
+   item's OWN lesson -- the one whose text shares the rarest words with the stem plus the
+   feedback for the option chosen (that text names the mistake, so it points at the slide
+   that heads it off). Rarity is within that one deck: a word on every slide ("variance" in
+   the variance lesson) scores 0, a word on one slide scores most. Words under 4 letters and
+   a short stop list are dropped; a trailing "s" is folded so "estimators" meets
+   "estimator". Pure, so the stub DOM tests it: missSlide(c, q, a) -> a findOpen hit or
+   null (no lesson owns the item, it has no deck, or no slide shares a word). Reads the
+   version the reader chose, because that is the deck the slide number refers to. */
+const MISS_STOP = new Set("this that with from what when which where there their then than them they have does were will would could should about into only also each your just because these those other same more most such even over very here like being been make made take".split(" "));
+/* Symbols count too, as "$f", "$rho": the slide that teaches $(1-f)$ may never spell
+   "fraction" the way the item does, and a one-letter symbol is rare in a deck when it is
+   the point. Numbers do not -- a worked example's $N=1000$ is not a topic. */
+const MISS_TEX = new Set("operatorname mathrm mathbf mathit text frac tfrac dfrac left right big bigl bigr quad qquad cdot cdots ldots dots approx sqrt sum prod limits".split(" "));
+function missWords(t){
+  const out = new Set(findNorm(String(t || "").replace(/\$[^$]*\$/g, " ")).replace(/[^a-z0-9 ]/g, " ").split(" ")
+    .filter(w => w.length > 3 && !MISS_STOP.has(w)).map(w => w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
+  for(const m of String(t || "").match(/\$[^$]*\$/g) || [])
+    for(const w of findNorm(m).replace(/[^a-z ]/g, " ").split(" ")) if(w && !MISS_TEX.has(w)) out.add("$" + w);
+  return out;
+}
+function missSlide(c, q, a){
+  if(!c || !q) return null;
+  let u = null, l = null;
+  for(const uu of c.units) for(const ll of uu.lessons) if(!l && (ll.items || []).some(x => x.id === q.id)){ u = uu; l = ll; }
+  if(!l) return null;
+  const deck = lessonDeckFor(c, u, l) || [];
+  if(!deck.length) return null;
+  const why = q.kind === "mcq" ? ((q.options || [])[a] || {}).f : q.kind === "num" ? q.f : q.note;
+  /* The feedback's words count double: the stem is shared by every option, the feedback
+     is the one sentence about THIS mistake ("that is the CI for the MEAN response"). */
+  const stem = missWords(q.stem), wf = missWords(why || ""), want = new Set([...stem, ...wf]);
+  const sw = deck.map(sl => missWords([sl.say, sl.ask && sl.ask.q].filter(Boolean).join(" ")));
+  const df = w => sw.filter(s => s.has(w)).length;
+  let best = -1, top = 0;
+  sw.forEach((s, i) => {
+    let sc = 0; for(const w of want) if(s.has(w)) sc += (wf.has(w) ? 2 : 1) * Math.log(deck.length / df(w));
+    if(sc > top + 1e-9){ top = sc; best = i; }
+  });
+  if(best < 0) return null;
+  const ver = l.alt && deck === l.alt.deck ? "b" : "a";
+  return {kind: "slide", u: u.id, l: l.id, s: best, ver, n: deck.length, name: l.name, score: top};
+}
+/* Open the slide a miss points at WITHOUT losing the questions. The answer is already
+   graded, so the session first steps past it (what Continue does); the deck then carries
+   "Back to the questions", which returns to the NEXT question. In the same lesson that is
+   a view change; from another lesson's deck (a review mixes lessons) the session is held
+   aside on sess.back and restored, because findOpen alone would start that lesson afresh
+   and drop the rest of the review. */
+function missOpen(h){
+  const was = sess;
+  sess.i++; sess.pick = null; sess.shuf = null; sess.pred = null; sess.named = null;
+  if(was.key === `${C.id}:${h.u}:${h.l}` && (was.ver || "a") === h.ver){
+    sess.back = true; view = {name: "read", s: h.s, k: 0}; render(); return;
+  }
+  findOpen(h);
+  /* Rendered again AFTER sess.back is set: findOpen drew the slide before it existed, so
+     that first render had no way back on it. */
+  if(sess !== was){ sess.back = was; if(view.name !== "read") view = {name: "read", s: h.s, k: 0}; tfStop(); render(); }
+}
+function missBack(){
+  tfStop();
+  if(sess.back && sess.back !== true) sess = sess.back; else sess.back = false;
+  view = {name: "session"}; render();
+}
 function findList(c, q){
   if(!findNorm(q).trim()) return "";
   const hs = findHits(c, q);
@@ -5780,6 +5846,7 @@ function answer(q,a){
   if(prow) prow.innerHTML = pred
     ? `<span class="plab">You said:</span> <span class="pwas">${pred==="sure"?"I can do this":"Not sure"}</span>`
     : `<span class="plab">No prediction on this one.</span>`;
+  const miss = ok ? null : missSlide(C, q, a);
   /* THE CASE THE POST-ANSWER TOGGLE CANNOT SEE. Said plainly, and only when it happened. */
   const cocky = pred==="sure" && !ok
     ? `<div class="fb cocky" id="cockynote"><b>You expected to get that one.</b> That is the
@@ -5789,9 +5856,12 @@ function answer(q,a){
     `${cocky}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
      ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
      <div class="src">source: ${esc(q.src)}</div>
+     ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>`;
   if(ok) wireGuess(entry,"guessq");
+  const mr=document.getElementById("missread");
+  if(mr&&miss) mr.onclick=()=>missOpen(miss);
   document.getElementById("nextq").onclick=next;
   document.getElementById("nextq").focus();
 }
@@ -6077,7 +6147,8 @@ function teachView(){
    <div class="rowbtns tf-nav">
      ${i > 0 || k > 0 ? `<button id="tf-prev">Back</button>` : `<button id="tf-quit">Leave</button>`}
      <button class="primary" id="tf-next">${
-        k < steps - 1 ? "Next step" : last ? "Start the questions" : "Next"}</button>
+        k < steps - 1 ? "Next step" : last ? (sess.back ? "Back to the questions" : "Start the questions") : "Next"}</button>
+     ${sess.back && !(last && k >= steps - 1) ? `<button id="tf-back">Back to the questions</button>` : ""}
    </div>
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
@@ -6120,9 +6191,12 @@ function teachView(){
       S.read[deckKey(sess.key)] = true; S.read[sess.key] = true;
       delete S.at[sess.key];            /* finished: there is no place left to resume to */
       save();
+      if(sess.back) return missBack();
       view = {name: "session"}; render();
     } else go(+1);
   };
+  const bk = document.getElementById("tf-back");
+  if(bk) bk.onclick = missBack;
   const pv = document.getElementById("tf-prev");
   if(pv) pv.onclick = () => { if(k > 0){ tfStop(); view = {name:"read", s:i, k:k-1}; render(); } else go(-1); };
   const qt = document.getElementById("tf-quit");
