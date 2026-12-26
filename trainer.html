@@ -207,6 +207,12 @@ button:disabled{opacity:.55;cursor:default}
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
 .covered{margin:12px 0 4px}
+.keyhelp{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:16px}
+.keyhelp .kh{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);max-width:440px;width:100%;padding:14px 16px;box-sizing:border-box}
+.keyhelp table{border-collapse:collapse;width:100%;font-size:14px}
+.keyhelp td{padding:4px 6px;border-top:1px solid var(--line);vertical-align:top;color:var(--ink-2)}
+.keyhelp td:first-child{white-space:nowrap;color:var(--ink);font-weight:600}
+.keyhelp h3{margin:12px 0 4px;font-size:15px}
 .repform{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0 0}
 .repform .pbtn{margin:0 6px 6px 0}
 .fb{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:12px 0 0;
@@ -4793,6 +4799,56 @@ function backupView(){
   const c=g("bak-cancel"); if(c) c.onclick=()=>{ backupPending=null; render(); };
   g("bak-back").onclick=()=>{ backupPending=null; backupMsg=""; view={name:"home"}; render(); };
 }
+/* "?" LISTS THE KEYBOARD SHORTCUTS. The keys grew one feature at a time -- digits, Shift+
+   digit, S, Space, Enter, Backspace, the deck's arrows -- and each was documented only in
+   its own one-line hint, visible only on the screen where it applies. "?" (or the footer's
+   "Keyboard shortcuts") opens every key on one list, the current screen's group first.
+   Esc, "?" again, the Close button or a click outside closes it. Not while typing in a
+   field: there "?" is a character. KEYHELP is the single list; each row is
+   [screen, keys, what it does], and the suite checks every handler's key appears here. */
+const KEYHELP = [
+  ["Questions", "1–9", "Answer with that option, or place that step of an ordering"],
+  ["Questions", "Shift+1–9", "Cross an option out (or right-click it, or press and hold)"],
+  ["Questions", "Enter or Space", "Show the options when they are covered"],
+  ["Questions", "S", "Skip for now: move it to the end of the session"],
+  ["Questions", "Backspace", "Take back the last step placed in an ordering"],
+  ["Questions", "Enter", "Check an ordering or a number; then continue"],
+  ["Questions", "Space or →", "Continue after an answer"],
+  ["Slides", "← →", "Previous and next slide"],
+  ["Anywhere", "?", "This list"],
+  ["Anywhere", "Esc", "Close this list"]];
+function keyHelpOpen(){ return !!document.getElementById("keyhelp"); }
+function keyHelpHtml(first){
+  const groups=[...new Set(KEYHELP.map(r=>r[0]))].sort((a,b)=>(b===first)-(a===first));
+  return `<div class="kh"><h2 style="margin:0" id="kh-title">Keyboard shortcuts</h2>${groups.map(g=>`<h3>${esc(g)}</h3><table>${
+    KEYHELP.filter(r=>r[0]===g).map(r=>`<tr><td><kbd>${esc(r[1])}</kbd></td><td>${esc(r[2])}</td></tr>`).join("")}</table>`).join("")}
+    <div class="rowbtns"><button class="primary" id="kh-close">Close</button></div></div>`;
+}
+function keyHelpShow(){
+  if(keyHelpOpen()) return;
+  const d=document.createElement("div");
+  d.id="keyhelp"; d.className="keyhelp"; d.setAttribute("role","dialog"); d.setAttribute("aria-modal","true"); d.setAttribute("aria-labelledby","kh-title");
+  d.innerHTML=keyHelpHtml(view.name==="session" ? "Questions" : view.name==="read" ? "Slides" : "Anywhere");
+  d.onclick=e=>{ if(e.target===d) keyHelpHide(); };
+  document.body.appendChild(d);
+  const c=document.getElementById("kh-close"); if(c){ c.onclick=keyHelpHide; try{ c.focus(); }catch(e){} }
+}
+function keyHelpHide(){ const d=document.getElementById("keyhelp"); if(d) d.remove(); }
+function keyHelpKey(ev){
+  const t=ev.target, typing=t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" || t.isContentEditable);
+  if(keyHelpOpen()){
+    if(ev.key==="Escape" || ev.key==="?"){ ev.preventDefault(); ev.stopImmediatePropagation(); keyHelpHide(); return; }
+    /* while it is open no key reaches the page underneath: a digit must not answer a
+       question the reader cannot see */
+    /* Tab, Enter and Space keep their DEFAULT (move focus, press Close) but not their
+       propagation: Enter on the page would otherwise also press "Continue" underneath. */
+    if(ev.key!=="Tab" && ev.key!=="Enter" && ev.key!==" ") ev.preventDefault();
+    ev.stopImmediatePropagation();
+    return;
+  }
+  if(typing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if(ev.key==="?"){ ev.preventDefault(); ev.stopImmediatePropagation(); keyHelpShow(); }
+}
 /* ---------------------------------------------------------------- progress sync
    One history across devices, kept on the user's own machine. The app stays on Pages so
    it loads and works offline whether or not that machine is on; this is a best-effort
@@ -5159,8 +5215,9 @@ function home(){
        ${ring(unitMastery(u))}
      </div>`).join("")}
    ${shelf()}
-   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}${revLenRow()}<div class="rowbtns" style="margin-top:10px"><button id="go-backup">Back up or restore progress</button></div></footer>`;
+   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}${revLenRow()}<div class="rowbtns" style="margin-top:10px"><button id="go-backup">Back up or restore progress</button><button id="go-keys">Keyboard shortcuts</button></div></footer>`;
   { const gb=document.getElementById("go-backup"); if(gb) gb.onclick=()=>{ view={name:"backup"}; render(); }; }
+  { const gk=document.getElementById("go-keys"); if(gk) gk.onclick=()=>keyHelpShow(); }
   el.querySelectorAll("button[data-rl]").forEach(b=>b.onclick=()=>setRevLen(+b.dataset.rl));
   el.querySelectorAll("button[data-ts]").forEach(b=>b.onclick=()=>setText(+b.dataset.ts));
   el.querySelectorAll("button[data-cov]").forEach(b=>b.onclick=()=>setCover(b.dataset.cov==="1"));
@@ -7117,6 +7174,8 @@ function renderView(){
   if(view.name==="sheet") return sheetView();
   return home();
 }
+/* capture phase: before every screen's own document.onkeydown */
+if(WIN.addEventListener) WIN.addEventListener("keydown", keyHelpKey, true);
 const EMBEDDED={
  "app": "Trainer",
  "tagline": "Retrieval-first practice, built from the course's own material.",
