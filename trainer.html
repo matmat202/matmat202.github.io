@@ -13597,6 +13597,79 @@ const EMBEDDED={
            "why": "Each table carries weight C(4, x)C(4, 4 − x) out of 70."
           }
          ]
+        },
+        {
+         "id": "ca-pois-exact",
+         "kind": "num",
+         "stem": "Two machines run for equal time and produce $X=12$ and $Y=3$ defects, modelled as independent Poisson counts. Find the exact one-sided $p$-value for $H_0$: equal rates, against machine 1 having the higher rate (4 dp).",
+         "answer": 0.017578125,
+         "tol": 0.0001,
+         "src": "categorical/self-test Q4",
+         "tag": "compute",
+         "f": "Condition on the total: $X\\mid X+Y=15\\sim\\text{Bin}(15,\\tfrac12)$ under $H_0$, and the unknown common rate cancels — the same trick as Fisher's test. $p=P(X\\ge12)=(455+105+15+1)/2^{15}=576/32768=0.0176$. Answering $0.0139$ keeps only the observed $X=12$; answering $0.0352$ doubles a ONE-sided $p$-value.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.013885,
+           "what": "only the observed X = 12",
+           "why": "The tail holds every outcome at least as extreme: X = 12, 13, 14, 15."
+          },
+          {
+           "v": 0.035156,
+           "what": "a one-sided p-value doubled",
+           "why": "The alternative names a direction; one tail."
+          }
+         ]
+        },
+        {
+         "id": "ca-pois-exposure",
+         "kind": "num",
+         "stem": "Same counts, $X=12$ and $Y=3$, but machine 1 ran for TWICE as long as machine 2. What is the exact one-sided $p$-value now (3 dp)?",
+         "answer": 0.20924,
+         "tol": 0.001,
+         "src": "categorical/self-test Q4",
+         "tag": "pitfall",
+         "f": "With exposures $t_1,t_2$ the conditional law is $\\text{Bin}(s,\\frac{t_1}{t_1+t_2})=\\text{Bin}(15,\\tfrac23)$: under equal RATES, machine 1 should log two-thirds of the defects, $10$ of $15$. $P(X\\ge12)=0.209$, nowhere near significant. Answering $0.0176$ ignores the exposure and runs the $p=\\tfrac12$ test; answering $0.130$ keeps only $X=12$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.017578,
+           "what": "exposure ignored, p = 1/2",
+           "why": "Equal rates over unequal time give p = t₁/(t₁ + t₂) = 2/3."
+          },
+          {
+           "v": 0.129883,
+           "what": "only the observed X = 12",
+           "why": "Sum the tail X ≥ 12."
+          }
+         ]
+        },
+        {
+         "id": "ca-chi2-too-close",
+         "kind": "mcq",
+         "stem": "A student's 'die rolls' give $X^2=0.4$ on 5 df, where a fair die would give at least that much $99.5\\%$ of the time. Why can't the usual Pearson test flag this?",
+         "src": "categorical/self-test Q5",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "Its rejection region is the upper tail only; data suspiciously CLOSE to $H_0$ would need a lower-tail test",
+           "f": "Correct — the lecture's self-test Q5. $X^2$ large means 'too far from $H_0$'. A tiny $X^2$, as fabricated data tend to give, lands in the acceptance region, so asking 'too good to be true?' means referring $X^2$ to the LOWER tail of $\\chi^2_5$."
+          },
+          {
+           "t": "A small $X^2$ is evidence FOR $H_0$, so there is nothing to flag",
+           "f": "Failing to reject is not evidence for $H_0$, and here the fit is better than chance would allow — the lower tail carries the information."
+          },
+          {
+           "t": "The $\\chi^2$ approximation fails when $X^2$ is small",
+           "f": "The approximation's condition is on the EXPECTED counts, not on the size of the statistic."
+          },
+          {
+           "t": "Double the $p$-value to make the test two-sided",
+           "f": "Never double a $\\chi^2$ $p$-value: the statistic squares the deviations already. The lower tail is a separate question about over-fitting, asked on purpose."
+          }
+         ],
+         "correct": 0
         }
        ],
        "read": "When expected counts are small the large-sample rule is simply not safe, and\nthe fix is to stop approximating. Condition on the total $S=\\sum_j X_j$: under $H_0$ the\nunknown common success probability $q$ CANCELS, because\n$P(X=x\\mid S=s)=\\prod_j C(n_j,x_j)/C(n,s)$. The conditional null has no nuisance\nparameter left, so you can enumerate it exactly. And controlling size conditionally\ncontrols it unconditionally, since $E[P(\\text{reject}\\mid S)]\\le\\alpha$ for every $q$.\n\nWorked: two groups of $3$ trials with $x=3$ and $y=0$, so $s=3$. Then\n$P(X=3\\mid S=3)=C(3,3)C(3,0)/C(6,3)=1/20=0.05$, which is the one-sided $p$-value. The\nmost extreme table a 3-vs-3 design can produce only just reaches $0.05$ — the design has\nno power to go below it, which is the real lesson of small tables.\n\nThe trap, flagged inside the review's own recipe: the enumerated tables are NOT equally\nlikely. Weight each by $\\prod_j C(n_j,x_j)$.",
@@ -15908,7 +15981,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 143,
+   "item_count": 146,
    "authored_items": 21,
    "builds_on": [
     {
