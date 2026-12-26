@@ -4680,6 +4680,92 @@ function revLenRow(){
   return `<div class="textsize" role="group" aria-label="review length"><span class="src">Review length</span>${
     REV_STEPS.map(v=>`<button class="tf-verb${v===now?" on":""}" data-rl="${v}" aria-pressed="${v===now}">${v}</button>`).join("")}</div>`;
 }
+/* BACK UP PROGRESS TO A FILE. S lives in this browser's localStorage, and the sync below
+   is best-effort by design: a device that never reached the tailnet holds the ONLY copy,
+   and clearing site data, or a new phone, loses every schedule. "Save a copy" downloads S.
+   "Restore from a file" REPLACES this device's progress with the file's -- it is not a
+   merge, because the merge lives on the server (one implementation, not two that can
+   disagree; see syncPush). So the replace is gated: the file's counts and this device's
+   are shown side by side before anything changes, the replaced state is kept under its
+   own key, and "Undo the restore" brings it back. With sync on, the next push merges the
+   restored progress with the machine's as usual, so a restore cannot erase what the
+   machine already holds. Accepts this file's own wrapper or a bare S blob. */
+const BAKKEY="stats200.v1.before-restore", BAKAPP="stats200-trainer";
+let backupPending=null, backupMsg="";
+function backupText(){ return JSON.stringify({app:BAKAPP, v:1, saved:new Date().toISOString(), S}); }
+function backupName(){ return "trainer-progress-"+new Date().toISOString().slice(0,10)+".json"; }
+function backupParse(text){
+  let j=null;
+  try{ j=JSON.parse(text); }catch(e){ return {err:"That file is not a progress file: it is not JSON."}; }
+  const s = j && j.app===BAKAPP ? j.S : j;
+  if(!s || typeof s!=="object" || !s.items || typeof s.items!=="object" || Array.isArray(s.items))
+    return {err:"That file holds no progress from this trainer."};
+  return {s, saved: j && j.app===BAKAPP && typeof j.saved==="string" ? j.saved.slice(0,10) : ""};
+}
+function progressCounts(s){
+  const ids=Object.keys((s && s.items) || {});
+  return {items: ids.length, seen: ids.reduce((n,k)=>n+(((s.items[k]||{}).seen)|0),0)};
+}
+function countsText(c){ return `${c.items} question${c.items===1?"":"s"} answered ${c.seen} time${c.seen===1?"":"s"}`; }
+function backupSave(){
+  const url=URL.createObjectURL(new Blob([backupText()],{type:"application/json"}));
+  const a=document.createElement("a"); a.href=url; a.download=backupName();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
+  backupMsg=`Saved ${a.download} (${countsText(progressCounts(S))}).`;
+  render();
+}
+function backupRestore(){
+  if(!backupPending) return false;
+  try{ localStorage.setItem(BAKKEY, JSON.stringify(S)); }catch(e){}
+  S=Object.assign(DEFAULTS(), backupPending.s); save(); syncSoon();
+  backupPending=null; backupMsg=`Restored: this device now holds ${countsText(progressCounts(S))}.`;
+  render(); return true;
+}
+function backupUndoable(){ try{ return !!localStorage.getItem(BAKKEY); }catch(e){ return false; } }
+function backupUndo(){
+  let r=null; try{ r=JSON.parse(localStorage.getItem(BAKKEY)); }catch(e){}
+  if(!r || !r.items) return false;
+  S=Object.assign(DEFAULTS(), r); save(); syncSoon();
+  try{ localStorage.removeItem(BAKKEY); }catch(e){}
+  backupMsg=`Undone: back to ${countsText(progressCounts(S))}.`;
+  render(); return true;
+}
+function backupLoad(text){
+  const r=backupParse(text);
+  if(r.err){ backupPending=null; backupMsg=r.err; } else { backupPending=r; backupMsg=""; }
+  render();
+}
+function backupView(){
+  const here=progressCounts(S), p=backupPending;
+  el.innerHTML=`
+   <h1>Back up your progress</h1>
+   <p class="sub">Your progress is kept in this browser. Save a copy as a file to keep it safe,
+     or to move it to another device.</p>
+   <div class="card"><div class="src">On this device</div><p id="bak-here">${esc(countsText(here))}.</p>
+     <div class="rowbtns"><button class="primary" id="bak-save">Save a copy</button>
+       <button id="bak-pick">Restore from a file</button>
+       ${backupUndoable()?'<button id="bak-undo">Undo the restore</button>':""}</div>
+     <input type="file" id="bak-file" accept=".json,application/json" hidden></div>
+   ${p?`<div class="card" id="bak-confirm"><div class="src">In the file${p.saved?` (saved ${esc(p.saved)})`:""}</div>
+     <p>${esc(countsText(progressCounts(p.s)))}.</p>
+     <p>Restoring replaces this device's progress (${esc(countsText(here))}) with the file's.
+       You can undo it afterwards.</p>
+     <div class="rowbtns"><button class="primary" id="bak-go">Replace with the file</button>
+       <button id="bak-cancel">Cancel</button></div></div>`:""}
+   ${backupMsg?`<p class="src" id="bak-msg" role="status">${esc(backupMsg)}</p>`:""}
+   <div class="rowbtns"><button id="bak-back">Back</button></div>`;
+  const g=id=>document.getElementById(id);
+  g("bak-save").onclick=()=>backupSave();
+  const f=g("bak-file");
+  g("bak-pick").onclick=()=>{ if(f) f.click(); };
+  if(f) f.onchange=()=>{ const file=f.files && f.files[0]; if(!file) return;
+    const rd=new FileReader(); rd.onload=()=>backupLoad(String(rd.result||"")); rd.readAsText(file); };
+  const u=g("bak-undo"); if(u) u.onclick=()=>backupUndo();
+  const go=g("bak-go"); if(go) go.onclick=()=>backupRestore();
+  const c=g("bak-cancel"); if(c) c.onclick=()=>{ backupPending=null; render(); };
+  g("bak-back").onclick=()=>{ backupPending=null; backupMsg=""; view={name:"home"}; render(); };
+}
 /* ---------------------------------------------------------------- progress sync
    One history across devices, kept on the user's own machine. The app stays on Pages so
    it loads and works offline whether or not that machine is on; this is a best-effort
@@ -5045,7 +5131,8 @@ function home(){
        ${ring(unitMastery(u))}
      </div>`).join("")}
    ${shelf()}
-   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}${revLenRow()}</footer>`;
+   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}${revLenRow()}<div class="rowbtns" style="margin-top:10px"><button id="go-backup">Back up or restore progress</button></div></footer>`;
+  { const gb=document.getElementById("go-backup"); if(gb) gb.onclick=()=>{ view={name:"backup"}; render(); }; }
   el.querySelectorAll("button[data-rl]").forEach(b=>b.onclick=()=>setRevLen(+b.dataset.rl));
   el.querySelectorAll("button[data-ts]").forEach(b=>b.onclick=()=>setText(+b.dataset.ts));
   el.querySelectorAll("button[data-cov]").forEach(b=>b.onclick=()=>setCover(b.dataset.cov==="1"));
@@ -6930,6 +7017,7 @@ function renderView(){
   if(view.name==="plan") return planView();
   if(view.name==="misses") return missView();
   if(view.name==="shaky") return shakyView();
+  if(view.name==="backup") return backupView();
   if(view.name==="reports") return reportsView();
   if(view.name==="calib") return calibView();
   if(view.name==="which") return whichView();
