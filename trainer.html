@@ -10559,6 +10559,24 @@ const EMBEDDED={
            "why": "The grand mean weights each group by its size: 46/10 = 4.6."
           }
          ]
+        },
+        {
+         "id": "an-ssw-shortcut",
+         "kind": "num",
+         "stem": "Three groups of sizes $(5,8,7)$ have sample variances $s_i^2=(4,2,3)$. What is $SSW$?",
+         "answer": 48,
+         "tol": 0.05,
+         "src": "anova/practical shortcut",
+         "tag": "compute",
+         "f": "The review's shortcut: $SSW=\\sum_i(n_i-1)s_i^2=4\\cdot4+7\\cdot2+6\\cdot3=16+14+18=48$, on $N-k=17$ df, so $MSW=48/17\\approx2.82$. Answering $57$ multiplies by $n_i$ instead of $n_i-1$: each $s_i^2$ already divided its group's sum of squares by $n_i-1$, so that is what multiplies it back.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 57.0,
+           "what": "Σ n_i s_i², not Σ (n_i − 1) s_i²",
+           "why": "Each s_i² divided its group's SS by n_i − 1, so that is what multiplies it back."
+          }
+         ]
         }
        ],
        "read": "One-way ANOVA is a Pythagorean identity, not a new idea. Write each\nobservation's deviation from the grand mean as (its group mean minus the grand mean) plus\n(itself minus its group mean). Square and sum: the cross term vanishes because deviations\nwithin a group sum to zero, leaving $SST=SSB+SSW$ with $n-1=(k-1)+(n-k)$.\n\nThat orthogonality is the step worth reproducing — the identity is on the reference sheet,\nthe reason is not.\n\nWorked, the review's own data: T1 $=\\{4,5,6\\}$, T2 $=\\{5,6,7\\}$, T3 $=\\{9,10,11\\}$, group\nmeans $5,6,10$, grand mean $7$. Then $SSB=3(4+1+9)=42$ on $2$ df and $SSW=2+2+2=6$ on $6$\ndf, so $MSB=21$, $MSW=1$ and $F=21$, against $F_{2,6;0.95}=5.14$: reject.\n\nWhat the test does NOT tell you is which means differ — all three groups could be\npairwise distinct, or just one could sit apart. That question is the next lesson.",
@@ -11072,6 +11090,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "an-contrast-helmert",
+         "kind": "num",
+         "stem": "Three groups of $r=4$ with means $5,8,9$. What is the sum of squares of the contrast $c=(1,1,-2)$ (2 dp)?",
+         "answer": 16.67,
+         "tol": 0.005,
+         "src": "stats200/authored:contrasts",
+         "tag": "compute",
+         "f": "$\\hat\\psi=5+8-18=-5$ and $\\sum c_i^2/r=6/4$, so $SS_c=25/1.5=16.67$. It is orthogonal to $(-1,1,0)$, whose $SS$ is $9/(2/4)=18$, and $16.67+18=34.67=SSB$: a different orthogonal pair splits the same total differently. Answering $4.17$ divides $\\hat\\psi^2$ by $\\sum c_i^2$ and drops the $r$ — each $\\bar y_i$ has variance $\\sigma^2/r$, not $\\sigma^2$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 4.166667,
+           "what": "ψ̂²/Σc_i² with the r dropped",
+           "why": "Each group mean has variance σ²/r, so SS_c = ψ̂²/Σ(c_i²/r)."
+          }
+         ]
         }
        ],
        "teach": [
@@ -11581,6 +11617,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "an-fpower-sigma",
+         "kind": "num",
+         "stem": "Three groups of $n=10$ with true means $4,5,6$, but now $\\sigma=4$. What is the noncentrality $\\lambda$ (2 dp)?",
+         "answer": 1.25,
+         "tol": 0.005,
+         "src": "stats200/authored:fpower",
+         "tag": "compute",
+         "f": "$\\lambda=\\sum n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2=10(1+0+1)/16=1.25$ — a quarter of the $\\lambda=5$ at $\\sigma=2$, because $\\lambda$ divides by the VARIANCE: doubling the noise costs as much as quartering the sample. Answering $5.00$ divides by $\\sigma=4$ instead of $\\sigma^2=16$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 5.0,
+           "what": "λ divided by σ instead of σ²",
+           "why": "λ = Σ n_i(μ_i − μ̄)²/σ², and σ² = 16."
+          }
+         ]
         }
        ],
        "teach": [
@@ -11721,6 +11775,29 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ca-df-poisson",
+         "kind": "num",
+         "stem": "Counts in $6$ categories ($0,1,2,3,4,\\ge5$ events) are tested for a Poisson fit, with $\\lambda$ estimated by its MLE from the same data. What are the df of Pearson's $X^2$?",
+         "answer": 4,
+         "tol": 0.01,
+         "src": "categorical/pitfall",
+         "tag": "compute",
+         "f": "$k-1-d=6-1-1=4$: one df to the total, one to $\\hat\\lambda$. Answering $5$ is the fully specified case $k-1$ — estimating $\\lambda$ pulls the expected counts toward the data, and the df must pay for it; answering $6$ forgets the total as well.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 5.0,
+           "what": "k − 1, the fully specified case",
+           "why": "λ was estimated from the data, which costs one more df."
+          },
+          {
+           "v": 6.0,
+           "what": "k, with no constraint subtracted",
+           "why": "The counts sum to n, and λ was fitted: subtract both."
+          }
+         ]
         }
        ],
        "read": "Degrees of freedom here are a count, and the count is the same every time: free\ncells minus parameters you estimated from the data.\n\nFor an $r\\times c$ contingency table testing independence, the margins are fixed, so\n$(r-1)(c-1)$ cells are free. For a goodness-of-fit test over $k$ categories where you\nestimated $d$ parameters, it is $k-1-d$ — the $1$ for the total, the $d$ for what you\nfitted.\n\nWorked: a $2\\times3$ table with row totals $(30,20)$ and column totals $(10,15,25)$, so\n$n=50$. The fitted count is $E_{11}=R_1C_1/n=30\\cdot10/50=6$, and the df are\n$(2-1)(3-1)=2$.\n\nTwo traps the review names, and both are easy to hit. Fitted counts come from the\nMARGINS, never from the cell you are testing — using the observed value would make the\nexpectation track the thing it is compared against. And when several expected counts fall\nbelow about $5$, the chi-square approximation is the suspect, not the data: go exact.",
@@ -12041,6 +12118,29 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ca-simplex-indep",
+         "kind": "num",
+         "stem": "A $3\\times4$ table. The cell probabilities live in a simplex of dimension $11$. What is the dimension of the INDEPENDENCE model $p_{ij}=a_ib_j$ inside it?",
+         "answer": 5,
+         "tol": 0.01,
+         "src": "stats200/authored:simplex",
+         "tag": "compute",
+         "f": "The row probabilities have $r-1=2$ free numbers and the column probabilities $c-1=3$, so the independence surface has dimension $2+3=5$. The df is what is left: $11-5=6=(r-1)(c-1)$, the same subtraction as on the triangle. Answering $6$ gives the df, not the model; answering $7$ counts $r+c$ without the two sum-to-one constraints.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 6.0,
+           "what": "the df, (r − 1)(c − 1)",
+           "why": "The df is what is LEFT once the model's dimension is subtracted."
+          },
+          {
+           "v": 7.0,
+           "what": "r + c, without the two sum-to-one constraints",
+           "why": "Rows and columns each sum to one, so each loses a free number."
+          }
+         ]
         }
        ],
        "teach": [
@@ -12155,6 +12255,29 @@ const EMBEDDED={
          "src": "categorical/derive",
          "tag": "derive",
          "note": "This is why the chi-square test and the two-sided $z$ test agree exactly in the two-cell case, and why a one-sided question must be asked with $z$ — squaring throws the direction away."
+        },
+        {
+         "id": "ca-2x2-x2",
+         "kind": "num",
+         "stem": "Two groups of $100$: $60$ successes in group 1 and $45$ in group 2. What is Pearson's $X^2$ for the $2\\times2$ table (2 dp)?",
+         "answer": 4.51,
+         "tol": 0.005,
+         "src": "categorical/two proportions",
+         "tag": "compute",
+         "f": "Pooled $\\hat p=105/200=0.525$, so each success cell expects $52.5$ and each failure cell $47.5$, and all four deviations are $\\pm d$ with $d=n_1n_2(\\hat p_1-\\hat p_2)/n=7.5$. $X^2=7.5^2(\\frac{2}{52.5}+\\frac{2}{47.5})=4.51>3.84$: reject. Answering $2.14$ sums only the success cells — always include both. And $4.51=Z^2$ for the pooled two-proportion $z=2.12$; reporting $2.12$ forgets to square.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.142857,
+           "what": "the success cells alone",
+           "why": "All four cells count; the failure cells are half the statistic."
+          },
+          {
+           "v": 2.123977,
+           "what": "the z statistic, not squared",
+           "why": "Pearson's X² equals Z², not Z."
+          }
+         ]
         }
        ],
        "teach": [
@@ -12294,6 +12417,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ca-gsq-two",
+         "kind": "num",
+         "stem": "Two cells, $n=10$, $p_0=1/2$, observed $(8,2)$. What is $G^2$ (2 dp)?",
+         "answer": 3.85,
+         "tol": 0.005,
+         "src": "stats200/authored:gsq",
+         "tag": "compute",
+         "f": "$G^2=2\\sum O\\log(O/E)=2(8\\log1.6+2\\log0.4)=3.85$, just past $\\chi^2_{1,0.95}=3.84$, while Pearson's $X^2=(9+9)/5=3.6$ falls short of it — the two statistics reach opposite verdicts on the same table. Answering $1.93$ forgets the factor $2$ in $-2\\log\\Lambda$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.927448,
+           "what": "Σ O log(O/E) without the factor 2",
+           "why": "G² = −2 log Λ = 2 Σ O log(O/E)."
+          }
+         ]
         }
        ],
        "teach": [
@@ -12584,6 +12725,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ca-simpson-reverse",
+         "kind": "num",
+         "stem": "A cures $90\\%$ of $100$ mild and $60\\%$ of $300$ severe cases. B cures $85\\%$ of $300$ mild and $55\\%$ of $100$ severe. What is B's pooled cure rate (3 dp)?",
+         "answer": 0.775,
+         "tol": 0.002,
+         "src": "stats200/authored:simpson",
+         "tag": "compute",
+         "f": "$(255+55)/400=0.775$, against A's pooled $0.675$ — yet A wins by $5$ points in BOTH strata. B was given the easy cases: its weights are $0.75$ mild, A's are $0.25$. Answering $0.70$ averages B's two rates unweighted, which is the right instinct (compare at a common case mix) applied without saying which mix; at A's mix B gets $0.25\\cdot0.85+0.75\\cdot0.55=0.625$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.7,
+           "what": "B's two rates averaged unweighted",
+           "why": "The pooled rate weights each stratum by B's own case count."
+          }
+         ]
         }
        ],
        "teach": [
@@ -13705,6 +13864,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "re-adjr2-num",
+         "kind": "num",
+         "stem": "$n=23$, $p=3$ (intercept included), $SSE=30$, $SST=120$. What is $R^2_{adj}$ (3 dp)?",
+         "answer": 0.725,
+         "tol": 0.002,
+         "src": "regression/model selection",
+         "tag": "compute",
+         "f": "$R^2_{adj}=1-\\frac{SSE/(n-p)}{SST/(n-1)}=1-\\frac{30/20}{120/22}=1-0.275=0.725$. Plain $R^2=1-30/120=0.75$; the adjustment compares MEAN squares, so it only rises when an added predictor lowers $SSE/(n-p)$, which is the $F_{partial}>1$ rule.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.75,
+           "what": "plain R², not adjusted",
+           "why": "Adjusted R² compares SSE/(n − p) against SST/(n − 1)."
+          }
+         ]
         }
        ],
        "teach": [
@@ -13869,6 +14046,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "re-lev-simple",
+         "kind": "num",
+         "stem": "Simple regression on $n=10$ points with $\\bar x=5$ and $S_{xx}=40$. What is the leverage of the point at $x_i=9$?",
+         "answer": 0.5,
+         "tol": 0.005,
+         "src": "stats200/authored:leverage",
+         "tag": "compute",
+         "f": "$h_i=\\frac1n+\\frac{(x_i-\\bar x)^2}{S_{xx}}=0.1+\\frac{16}{40}=0.5$: this one point holds a quarter of the whole budget $\\sum h_i=p=2$. Answering $0.4$ drops the $\\frac1n$, which is the intercept's share — every point gets at least $1/n$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.4,
+           "what": "the leverage without the 1/n",
+           "why": "The intercept gives every point a floor of 1/n."
+          }
+         ]
         }
        ],
        "teach": [
@@ -13978,6 +14173,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "re-vif-se",
+         "kind": "num",
+         "stem": "Regressing $x_1$ on the other predictors gives $R^2_{x_1}=0.75$. By what factor is the STANDARD ERROR of $\\hat\\beta_1$ inflated, relative to an orthogonal $x_1$?",
+         "answer": 2,
+         "tol": 0.01,
+         "src": "stats200/authored:collinearity",
+         "tag": "compute",
+         "f": "$\\operatorname{VIF}=1/(1-0.75)=4$ inflates the VARIANCE; the standard error is its root, $\\sqrt4=2$. Answering $4$ reports the variance factor for the SE — and it is the SE that sets the width of the interval and the size of $t$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 4.0,
+           "what": "the VIF itself, the VARIANCE factor",
+           "why": "The standard error is the square root of the variance."
+          }
+         ]
         }
        ],
        "teach": [
@@ -14547,8 +14760,8 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 96,
-   "authored_items": 14,
+   "item_count": 107,
+   "authored_items": 21,
    "builds_on": [
     {
      "id": "cs109",
