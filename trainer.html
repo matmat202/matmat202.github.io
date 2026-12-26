@@ -10568,6 +10568,273 @@ const EMBEDDED={
          "steps": 2
         }
        ]
+      },
+      {
+       "id": "glrt",
+       "name": "The GLRT, and what Wilks counts",
+       "idea": "$W=-2\\log\\Lambda\\to\\chi^2_d$ with $d=\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0$: the df is the number of things the null pins down.",
+       "items": [
+        {
+         "id": "ht-wilks-df",
+         "kind": "num",
+         "stem": "Three independent Poisson samples. What are the df of the GLRT of $H_0:\\mu_1=\\mu_2=\\mu_3$?",
+         "answer": 2,
+         "tol": 0.01,
+         "src": "testing/Checkpoint 4(b)",
+         "tag": "compute",
+         "f": "$d=\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0=3-1=2$: the full model has three free means, the null one common mean. Answering $3$ counts the full model's parameters and forgets that the null still has one free; the df is what the null FIXES, not what the model has.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 3.0,
+           "what": "dim Θ alone, the full model's parameter count",
+           "why": "The null still has one free mean; d = 3 − 1."
+          }
+         ]
+        },
+        {
+         "id": "ht-glrt-z",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_{16}\\sim N(\\mu,1)$, $H_0:\\mu=0$, and $\\bar X=0.5$. What is the GLRT statistic $W=-2\\log\\Lambda$?",
+         "answer": 4,
+         "tol": 0.01,
+         "src": "testing/general-purpose tests",
+         "tag": "compute",
+         "f": "With $\\sigma$ known, $W=n(\\bar X-\\mu_0)^2/\\sigma^2=16(0.25)=4$, which is exactly $Z^2$ for $Z=\\sqrt n\\bar X=2$, and it is $\\chi^2_1$ exactly, not just in the limit. Answering $2$ reports $Z$, not its square; answering $0.25$ drops the $n$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.0,
+           "what": "Z, not Z²",
+           "why": "−2 log Λ is the SQUARED standardised distance."
+          },
+          {
+           "v": 0.25,
+           "what": "(X̄ − μ₀)² without the n",
+           "why": "Each observation adds information, so W scales with n."
+          }
+         ]
+        },
+        {
+         "id": "ht-glrt-t",
+         "kind": "mcq",
+         "stem": "The GLRT for a normal mean with $\\sigma$ UNKNOWN turns out to be:",
+         "src": "testing/general-purpose tests",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "The one-sample $t$-test",
+           "f": "Correct — the review's example of a classical test that is a GLRT in disguise. $\\Lambda$ is a monotone function of $|T|$, so rejecting for small $\\Lambda$ is rejecting for large $|T|$, and the exact $t_{n-1}$ law replaces Wilks' $\\chi^2_1$ approximation."
+          },
+          {
+           "t": "The $z$-test with $\\sigma$ replaced by $1$",
+           "f": "The GLRT maximises over $\\sigma$ in both numerator and denominator; it estimates $\\sigma$, it does not assume it."
+          },
+          {
+           "t": "A test with no exact distribution, only Wilks' limit",
+           "f": "Wilks gives the large-sample $\\chi^2_1$, but here $\\Lambda$ is monotone in $|T|$, so the exact $t$ distribution is available."
+          },
+          {
+           "t": "The sign test",
+           "f": "The sign test discards the magnitudes; the normal likelihood uses them all."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Neyman–Pearson needs two simple hypotheses. Most real nulls are composite, so the GLRT maximises the likelihood twice — once over the null, once over everything — and compares the two peaks.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Λ = sup over Θ₀ of L  /  sup over Θ of L",
+           "0 ≤ Λ ≤ 1,  since Θ₀ ⊂ Θ",
+           "reject for SMALL Λ:  W = −2 log Λ large"
+          ],
+          "caption": "two maximisations, one ratio"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Wilks: for an interior null and large $n$, $W\\to\\chi^2_d$ with $d=\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0$. Count what the null pins down. Three Poisson means set equal: the full model has three free, the null one, so $d=2$.",
+         "fig": {
+          "kind": "curve",
+          "dist": "chi2",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 5.99,
+            "label": "5% cutoff"
+           }
+          ],
+          "df": 2,
+          "shade": 5.99,
+          "caption": "χ²₂: the reference for the three-Poisson test"
+         },
+         "ask": {
+          "q": "Testing H₀: μ₁ = μ₂ = μ₃ = μ₄ on four normal samples with a common known σ. The Wilks df are:",
+          "opts": [
+           "3",
+           "4"
+          ],
+          "correct": 0,
+          "why": "Four free means against one common mean: 4 − 1 = 3. The df counts the constraints the null adds, not the parameters the model has."
+         }
+        },
+        {
+         "say": "Many classical tests are GLRTs in disguise. The normal mean with unknown $\\sigma$ gives the $t$-test; $G^2$ is a GLRT for counts; the regression partial $F$ is one for nested linear models. Where $\\Lambda$ is monotone in a known statistic, the exact law of that statistic replaces Wilks."
+        },
+        {
+         "say": "Because $W$ is non-negative and large for a deviation in EITHER direction, its $\\chi^2$ $p$-value is already two-sided — never double it. And Wilks needs the null in the interior: a variance tested at $0$ sits on the boundary, and the $\\chi^2_d$ reference no longer holds."
+        }
+       ]
+      },
+      {
+       "id": "groups",
+       "name": "Comparing two groups: pooled, Welch, paired, ranks",
+       "idea": "Pairing turns two samples into one; the gain is the $-2\\rho\\sigma_X\\sigma_Y$ in $\\operatorname{Var}\\bar D$.",
+       "items": [
+        {
+         "id": "ht-paired-t",
+         "kind": "num",
+         "stem": "Ten pairs give $\\bar D=2$ and $S_D=4$. What is the paired $t$ statistic (2 dp)?",
+         "answer": 1.58,
+         "tol": 0.005,
+         "src": "testing/Checkpoint 4(c)",
+         "tag": "compute",
+         "f": "Treat the differences as one sample: $t=\\bar D/(S_D/\\sqrt n)=2/(4/\\sqrt{10})=\\sqrt{10}/2=1.58$, on $n-1=9$ df (not $2n-2=18$), so not significant at 5% two-sided ($t_{9;.975}=2.26$). Answering $0.50$ divides by $S_D$, the SD of ONE difference, instead of by the standard error of their mean.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.5,
+           "what": "D̄/S_D, no √n",
+           "why": "The denominator is the SE of the mean difference, S_D/√n."
+          }
+         ]
+        },
+        {
+         "id": "ht-paired-var",
+         "kind": "num",
+         "stem": "$\\sigma_X=\\sigma_Y=2$, the pairs have correlation $\\rho=0.5$, and $n=10$. What is $\\operatorname{Var}\\bar D$?",
+         "answer": 0.4,
+         "tol": 0.005,
+         "src": "testing/comparing groups",
+         "tag": "compute",
+         "f": "$\\operatorname{Var}\\bar D=\\frac{\\sigma_X^2+\\sigma_Y^2-2\\rho\\sigma_X\\sigma_Y}{n}=\\frac{4+4-4}{10}=0.4$. Analysing the same data as two independent samples uses $\\frac{4+4}{10}=0.8$: the positive correlation halves the variance, and that is the whole case for pairing.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.8,
+           "what": "the independent-samples variance",
+           "why": "The pairs are correlated, so −2ρσ_Xσ_Y belongs in it."
+          }
+         ]
+        },
+        {
+         "id": "ht-mw-z",
+         "kind": "num",
+         "stem": "Mann–Whitney with $n=4$ and $m=5$ under a common continuous distribution, and $U=17$. What is the standardised $z=(U-EU)/\\operatorname{SD}(U)$ (2 dp)?",
+         "answer": 1.71,
+         "tol": 0.005,
+         "src": "testing/comparing groups",
+         "tag": "compute",
+         "f": "$EU=nm/2=10$ and $\\operatorname{Var}U=nm(n+m+1)/12=4\\cdot5\\cdot10/12=16.67$, so $z=7/\\sqrt{16.67}=1.71$. Answering $0.42$ divides by the variance instead of its root. With samples this small the exact permutation null is better than this normal approximation.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.42,
+           "what": "divided by Var U, not its root",
+           "why": "Standardising divides by the SD, √16.67."
+          }
+         ]
+        },
+        {
+         "id": "ht-welch",
+         "kind": "mcq",
+         "stem": "Two independent samples with clearly unequal variances. The pooled $t$ is wrong because:",
+         "src": "testing/comparing groups",
+         "tag": "pitfall",
+         "note": "",
+         "options": [
+          {
+           "t": "$S_p^2$ estimates a common variance that does not exist, so $T_p$ is not $t_{n+m-2}$",
+           "f": "Correct. Welch keeps the two variances separate, $\\sqrt{S_X^2/n+S_Y^2/m}$, and uses Satterthwaite's df."
+          },
+          {
+           "t": "It assumes the data are paired",
+           "f": "The pooled test is for independent samples; pairing is a different design."
+          },
+          {
+           "t": "It cannot handle unequal sample sizes",
+           "f": "$\\sqrt{1/n+1/m}$ handles unequal sizes; it is unequal VARIANCES that break it."
+          },
+          {
+           "t": "It is only valid for $n+m>30$",
+           "f": "Under its assumptions $T_p$ is exactly $t$ at every size; the problem is the equal-variance assumption, not $n$."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Two independent samples: the pooled $t$ assumes ONE variance and estimates it by $S_p^2$, giving exactly $t_{n+m-2}$. When the variances differ there is no common value to estimate, and Welch keeps them apart with Satterthwaite's df.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "pooled:  (X̄ − Ȳ) / S_p√(1/n + 1/m)  ~  t(n+m−2)",
+           "Welch:  (X̄ − Ȳ) / √(S_X²/n + S_Y²/m)  ≈  t(ν)"
+          ],
+          "caption": "the same difference, two yardsticks; ν is Satterthwaite's df"
+         },
+         "steps": 2
+        },
+        {
+         "say": "Paired data are ONE sample of differences $D_i=X_i-Y_i$. The covariance is what pairing buys: with positively correlated pairs, the cross term subtracts.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Var D̄ = Var(X̄ − Ȳ) = (σ_X² + σ_Y² − 2ρσ_Xσ_Y) / n",
+           "independent analysis:   (σ_X² + σ_Y²) / n",
+           "ρ > 0  ⇒  the paired variance is the smaller"
+          ],
+          "caption": "pairing gains exactly the covariance"
+         },
+         "ask": {
+          "q": "Before-and-after scores on the same people, analysed as two independent samples. The reported standard error is:",
+          "opts": [
+           "too large",
+           "too small"
+          ],
+          "correct": 0,
+          "why": "Ignoring the pairing drops the −2ρσ_Xσ_Y term; with ρ > 0 that makes the variance, and so the SE, larger than it really is."
+         },
+         "steps": 3
+        },
+        {
+         "say": "With $n$ pairs the reference is $t_{n-1}$: the count is of differences, not of measurements. Ten pairs give 9 df, never 18."
+        },
+        {
+         "say": "When normality is not credible, use ranks. Mann–Whitney's $U$ has $EU=nm/2$ and $\\operatorname{Var}U=nm(n+m+1)/12$ under a common continuous distribution, whatever that distribution is — the null is about LABELS, so every assignment of ranks is equally likely.",
+         "fig": {
+          "kind": "curve",
+          "dist": "normal",
+          "loc": 0.0,
+          "scale": 1.0,
+          "marks": [
+           {
+            "x": 1.96,
+            "label": "z cutoff"
+           }
+          ],
+          "shade": 1.96,
+          "caption": "the large-sample approximation to the U statistic's null"
+         }
+        }
+       ]
       }
      ]
     },
@@ -14819,7 +15086,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 110,
+   "item_count": 117,
    "authored_items": 21,
    "builds_on": [
     {
