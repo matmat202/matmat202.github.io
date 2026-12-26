@@ -6501,9 +6501,10 @@ function answer(q,a){
      has no `miss` key. Here the defensive init IS the only mechanism, not a second one,
      and deleting it by analogy with the exam fix reintroduces the undefined-field crash
      for anyone with existing progress. */
+  let missN=0;                     // how many times THIS wrong answer is now on record
   if(!ok && q.kind==="mcq" && Number.isInteger(a)){
     const it=S.items[q.id]; it.miss = it.miss || {};
-    it.miss[a] = (it.miss[a]||0) + 1; save();
+    it.miss[a] = (it.miss[a]||0) + 1; missN=it.miss[a]; save();
   }
   /* A NAMED NUMERIC TRAP IS A DISTRACTOR TOO. An item's own `traps` are wrong values the
      course vouches for ("dropping the FPC gives 2.000"), so landing on one is the same
@@ -6514,7 +6515,7 @@ function answer(q,a){
     const sl=numSlip(q, a);
     if(sl && Number.isInteger(sl.trap)){
       const it=S.items[q.id]; it.miss = it.miss || {};
-      const k="t"+sl.trap; it.miss[k] = (it.miss[k]||0) + 1; save();
+      const k="t"+sl.trap; it.miss[k] = (it.miss[k]||0) + 1; missN=it.miss[k]; save();
     }
   }
   /* THE PREDICTION, SCORED. Read once, here, from a value set before any of this ran --
@@ -6585,6 +6586,12 @@ function answer(q,a){
     el.querySelectorAll(".opt[data-s]").forEach(b=>b.disabled=true);
     document.getElementById("ordergo").disabled=true;
   }
+  /* SAID AT THE MOMENT IT HAPPENS. The misses list ranks returned-to wrong answers, but only
+     for someone who opens it; the answer that is a repeat is the one place the user is
+     certainly looking. Counted from the same it.miss the list reads, so the two agree, and
+     only from the second time: one wrong pick is a slip until it recurs. */
+  const again = missN>=2 ? `<div class="fb cocky" id="again"><b>${missN===2?"Second":missN===3?"Third":missN+"th"} time you have given this answer.</b>
+     One you return to is a belief, not a slip &mdash; it is on "What you keep missing".</div>` : "";
   /* The row becomes the RECORD of what was predicted. Left as live buttons it would
      invite a change after the result is known, which is the hindsight this feature exists
      to get out from under. */
@@ -6604,7 +6611,7 @@ function answer(q,a){
        gap worth knowing about — an item you are wrong about and confident about is one you
        would never have chosen to revise.</div>` : "";
   document.getElementById("fb").innerHTML=
-    `${cocky}${entry.why?`<p class="src" id="whysaid">You said: “${esc(entry.why)}”</p>`:""}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
+    `${cocky}${again}${entry.why?`<p class="src" id="whysaid">You said: “${esc(entry.why)}”</p>`:""}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
      ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
      <div class="src">source: ${esc(q.src)}</div>
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
