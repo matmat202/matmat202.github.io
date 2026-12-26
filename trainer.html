@@ -321,6 +321,15 @@ ul.how li{margin-bottom:4px}
   .rowbtns.nav button{width:100%;text-align:center}}
 sup,sub{font-size:.72em}
 .ovl{text-decoration:overline}
+/* A stacked fraction (see math()'s \frac branch). inline-block + vertical-align:middle
+   rather than a grid, so it sits on the text's own line box and a fraction inside a
+   sup/sub shrinks with it instead of breaking the line. `currentColor` on the rule keeps
+   it correct in both themes and inside a coloured span. */
+.frac{display:inline-block;vertical-align:middle;text-align:center;font-size:.92em;
+  line-height:1.12;margin:0 .1em}
+.frac>span{display:block;padding:0 .2em}
+.frac>span:first-child{border-bottom:1px solid currentColor}
+.ovlt{display:inline-block;border-top:1px solid currentColor;padding-top:1px}
 footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--ink-3);
   font-size:12px;color:var(--ink-3);font-family:var(--fm)}
 </style>
@@ -348,7 +357,16 @@ const SYM = {to:"→",times:"×",neq:"≠",approx:"≈",propto:"∝",mid:"∣",s
   Rightarrow:" \u21d2 ",Leftrightarrow:" \u21d4 ",models:" \u22a8 ",emptyset:"\u2205",Box:"\u25a1",
   cap:" \u2229 ",cup:" \u222a ",setminus:" \u2216 ",
   geq:"\u2265",leq:"\u2264",cos:"cos",ln:"ln",lim:"lim",log:"log",exp:"exp",
-  langle:"\u27e8",rangle:"\u27e9",cdots:"\u22ef",arg:"arg"};
+  langle:"\u27e8",rangle:"\u27e9",cdots:"\u22ef",arg:"arg",
+  /* OPERATOR NAMES SET UPRIGHT, each mapping to itself. An absent one is not a blank: it
+     falls through to math()'s last line and prints as an ITALIC word with the backslash
+     dropped, so \det reads as the variable "det" and no grep for a backslash can see it.
+     Added 2026-12-26 after auditing the tables against the courses: `cos` was present while
+     `sin` and `tan` were not (an asymmetry, not a decision), and the linear-algebra trio is
+     wanted by the course's own projection theorem, which is written "tr P = rank P".
+     None of these appears in the content TODAY -- they are here so the first use renders
+     right rather than being found by eye afterwards. */
+  sin:"sin",tan:"tan",det:"det",tr:"tr",rank:"rank",Pr:"Pr",sup:"sup",inf:"inf"};
 const ACC = {bar:"̄", hat:"̂", tilde:"̃", vec:"⃗", dot:"̇"};
 
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
@@ -370,10 +388,23 @@ function math(s){
       let j=i+1; while(j<s.length&&/[A-Za-z]/.test(s[j]))j++;
       const cmd=s.slice(i+1,j);
       if(cmd in ACC){ const [g,k]=grp(s,j); o+=math(g)+ACC[cmd]; i=k; continue; }
-      if(cmd==="sqrt"){ const [g,k]=grp(s,j); o+="√<span class='ovl'>"+math(g)+"</span>"; i=k; continue; }
+      /* A radical OVER A STACKED FRACTION needs a border, not an overline. text-decoration
+         draws on the text's own line box, so over an inline-block fraction the bar covers the
+         numerator and stops dead above the rule. Only 3 of the 90 roots in the content hold a
+         fraction, so the other 87 keep the cheaper decoration. */
+      if(cmd==="sqrt"){ const [g,k]=grp(s,j);
+        o+="√<span class='"+(/\\[dt]?frac/.test(g)?"ovlt":"ovl")+"'>"+math(g)+"</span>"; i=k; continue; }
       if(cmd==="operatorname"||cmd==="mathrm"||cmd==="text"){ const [g,k]=grp(s,j); o+=esc(g); i=k; continue; }
+      /* A STACKED fraction, not an inline slash. `math(a)+"/"+math(b)` is not merely
+         plainer, it is WRONG whenever either half is a sum: \frac{1-f}{n} rendered as
+         "1-f/n", which reads as 1 − f/n, a different quantity — 142 spans across the
+         courses had an unbracketed sum in one half (104 distinct fractions), including
+         \frac{n+1}{n} and \frac{\sigma_X^2+\sigma_Y^2-2\rho\sigma_X\sigma_Y}{n}. Brackets
+         would have fixed the arithmetic and kept it ugly; a rule holds the two halves
+         apart with no ambiguity left to bracket. Figures are untouched by this: their
+         text is Unicode in an SVG and never reaches math(). */
       if(cmd==="frac"||cmd==="tfrac"||cmd==="dfrac"){ const [a,k]=grp(s,j); const [b,m]=grp(s,k);
-        o+=math(a)+"/"+math(b); i=m; continue; }
+        o+="<span class='frac'><span>"+math(a)+"</span><span>"+math(b)+"</span></span>"; i=m; continue; }
       if(cmd in GREEK){ o+=GREEK[cmd]; i=j; continue; }
       if(cmd in SYM){ o+=SYM[cmd]; i=j; continue; }
       /* A non-letter command: \, \; \{ \% and friends. SYM carries "," and ";" as
@@ -10922,6 +10953,29 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ht-ci-invert",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_{25}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=10$ and $s=4$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{24;0.975}\\approx2.064$.",
+         "answer": 11.65,
+         "tol": 0.005,
+         "src": "testing/general-purpose tests",
+         "tag": "compute",
+         "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{24;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=10\\pm2.064\\cdot0.8$, and its top is $11.65$: the confidence interval IS the set of nulls the test does not reject. Answering $11.57$ uses $z=1.96$ although $\\sigma$ was estimated; answering $18.26$ uses $s$ itself, not the SE $s/\\sqrt n$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 11.568,
+           "what": "z instead of t",
+           "why": "σ was estimated, so the t quantile with 24 df applies."
+          },
+          {
+           "v": 18.256,
+           "what": "s, not s/√n",
+           "why": "The test standardises the MEAN, whose SE is s/√n."
+          }
+         ]
         }
        ],
        "teach": [
@@ -11105,6 +11159,89 @@ const EMBEDDED={
           {
            "t": "The sign test",
            "f": "The sign test discards the magnitudes; the normal likelihood uses them all."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "ht-glrt-binom",
+         "kind": "num",
+         "stem": "$T\\sim\\text{Binomial}(20,p)$, $H_0:p=1/2$ against $p\\neq1/2$, and $T=15$. What is $W=-2\\log\\Lambda$ (2 dp)? Use $\\log1.5\\approx0.4055$, $\\log2\\approx0.6931$.",
+         "answer": 5.23,
+         "tol": 0.01,
+         "src": "testing/general-purpose tests",
+         "tag": "compute",
+         "f": "$\\hat p=T/n=0.75$, and $W=2[T\\log\\frac{\\hat p}{p_0}+(n-T)\\log\\frac{1-\\hat p}{1-p_0}]=2[15\\log1.5+5\\log0.5]=2(6.082-3.466)=5.23$, against $\\chi^2_1$. Answering $2.62$ is $-\\log\\Lambda$ with the factor $2$ dropped. Answering $5.00$ is the score statistic $Z^2=(T-np_0)^2/(np_0(1-p_0))=25/5$ and $6.67$ is the Wald version with $\\hat p(1-\\hat p)$ in the denominator: both are asymptotically equivalent to $W$, but neither IS the likelihood ratio. Answering $2.24$ reports $Z$, not a squared quantity.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.616241,
+           "what": "the factor 2 dropped",
+           "why": "W is −2 log Λ, twice the log-likelihood gap."
+          },
+          {
+           "v": 5.0,
+           "what": "the score Z², not the LR",
+           "why": "Asymptotically equivalent, but W is the likelihood ratio itself."
+          },
+          {
+           "v": 6.666667,
+           "what": "the Wald statistic",
+           "why": "Asymptotically equivalent, but W is the likelihood ratio itself."
+          },
+          {
+           "v": 2.236068,
+           "what": "Z, not a squared quantity",
+           "why": "W is on the χ²₁ scale, the square of a standard normal."
+          }
+         ]
+        },
+        {
+         "id": "ht-glrt-binom-exact",
+         "kind": "num",
+         "stem": "Same test, $n=20$, $T=15$. The GLRT rejects for large $W$, and $W$ grows with $|T-10|$. What is the EXACT two-sided $p$-value (4 dp)?",
+         "answer": 0.0414,
+         "tol": 0.0005,
+         "src": "testing/general-purpose tests",
+         "tag": "compute",
+         "f": "Large $W$ means $|T-10|\\ge5$, so $p=P(T\\ge15)+P(T\\le5)=2\\cdot21700/2^{20}=0.0414$ (the tail counts are $15504+4845+1140+190+20+1$). Answering $0.0207$ keeps one tail: $W$ is symmetric in $T$ and $n-T$ under $p_0=1/2$, so both tails are as extreme. Answering $0.0222$ is Wilks' $P(\\chi^2_1>5.23)$, the large-sample approximation rather than the exact binomial law.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.020695,
+           "what": "one tail only",
+           "why": "Under p₀ = 1/2, W is symmetric in T and n − T."
+          },
+          {
+           "v": 0.022169,
+           "what": "Wilks' χ²₁ approximation",
+           "why": "The question asks for the exact binomial p-value."
+          }
+         ]
+        },
+        {
+         "id": "ht-glrt-interior",
+         "kind": "mcq",
+         "stem": "Why may Wilks' $\\chi^2_1$ calibrate the binomial GLRT of $H_0:p=1/2$, but not of $H_0:p=0$?",
+         "src": "testing/general-purpose tests",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$1/2$ is an interior point of $[0,1]$; $0$ is on the boundary",
+           "f": "Correct. Wilks needs the null value inside the parameter space, so $\\hat p$ can fall on either side of it and the log-likelihood is locally quadratic there. At $p_0=0$ the MLE can only move one way and the $\\chi^2_1$ limit fails."
+          },
+          {
+           "t": "Because $n p_0$ must exceed $5$",
+           "f": "That is a rule of thumb for the normal approximation, not the condition in Wilks' theorem; the theorem fails at $p_0=0$ for every $n$."
+          },
+          {
+           "t": "Because $p=0$ makes $\\Lambda$ undefined",
+           "f": "With $0\\log0=0$ the statistic is perfectly well defined; it is its limiting law that is not $\\chi^2_1$."
+          },
+          {
+           "t": "Wilks never applies to discrete data",
+           "f": "Wilks is asymptotic and covers the binomial; discreteness only matters for the exact test."
           }
          ],
          "correct": 0
@@ -11307,6 +11444,62 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ht-pooled-bias",
+         "kind": "num",
+         "stem": "Independent samples of sizes $n=5$ and $m=10$ with TRUE variances $\\sigma_X^2=8$, $\\sigma_Y^2=2$. The pooled $t$ estimates $\\operatorname{Var}(\\bar X-\\bar Y)$ by $S_p^2(1/n+1/m)$. What is its expectation (3 dp)?",
+         "answer": 1.1538461538461537,
+         "tol": 0.001,
+         "src": "testing/comparing groups",
+         "tag": "compute",
+         "f": "$E S_p^2=\\frac{(n-1)\\sigma_X^2+(m-1)\\sigma_Y^2}{n+m-2}=\\frac{32+18}{13}=3.846$, times $1/5+1/10=0.3$ gives $1.154$, but the true $\\operatorname{Var}(\\bar X-\\bar Y)=8/5+2/10=1.800$. Pooling weights the variances by sample size, so when the SMALL sample has the LARGE variance the SE is too small and the pooled $t$ over-rejects; $S_X^2/n+S_Y^2/m$ is unbiased for $1.800$. Answering $1.500$ averages $8$ and $2$ equally; $1.200$ weights by $n$ and $m$ instead of $n-1$ and $m-1$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.8,
+           "what": "the true variance",
+           "why": "The question asks what the POOLED estimator averages to."
+          },
+          {
+           "v": 1.5,
+           "what": "equal weights on the variances",
+           "why": "S_p² weights by degrees of freedom."
+          },
+          {
+           "v": 1.2,
+           "what": "weights n, m instead of n−1, m−1",
+           "why": "S_p² divides each sum of squares by its df."
+          }
+         ]
+        },
+        {
+         "id": "ht-mw-exact",
+         "kind": "num",
+         "stem": "Exact rank-sum test, $n=3$ $X$'s and $m=4$ $Y$'s, continuous, no ties. The $X$'s get pooled ranks $4,6,7$. What is the exact one-sided $p$-value for '$X$ tends to be larger' (4 dp)?",
+         "answer": 0.05714285714285714,
+         "tol": 0.0005,
+         "src": "testing/comparing groups",
+         "tag": "compute",
+         "f": "Under $H_0$ all $C(7,3)=35$ rank sets for the $X$'s are equally likely. $W=17$, and only $\\{5,6,7\\}$ (sum $18$) and $\\{4,6,7\\}$ itself reach $17$, so $p=2/35=0.0571$: no rejection at $0.05$, and the smallest attainable size here is $1/35$. Answering $0.0286$ counts only sets strictly beyond the observed one; $0.0385$ is the normal approximation with $EW=12$, $\\operatorname{Var}W=8$; $0.1143$ is the two-sided value.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.028571,
+           "what": "strictly beyond the observed only",
+           "why": "A p-value counts outcomes AT LEAST as extreme, the observed one included."
+          },
+          {
+           "v": 0.03855,
+           "what": "the normal approximation",
+           "why": "The question asks for the exact enumeration."
+          },
+          {
+           "v": 0.114286,
+           "what": "the two-sided value",
+           "why": "The alternative is one-sided."
+          }
+         ]
         }
        ],
        "teach": [
@@ -16044,7 +16237,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 149,
+   "item_count": 155,
    "authored_items": 21,
    "builds_on": [
     {
