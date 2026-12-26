@@ -6746,6 +6746,43 @@ function histCard(){
   return `<div class="card" id="histcard"><b>This paper over time</b>
     <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p></div>`;
 }
+/* EXAM RESULTS BY UNIT. "11 / 20 right" does not say where the marks went; "Estimation
+   1/5" does, and it is the line that says what to revise next. Over the WHOLE paper's first
+   pass, like the score: a question not reached counts as not right. Units in the course's
+   order, interleaved items last; the weakest is marked only when there are two or more
+   groups and it is below full marks (ties go to the earlier unit). */
+function unitTally(){
+  if(!sess || !sess.exam) return [];
+  const where={};
+  C.units.forEach((u,k)=>u.lessons.forEach(l=>(l.items||[]).forEach(q=>{ where[q.id]={k, name:u.name}; })));
+  const ok={}; for(const x of sess.answers) ok[x.q.id]=x.ok;
+  const g=new Map();
+  for(const q of sess.items.slice(0, sessN())){
+    const w=where[q.id] || {k:1e9, name:"Interleaved"};
+    if(!g.has(w.name)) g.set(w.name, {name:w.name, k:w.k, r:0, n:0});
+    const e=g.get(w.name); e.n++; if(ok[q.id]) e.r++;
+  }
+  const rows=[...g.values()].sort((a,b)=>a.k-b.k);
+  if(rows.length>1){
+    let wk=null; for(const e of rows) if(e.r<e.n && (!wk || e.r/e.n < wk.r/wk.n)) wk=e;
+    if(wk) wk.weakest=true;
+  }
+  return rows;
+}
+function unitTallyLine(){
+  const rows=unitTally();
+  if(!rows.length) return "";
+  return `<p class="src" id="unittally">By unit: ${rows.map(e=>`${tex(e.name)} ${e.r}/${e.n}${e.weakest?" <b>(weakest)</b>":""}`).join(" · ")}</p>`;
+}
+/* PRACTISE THE MISSES NOW. The results say the misses come back soon on the schedule; this
+   is the way to drill them while the explanations are fresh. A normal lesson-mode session
+   (feedback on, graded, second try) of exactly the missed items, in paper order. */
+function examMisses(){
+  if(!sess || !sess.exam) return [];
+  const seen=new Set(), out=[];
+  for(const x of sess.answers) if(!x.ok && !seen.has(x.q.id)){ seen.add(x.q.id); out.push(x.q); }
+  return out;
+}
 function resultsView(){
   stopClock();
   recordSitting();
@@ -6773,6 +6810,7 @@ function resultsView(){
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
    ${histCard()}
+   ${unitTallyLine()}
    ${pacingCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
@@ -6789,9 +6827,12 @@ function resultsView(){
        ${x.ok?`<div class="rowbtns">${guessBtn(x,"guess-"+k)}</div>`:""}
      </div>`).join("") || `<div class="card">Nothing missed.</div>`}
    ${nx?`<p class="src" id="nextwhere">Next in the course${nx.newUnit?` — starts ${tex(nx.unit)}`:""}</p>`:""}
-   <div class="rowbtns">${nx?`<button class="primary" id="nextl">Next: ${tex(nx.name)}</button>`:""}<button${nx?"":` class="primary"`} id="home">Back to units</button></div>`;
+   <div class="rowbtns">${nx?`<button class="primary" id="nextl">Next: ${tex(nx.name)}</button>`:""}${
+     examMisses().length?`<button class="primary" id="drillmiss">Practise the ${examMisses().length} you missed</button>`:""}<button${nx||examMisses().length?"":` class="primary"`} id="home">Back to units</button></div>`;
   const nb=document.getElementById("nextl");
   if(nb) nb.onclick=()=>{ stopClock(); sess=null; openLesson(nx.u, nx.l); };
+  const dm=document.getElementById("drillmiss");
+  if(dm){ const ms=examMisses(), t=sess.title; dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — the ones you missed`, "", false, "", ""); }; }
   if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
