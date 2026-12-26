@@ -77,6 +77,8 @@
 .tf-verb{font:600 12px var(--f);background:var(--card);color:var(--ink-3);
   border:1px solid var(--line);border-radius:2px;padding:4px 9px;cursor:pointer}
 .tf-verb.on{background:var(--key);color:var(--bg);border-color:var(--key)}
+.textsize{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.textsize .tf-verb{min-height:32px;min-width:44px}
 /* A NOTE, NOT A WARNING. An authored lecture is not worse, its warrant is different: the
    items cite the user's own review and this exposition does not. Styled like the margin
    annotations rather than like an error, because overstating it would be its own dishonesty. */
@@ -4600,6 +4602,31 @@ if(typeof window !== "undefined" && window.addEventListener) window.addEventList
    courses (the suite enforces it), so S.items stays one flat map and a course switch
    never disturbs another course's schedule. */
 const CKEY="trainer.course";
+/* TEXT SIZE. A per-DEVICE setting (a phone and a laptop want different sizes), so it lives
+   in its own localStorage key and never in S, which syncs between devices. Applied as CSS
+   `zoom` on #app, NOT a root font-size: 44 of the page's 45 font sizes are in px, so a
+   root size would move one paragraph and nothing else (the backlog item assumed it would
+   scale everything; measured, it would not). zoom scales px text, figures and layout
+   together, and the 390px layout reflows into the narrower effective width. */
+const TKEY="trainer.textsize", TEXT_STEPS=[90,100,115,130];
+function textStep(){
+  let v=null; try{ v=+localStorage.getItem(TKEY); }catch(e){}
+  return TEXT_STEPS.includes(v) ? v : 100;
+}
+function applyText(){
+  const a=document.getElementById("app"), v=textStep();
+  if(a && a.style) a.style.zoom = v === 100 ? "" : String(v / 100);
+}
+function setText(v){
+  if(!TEXT_STEPS.includes(v)) return;
+  try{ if(v === 100) localStorage.removeItem(TKEY); else localStorage.setItem(TKEY, String(v)); }catch(e){}
+  applyText(); render();
+}
+function textSizeRow(){
+  const now=textStep();
+  return `<div class="textsize" role="group" aria-label="text size"><span class="src">Text size</span>${
+    TEXT_STEPS.map(v=>`<button class="tf-verb${v===now?" on":""}" data-ts="${v}" aria-pressed="${v===now}">${v}%</button>`).join("")}</div>`;
+}
 /* ---------------------------------------------------------------- progress sync
    One history across devices, kept on the user's own machine. The app stays on Pages so
    it loads and works offline whether or not that machine is on; this is a best-effort
@@ -4963,7 +4990,8 @@ function home(){
        ${ring(unitMastery(u))}
      </div>`).join("")}
    ${shelf()}
-   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span></footer>`;
+   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}</footer>`;
+  el.querySelectorAll("button[data-ts]").forEach(b=>b.onclick=()=>setText(+b.dataset.ts));
   const ed=document.getElementById("examdate");
   if(ed) ed.onchange=()=>{
     /* Clearing the field removes the anchor rather than storing "", which would sit in
@@ -6589,6 +6617,7 @@ function coursesView(){
 }
 
 function render(){ renderView(); hashSync(); }
+applyText();
 function renderView(){
   if(view.name==="session"&&sess) return sessionView();
   if(view.name==="read"&&sess) return teachView();
