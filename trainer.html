@@ -625,6 +625,30 @@ function masteryMap(c){
       <span class="mm-c" aria-hidden="true"><i style="opacity:1"></i></span> strong · tap one to open it</p>
   </div>`;
 }
+/* HOW LONG A LESSON TAKES, shown before you open it, so "one before dinner" is a choice
+   rather than a guess. An ESTIMATE from assumed rates, none measured on the user: 180 words
+   a minute for prose dense with notation (slower than the ~240 of plain text), 8 s to take
+   in a figure and 4 s per extra stage, 15 s per in-slide check, 40 s per question. The
+   button says "~" and the rates live here, so a later session with real timings has one
+   place to replace them. Counts the deck the reader would open (their chosen version). */
+const LESSON_RATE = {wpm: 180, fig: 8, step: 4, ask: 15, item: 40};
+function lessonMinutes(l, deck){
+  const d = deck || l.teach || [], R = LESSON_RATE;
+  const words = t => String(t || "").replace(/\$[^$]*\$/g, " x ").split(/\s+/).filter(Boolean).length;
+  let sec = 0;
+  for(const sl of d){
+    sec += words(sl.say) / R.wpm * 60;
+    if(sl.fig) sec += R.fig + Math.max(0, (sl.steps | 0) - 1) * R.step;
+    if(sl.ask) sec += R.ask + words(sl.ask.q) / R.wpm * 60;
+  }
+  if(!d.length && l.read) sec += words(l.read) / R.wpm * 60;
+  sec += (l.items || []).length * R.item;
+  return Math.max(1, Math.ceil(sec / 60));
+}
+function lessonDeckFor(c, u, l){
+  const v = (S.ver || {})[deckKey(`${c.id}:${u.id}:${l.id}`)];
+  return v === "b" && l.alt && l.alt.deck ? l.alt.deck : l.teach;
+}
 function unitMastery(u){ return meanStrength(u.lessons.flatMap(l=>l.items)); }
 function dueItems(all){ return all.filter(i=>{const it=S.items[i.id]; return !it || it.due<=Date.now();}); }
 function streak(){
@@ -4819,7 +4843,7 @@ function planView(){
      mastered, weighted by how much its exam leans on the unit, divided by the days left.</p>
    ${rows.length ? rows.map((r,i)=>`
      <div class="card plan">
-       <h3>${i+1}. ${esc(r.l.name)}</h3>
+       <h3>${i+1}. ${tex(r.l.name)}</h3>
        <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}</p>
        <div class="rowbtns"><button class="primary" data-p="${i}">Start</button></div>
      </div>`).join("")
@@ -4901,7 +4925,7 @@ function home(){
             `<button data-u="${u.id}" data-l="${l.id}">${
                (l.teach&&l.teach.length) ? ((S.read||{})[deckKey(`${C.id}:${u.id}:${l.id}`)]
                  ? "\u25a4 " : "\u25b8 ") : (l.read?"\u25a4 ":"")
-             }${esc(l.name)} · ${Math.round(lessonMastery(l)*100)}%</button>`).join("")}</div>
+             }${tex(l.name)} · ${Math.round(lessonMastery(l)*100)}% · ~${lessonMinutes(l, lessonDeckFor(C, u, l))} min</button>`).join("")}</div>
        </div>
        ${ring(unitMastery(u))}
      </div>`).join("")}
@@ -5470,7 +5494,7 @@ function sessionView(){
             <button id="orderundo">Undo</button></div>`;
   }
   el.innerHTML=`
-    <div class="bar"><span class="pill">${esc(sess.title)}</span>
+    <div class="bar"><span class="pill">${tex(sess.title)}</span>
       <span class="pill">${sess.i+1} / ${sess.items.length}</span>
       ${sess.exam?'<span class="pill">exam mode</span>':""}
       ${sess.endsAt?`<span class="pill" id="clock">${clockText(msLeft())}</span>`:""}</div>
@@ -5742,7 +5766,7 @@ function resultsView(){
      exactly the sitting that has some. */
   const unreached=n-sess.answers.length;
   const usedMin=Math.round((Date.now()-(sess.startedAt||Date.now()))/6e4);
-  el.innerHTML=`<h1>${esc(sess.title)} — done</h1>
+  el.innerHTML=`<h1>${tex(sess.title)} — done</h1>
    <div class="bar"><span class="pill">${r} / ${n} right</span>
      <span class="pill">XP <b>${S.xp}</b></span>
      ${streakPill()}</div>
@@ -5889,7 +5913,7 @@ function teachView(){
   el.innerHTML = `
    <div class="tf-head">
      <span class="tf-step">${i + 1} / ${n}${steps > 1 ? ` · ${k + 1}/${steps}` : ""}</span>
-     <h1 class="tf-title">${esc(sess.title)}</h1>
+     <h1 class="tf-title">${tex(sess.title)}</h1>
    </div>
    ${view.resumed && i > 0 ? `<p class="tf-resume">Picked up where you left off.
      <button class="link" id="tf-restart">Start again</button></p>` : ""}
@@ -6002,7 +6026,7 @@ function teachView(){
 function readView(){
   const r = sess.readText;
   el.innerHTML = `
-   <h1>${esc(sess.title)}</h1>
+   <h1>${tex(sess.title)}</h1>
    <p class="sub">${tex(sess.idea||"")}</p>
    <div class="card"><div class="stem" style="font-size:15px;line-height:1.65">${tex(r)}</div></div>
    <p class="src">${esc(provLine(C))}</p>
