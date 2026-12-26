@@ -6692,7 +6692,7 @@ function histKey(cid, xid){ return cid + "/" + xid; }
 function histRows(rows){
   const by = {};
   for(const r of rows){
-    const c = by[r.ts], k = x => [x.r, x.n, x.m, x.x ? 1 : 0];
+    const c = by[r.ts], k = x => [x.r, x.n, x.m, x.x ? 1 : 0, JSON.stringify(x.u || [])];
     if(!c || cmpArr(k(r), k(c)) > 0) by[r.ts] = r;
   }
   return Object.keys(by).map(Number).sort((a, b) => a - b).map(t => by[t]).slice(-HISTMAX);
@@ -6714,7 +6714,10 @@ function recordSitting(){
   const now = Math.max(Date.now(), had.length ? had[had.length - 1].ts + 1 : 0);
   sess.sitTs = now;
   S.examHist[k] = histRows([...had, {ts: now, r: sess.right, n: sessN(),
-    m: Math.round((now - (sess.startedAt || now)) / 6e4), x: !!sess.expired}]);
+    m: Math.round((now - (sess.startedAt || now)) / 6e4), x: !!sess.expired,
+    /* per unit, so a later sitting can show a unit's trend. Optional: rows recorded
+       before this have none, and sync.py keeps them valid. */
+    u: unitTally().map(e => ({id: e.id, r: e.r, n: e.n}))}]);
   save(); syncSoon();
 }
 function pctOf(e){ return e.n ? Math.round(100 * e.r / e.n) : 0; }
@@ -6744,7 +6747,7 @@ function histCard(){
   const last = prev[prev.length - 1], d = pctOf(cur) - pctOf(last);
   const move = d > 0 ? `up ${d} point${d === 1 ? "" : "s"}` : d < 0 ? `down ${-d} point${d === -1 ? "" : "s"}` : "level";
   return `<div class="card" id="histcard"><b>This paper over time</b>
-    <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p></div>`;
+    <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p>${unitTrend(h.slice(0, i + 1))}</div>`;
 }
 /* EXAM RESULTS BY UNIT. "11 / 20 right" does not say where the marks went; "Estimation
    1/5" does, and it is the line that says what to revise next. Over the WHOLE paper's first
@@ -6754,12 +6757,12 @@ function histCard(){
 function unitTally(){
   if(!sess || !sess.exam) return [];
   const where={};
-  C.units.forEach((u,k)=>u.lessons.forEach(l=>(l.items||[]).forEach(q=>{ where[q.id]={k, name:u.name}; })));
+  C.units.forEach((u,k)=>u.lessons.forEach(l=>(l.items||[]).forEach(q=>{ where[q.id]={k, name:u.name, id:u.id}; })));
   const ok={}; for(const x of sess.answers) ok[x.q.id]=x.ok;
   const g=new Map();
   for(const q of sess.items.slice(0, sessN())){
-    const w=where[q.id] || {k:1e9, name:"Interleaved"};
-    if(!g.has(w.name)) g.set(w.name, {name:w.name, k:w.k, r:0, n:0});
+    const w=where[q.id] || {k:1e9, name:"Interleaved", id:"_mixed"};
+    if(!g.has(w.name)) g.set(w.name, {name:w.name, id:w.id, k:w.k, r:0, n:0});
     const e=g.get(w.name); e.n++; if(ok[q.id]) e.r++;
   }
   const rows=[...g.values()].sort((a,b)=>a.k-b.k);
@@ -6782,6 +6785,20 @@ function examMisses(){
   const seen=new Set(), out=[];
   for(const x of sess.answers) if(!x.ok && !seen.has(x.q.id)){ seen.add(x.q.id); out.push(x.q); }
   return out;
+}
+/* A UNIT'S TREND: for each unit of the latest sitting, its share in the last three sittings
+   that held it ("Estimation 1/5 → 3/5 → 4/5"). Only units seen in an EARLIER sitting too:
+   one number is not a trend. Rows recorded before per-unit tallies existed have no `u`
+   and are simply not part of any unit's trend. */
+function unitTrend(h){
+  const cur = h[h.length - 1]; if(!cur || !cur.u || !cur.u.length) return "";
+  const name = id => id === "_mixed" ? "Interleaved" : ((C.units.find(u => u.id === id) || {}).name || id);
+  const lines = [];
+  for(const e of cur.u){
+    const seq = h.filter(r => r.u).map(r => r.u.find(x => x.id === e.id)).filter(Boolean).slice(-3);
+    if(seq.length > 1) lines.push(`<li>${tex(name(e.id))}: ${seq.map(x => `${x.r}/${x.n}`).join(" → ")}</li>`);
+  }
+  return lines.length ? `<ul class="revisit" id="unittrend">${lines.join("")}</ul>` : "";
 }
 function resultsView(){
   stopClock();
