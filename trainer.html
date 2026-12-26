@@ -207,6 +207,9 @@ button:disabled{opacity:.55;cursor:default}
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
 .covered{margin:12px 0 4px}
+.dueweek{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin:0 0 10px;font-size:13px;color:var(--ink-2)}
+.dueweek .dw b{color:var(--ink)}
+.dueweek .dw-max b{color:var(--key)}
 .keyhelp{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:16px}
 .keyhelp .kh{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);max-width:440px;width:100%;padding:14px 16px;box-sizing:border-box}
 .keyhelp table{border-collapse:collapse;width:100%;font-size:14px}
@@ -725,6 +728,34 @@ function lessonDeckFor(c, u, l){
   return v === "b" && l.alt && l.alt.deck ? l.alt.deck : l.teach;
 }
 function unitMastery(u){ return meanStrength(u.lessons.flatMap(l=>l.items)); }
+/* WHAT COMES DUE THIS WEEK. Home said how many are due NOW and never what is coming, so a
+   heavy day arrived unannounced. Seven LOCAL days, cut at local midnight (the reader's day,
+   not UTC's: a UTC cut moves a 7 pm review into "tomorrow" for six hours of every evening
+   here). Today includes everything overdue. Counts only items already answered once --
+   an unseen item has no schedule, it is new, and Mixed review's count already holds it. */
+const WEEKDAY=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function dueWeek(all, now){
+  now = now || Date.now();
+  const d0=new Date(now), out=[];
+  for(let k=0;k<7;k++){
+    const end=new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()+k+1).getTime();
+    const day=new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()+k);
+    out.push({k, end, n:0, label: k===0?"Today":k===1?"Tomorrow":WEEKDAY[day.getDay()]});
+  }
+  for(const i of all){
+    const it=S.items[i.id]; if(!it || !it.seen || typeof it.due!=="number") continue;
+    const slot=out.find(o=>it.due<o.end);
+    if(slot) slot.n++;
+  }
+  return out;
+}
+function dueWeekRow(){
+  const w=dueWeek(allItems());
+  if(!w.some(o=>o.n)) return "";
+  const max=Math.max(...w.map(o=>o.n));
+  return `<div class="dueweek" id="dueweek" role="group" aria-label="reviews coming due this week"><span class="src">Coming due</span>${
+    w.map(o=>`<span class="dw${o.n===max?" dw-max":""}" data-dw="${o.k}"><b>${o.n}</b> ${esc(o.label)}</span>`).join("")}</div>`;
+}
 function dueItems(all){ return all.filter(i=>{const it=S.items[i.id]; return !it || it.due<=Date.now();}); }
 function streak(){
   const ds=[...S.days].sort().reverse(); if(!ds.length) return 0;
@@ -5179,6 +5210,7 @@ function home(){
      <div class="src" style="margin-top:6px">${esc(anchorLine())}</div>
      ${otherExamsLine()}
    </div>
+   ${dueWeekRow()}
    <div class="rowbtns nav" style="margin-bottom:16px">
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
