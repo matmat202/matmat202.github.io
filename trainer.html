@@ -127,6 +127,8 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
   #print-deck{display:block}
   .tf-head:has(~ #print-deck){display:none}
   .pd-key{break-before:page}
+  .ws-q{break-inside:avoid;page-break-inside:avoid;padding:8px 0 14px}
+  #worksheet .ws-line{min-width:14em}
   .pd-slide{break-inside:avoid;page-break-inside:avoid;border-top:1px solid #999;padding:10px 0}
   .pd-fig svg{max-width:420px;width:100%;height:auto;display:block}
   .card{border:0 !important;box-shadow:none !important;padding:0 !important}
@@ -207,6 +209,9 @@ button:disabled{opacity:.55;cursor:default}
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
 .covered{margin:12px 0 4px}
+.ws-q{border-top:1px solid var(--line);padding:10px 0}
+.ws-line{display:inline-block;min-width:10em;border-bottom:1px solid var(--ink-3);height:1.1em;vertical-align:bottom}
+.ws-key{margin-top:18px}
 .dueweek{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin:0 0 10px;font-size:13px;color:var(--ink-2)}
 .dueweek .dw b{color:var(--ink)}
 .dueweek .dw-max b{color:var(--key)}
@@ -6091,7 +6096,7 @@ function sessionView(){
             <button class="primary" id="uncover">Show the options</button></div>`;
   } else if(q.kind==="mcq"){
     const st=struckNow();
-    body=q.options.map((o,n)=>`<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`).join("");
+    body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`; }).join("");
   } else if(q.kind==="num"){
     body=`<div><input type="text" id="numin" inputmode="decimal" autocomplete="off"
             aria-label="your answer"> <button class="primary" id="numgo">Check</button></div>`;
@@ -6187,11 +6192,11 @@ function sessionKey(ev){
   /* Shift+digit crosses out. Read from ev.code: with Shift held ev.key is "!" or "@" (and
      differs by keyboard layout), so the plain-digit test below never sees these. */
   if(ev.shiftKey && q.kind==="mcq" && /^Digit[1-9]$/.test(ev.code||"")){
-    ev.preventDefault(); strikeToggle(+ev.code.slice(5)-1); return;
+    ev.preventDefault(); strikeToggle(optAt(q, +ev.code.slice(5)-1)); return;
   }
   if(/^[1-9]$/.test(ev.key)){
     const k=+ev.key-1;
-    const b = q.kind==="mcq" ? el.querySelector(`.opt[data-n="${k}"]`)
+    const b = q.kind==="mcq" ? el.querySelector(`.opt[data-n="${optAt(q,k)}"]`)
             : q.kind==="order" ? el.querySelectorAll("#bank .opt[data-s]")[k] : null;
     if(b && !b.disabled){ ev.preventDefault(); b.click(); }
     return;
@@ -6240,6 +6245,31 @@ function struckNow(){
   const s=sess&&sess.struck;
   return s && s.i===sess.i && !s.done ? s.on : [];
 }
+/* SHUFFLED OPTIONS. Every MCQ is AUTHORED with its right answer first (397 of 397 in
+   content.json; itemkit.mcq keeps the given order, and only orderings were shuffled), so
+   until this fix option 1 was ALWAYS right -- pressing 1 scored 100% on every quiz and
+   exam. Shuffled per SESSION at display time: a fixed order per item would be learnable
+   ("it's the third one"), and the authored indices stay the internal truth -- data-n,
+   answers, strikes and S.items[].miss (counted by option index, persisted) all keep
+   meaning what they meant, so no saved progress needs migrating. Only the DISPLAYED
+   position changes, and digits / Shift+digits address what is displayed. */
+/* A slide's formative check has the same authored-first bias (201 of 205). Its order is
+   fixed per session per question text, so moving away from the slide and back does not
+   reshuffle it under the reader. */
+const ASKPERM={};
+function askPerm(sl){
+  const n=(sl.ask.opts||[]).length, k=String(sl.ask.q);
+  if(!ASKPERM[k] || ASKPERM[k].length!==n) ASKPERM[k]=shuffle(sl.ask.opts.map((_,j)=>j));
+  return ASKPERM[k];
+}
+function optPerm(q){
+  const ix=q.options.map((_,n)=>n);
+  if(!sess) return ix;
+  const P=sess.perm||(sess.perm={});
+  if(!P[q.id] || P[q.id].length!==ix.length) P[q.id]=shuffle(ix);
+  return P[q.id];
+}
+function optAt(q,k){ const p=optPerm(q); return k>=0 && k<p.length ? p[k] : -1; }
 function strikeToggle(n){
   if(view.name!=="session" || !sess) return false;
   const q=sess.items[sess.i];
@@ -6526,6 +6556,51 @@ function nextLessonAfter(c, key){
   const nx = all.slice(i + 1).find(x => (x.l.items || []).length);
   return nx ? {u: nx.u.id, l: nx.l.id, name: nx.l.name, unit: nx.u.name, newUnit: nx.u.id !== p[1]} : null;
 }
+/* PRINT A LESSON'S QUESTIONS AS A WORKSHEET. printDeck prints the slides; the questions
+   could only be done on screen, and the exam is on paper. Numbered stems, lettered
+   options, a blank line for a number, an ordering's steps lettered in a FIXED scrambled
+   order (a hash of each step, so the page and its key agree on every print) -- and the
+   answer key, with each right answer's explanation, on its own last page so the sheet can
+   be worked first. Pure: worksheetHtml(title, items) -> html, so the stub checks it. */
+function lessonForKey(c, key){
+  const p = String(key || "").split(":");
+  if(!c || p.length !== 3 || p[0] !== c.id) return null;
+  const u = c.units.find(x => x.id === p[1]), l = u && u.lessons.find(x => x.id === p[2]);
+  return l ? {u, l} : null;
+}
+function wsHash(t){ let h = 2166136261; for(const ch of String(t)){ h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; }
+function wsOrder(q){ return q.steps.map((s, n) => ({s, n, h: wsHash(q.id + "|" + s)})).sort((a, b) => a.h - b.h || a.n - b.n); }
+/* MCQ options are AUTHORED with the right one first (all 397 in content.json), so printing
+   them as stored would make every key "(a)". Scrambled by the same fixed hash. */
+function wsOpts(q){ return q.options.map((o, n) => ({o, n, h: wsHash(q.id + "#" + n)})).sort((a, b) => a.h - b.h || a.n - b.n); }
+const LET = "abcdefghijklmnopqrstuvwxyz";
+function worksheetHtml(title, items){
+  const qs = items.map((q, k) => {
+    let body = "";
+    if(q.kind === "mcq") body = `<ol type="a" class="ws-opts">${wsOpts(q).map(x => `<li>${tex(x.o.t)}</li>`).join("")}</ol>`;
+    else if(q.kind === "num") body = `<p class="ws-blank">Answer: <span class="ws-line"></span></p>`;
+    else if(q.kind === "order") body = `<p class="src">Put these in order:</p><ol type="a" class="ws-opts">${wsOrder(q).map(o => `<li>${tex(o.s)}</li>`).join("")}</ol>
+        <p class="ws-blank">Order: <span class="ws-line"></span></p>`;
+    return `<section class="ws-q"><p class="ws-stem"><b>${k + 1}.</b> ${tex(q.stem)}</p>${body}</section>`;
+  }).join("");
+  const key = items.map((q, k) => {
+    let a = "";
+    if(q.kind === "mcq") a = `(${LET[wsOpts(q).findIndex(x => x.n === q.correct)]}) ${tex(q.options[q.correct].t)} — ${tex(q.options[q.correct].f || "")}`;
+    else if(q.kind === "num") a = `${esc(String(q.answer))} — ${tex(q.f || "")}`;
+    else if(q.kind === "order"){ const o = wsOrder(q); a = q.steps.map((_, n) => LET[o.findIndex(x => x.n === n)].toUpperCase()).join(", ") + (q.note ? ` — ${tex(q.note)}` : ""); }
+    return `<li value="${k + 1}">${a}</li>`;
+  }).join("");
+  return `<h1 class="pd-title">${tex(title)}</h1><p class="src">${items.length} question${items.length === 1 ? "" : "s"}. The answers are on the last page.</p>${qs}
+    <section class="pd-key ws-key"><h2>Answers</h2><ol>${key}</ol></section>`;
+}
+function worksheetView(){
+  const hit = lessonForKey(C, view.key);
+  if(!hit || !(hit.l.items || []).length){ view = {name: "home"}; return render(); }
+  el.innerHTML = `<div class="rowbtns print-hide"><button id="ws-back">Back</button><button class="primary" id="ws-print">Print</button></div>
+    <div id="worksheet">${worksheetHtml(`${hit.u.name} — ${hit.l.name}`, hit.l.items)}</div>`;
+  document.getElementById("ws-print").onclick = () => window.print();
+  document.getElementById("ws-back").onclick = () => { view = view.back || {name: "home"}; render(); };
+}
 /* TIME PER QUESTION. An exam has a clock, but until this its results said nothing about
    pacing -- and a paper is lost on the two questions that ate ten minutes, not on the
    average. Each answer carries `ms`: time since that question was first shown, plus any
@@ -6704,14 +6779,15 @@ function tfSetVersion(want, from){
    its options, and the answers together at the END so the page can be worked first. Built only when the browser is about to print (beforeprint)
    -- 20 SVGs per render would tax every Next -- into a block the screen never shows. Pure
    so the stub can check it; the CSS under @media print hides the live slide and controls. */
+function pdAsk(sl){ return sl.ask.opts.map((_, j) => ({j, h: wsHash(sl.ask.q + "#" + j)})).sort((a, b) => a.h - b.h || a.j - b.j).map(x => x.j); }
 function printDeck(title, deck){
   return `<h1 class="pd-title">${tex(title)}</h1>` + deck.map((sl, j) => `
    <section class="pd-slide"><p class="src">${j + 1} / ${deck.length}</p>
      ${sl.fig ? `<div class="pd-fig">${teachfig(sl.fig, 1)}${sl.fig.caption ? `<p class="tf-cap">${esc(sl.fig.caption)}</p>` : ""}</div>` : ""}
      <p class="tf-say">${tex(sl.say)}</p>
-     ${sl.ask ? `<div class="pd-ask"><p class="tf-q">${tex(sl.ask.q)}</p><ol type="a">${sl.ask.opts.map(o => `<li>${tex(o)}</li>`).join("")}</ol></div>` : ""}
+     ${sl.ask ? `<div class="pd-ask"><p class="tf-q">${tex(sl.ask.q)}</p><ol type="a">${pdAsk(sl).map(j => `<li>${tex(sl.ask.opts[j])}</li>`).join("")}</ol></div>` : ""}
    </section>`).join("") + (deck.some(sl => sl.ask) ? `<section class="pd-key"><h2>Answers</h2><ul>${deck.map((sl, j) => sl.ask
-     ? `<li>Slide ${j + 1}: (${"abcdefgh"[sl.ask.correct | 0]}) ${tex(sl.ask.opts[sl.ask.correct | 0])}${sl.ask.why ? ` — ${tex(sl.ask.why)}` : ""}</li>` : "").join("")}</ul></section>` : "");
+     ? `<li>Slide ${j + 1}: (${"abcdefgh"[pdAsk(sl).indexOf(sl.ask.correct | 0)]}) ${tex(sl.ask.opts[sl.ask.correct | 0])}${sl.ask.why ? ` — ${tex(sl.ask.why)}` : ""}</li>` : "").join("")}</ul></section>` : "");
 }
 function printFill(){
   const pd = document.getElementById("print-deck");
@@ -6768,7 +6844,7 @@ function teachView(){
        <p class="tf-say">${tex(sl.say)}</p>
        ${sl.ask ? `<div class="tf-ask" id="tf-ask">
           <p class="tf-q">${tex(sl.ask.q)}</p>
-          ${sl.ask.opts.map((o, j) => `<button class="opt" data-k="${j}">${tex(o)}</button>`).join("")}
+          ${askPerm(sl).map(j => `<button class="opt" data-k="${j}">${tex(sl.ask.opts[j])}</button>`).join("")}
           <div class="fb" id="tf-fb" hidden></div>
         </div>` : ""}
      </div>
@@ -6785,10 +6861,13 @@ function teachView(){
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
    <p class="src">${esc(provLine(C))} <button class="link print-hide" id="tf-print">Print the whole lesson</button></p>
-   ${slideHash(sess.key, sess.ver, i) ? `<p class="src print-hide"><button class="link" id="tf-link">Copy a link to this slide</button></p>` : ""}
+   ${slideHash(sess.key, sess.ver, i) ? `<p class="src print-hide"><button class="link" id="tf-link">Copy a link to this slide</button>${
+     ((lessonForKey(C, sess.key) || {}).l || {items: []}).items.length ? ` · <button class="link" id="tf-wsheet">Print the questions</button>` : ""}</p>` : ""}
    <div id="print-deck"></div>`;
   const tp = document.getElementById("tf-print");
   if(tp) tp.onclick = () => { printFill(); window.print(); };
+  const tw = document.getElementById("tf-wsheet");
+  if(tw) tw.onclick = () => { view = {name: "worksheet", key: sess.key, back: {name: "read", s: i, k: 0}}; render(); };
   const tl = document.getElementById("tf-link");
   if(tl) tl.onclick = () => {
     copyLink(tl, WIN.location.href.split("#")[0] + slideHash(sess.key, sess.ver, i), "tf-linkurl", "link to this slide");
@@ -6847,7 +6926,7 @@ function teachView(){
       const j = +b.dataset.k, ok = j === sl.ask.correct;
       document.querySelectorAll("#tf-ask .opt").forEach(x => { x.disabled = true; });
       b.classList.add(ok ? "right" : "wrong");
-      if(!ok) document.querySelectorAll("#tf-ask .opt")[sl.ask.correct].classList.add("right");
+      if(!ok){ const rb=document.querySelector(`#tf-ask .opt[data-k="${sl.ask.correct|0}"]`); if(rb) rb.classList.add("right"); }
       /* Formative: it says why and moves on. No XP, no schedule, no miss recorded --
          everything that would make this a quiz item is deliberately absent, because the
          lesson has to stay distinct from the quiz. */
@@ -7198,6 +7277,7 @@ function renderView(){
   if(view.name==="misses") return missView();
   if(view.name==="shaky") return shakyView();
   if(view.name==="backup") return backupView();
+  if(view.name==="worksheet") return worksheetView();
   if(view.name==="reports") return reportsView();
   if(view.name==="calib") return calibView();
   if(view.name==="which") return whichView();
