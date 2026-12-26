@@ -6043,11 +6043,28 @@ function revisitList(answers){
   }
   return out;
 }
+/* NEXT LESSON. After a lesson's questions the only way on used to be "Back to units", so
+   working through a course meant a trip home per lesson. The next lesson is the next in
+   COURSE order -- across a unit boundary, flagged so the button can say a new unit starts.
+   Pure: nextLessonAfter(c, key) -> {u, l, name, unit, newUnit} or null when the session is
+   not one lesson of THIS course (a review, an exam, a cross-course mix) or it was the
+   course's last lesson. Lessons with no items are skipped: they open nothing to answer. */
+function nextLessonAfter(c, key){
+  const p = String(key || "").split(":");
+  if(!c || p.length !== 3 || p[0] !== c.id) return null;
+  const all = [];
+  for(const u of c.units) for(const l of u.lessons) all.push({u, l});
+  const i = all.findIndex(x => x.u.id === p[1] && x.l.id === p[2]);
+  if(i < 0) return null;
+  const nx = all.slice(i + 1).find(x => (x.l.items || []).length);
+  return nx ? {u: nx.u.id, l: nx.l.id, name: nx.l.name, unit: nx.u.name, newUnit: nx.u.id !== p[1]} : null;
+}
 function resultsView(){
   stopClock();
   const n=sess.items.length, r=sess.right;
   const wrong=sess.answers.filter(x=>!x.ok);
   const revisit=revisitList(sess.answers);
+  const nx=sess.exam||sess.cross?null:nextLessonAfter(C, sess.key);
   /* Counted from what was ANSWERED, not from where the index stopped: running out sets
      the index to the end, so inferring it from sess.i would report zero unreached on
      exactly the sitting that has some. */
@@ -6079,7 +6096,10 @@ function resultsView(){
        <div class="src">source: ${esc(x.q.src)}</div>
        ${x.ok?`<div class="rowbtns">${guessBtn(x,"guess-"+k)}</div>`:""}
      </div>`).join("") || `<div class="card">Nothing missed.</div>`}
-   <div class="rowbtns"><button class="primary" id="home">Back to units</button></div>`;
+   ${nx?`<p class="src" id="nextwhere">Next in the course${nx.newUnit?` — starts ${tex(nx.unit)}`:""}</p>`:""}
+   <div class="rowbtns">${nx?`<button class="primary" id="nextl">Next: ${tex(nx.name)}</button>`:""}<button${nx?"":` class="primary"`} id="home">Back to units</button></div>`;
+  const nb=document.getElementById("nextl");
+  if(nb) nb.onclick=()=>{ stopClock(); sess=null; openLesson(nx.u, nx.l); };
   if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
