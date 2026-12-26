@@ -6176,6 +6176,7 @@ function sessionView(){
       ${sess.endsAt?`<span class="pill" id="clock">${clockText(msLeft())}</span>`:""}</div>
     <div class="prog"><i style="width:${pct}%"></i></div>
     ${sess.i===0&&sess.idea?`<div class="note">${tex(sess.idea)}</div>`:""}
+    ${extraFrom(q)?`<div class="note" id="extranote">Extra practice from ${tex(extraFrom(q))}, because the last one was missed.</div>`:""}
     ${(sess.readText||(sess.teach&&sess.teach.length))?`<div class="rowbtns"><button id="reread">${
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
@@ -6463,6 +6464,7 @@ function answer(q,a){
     ? `<span class="plab">You said:</span> <span class="pwas">${pred==="sure"?"I can do this":"Not sure"}</span>`
     : `<span class="plab">No prediction on this one.</span>`;
   const miss = ok ? null : missSlide(C, q, a);
+  const extra = ok ? null : extraItem(q);
   /* THE CASE THE POST-ANSWER TOGGLE CANNOT SEE. Said plainly, and only when it happened. */
   const cocky = pred==="sure" && !ok
     ? `<div class="fb cocky" id="cockynote"><b>You expected to get that one.</b> That is the
@@ -6473,6 +6475,7 @@ function answer(q,a){
      ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
      <div class="src">source: ${esc(q.src)}</div>
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
+     ${extra?`<p class="missread"><button class="link" id="extraq">Try another from ${tex(extra.l.name)}</button></p>`:""}
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>
      <div id="reportbox" class="reportbox">${reportInner(q.id, false)}</div>
@@ -6482,6 +6485,8 @@ function answer(q,a){
   wireReport(q.id);
   const mr=document.getElementById("missread");
   if(mr&&miss) mr.onclick=()=>missOpen(miss);
+  const ex=document.getElementById("extraq");
+  if(ex&&extra) ex.onclick=()=>{ if(addExtra(q)) next(); };
   document.getElementById("nextq").onclick=next;
   document.getElementById("nextq").focus();
 }
@@ -6540,6 +6545,63 @@ function wireGuess(e,id){
   b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); };
 }
 function next(){ sess.i++; sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; render(); }
+/* TRY ANOTHER FROM THIS LESSON, right after a miss. A wrong answer already earns a second
+   try at the SAME question (queueSecond, at the end of the session) and a link back to the
+   slide that explains it; neither puts a DIFFERENT question in front of the reader while
+   the explanation is still on screen, which is the one thing that tests whether the repair
+   took. This does: one unused item from the missed item's own lesson, spliced in as the
+   NEXT question of the first pass and GRADED like any other -- it is a genuine first
+   attempt at a question whose answer has not just been shown, so the scheduler should hear
+   it. That is the exact opposite of the second try, which is never graded for the exact
+   opposite reason (its answer is already known).
+
+   "FROM THIS LESSON", never "like this one". Every distractor is a named mistake, but no
+   item or option records WHICH pitfall box it came from -- the reason "misses grouped by
+   pitfall" sits in Rejected -- so same-misconception is a claim the data cannot support.
+   The lesson is the tightest grouping that is actually keyed, and it is what the label
+   says.
+
+   WEAKEST FIRST, by the same strength() ordering weakItems and unitItems use, ties in
+   lesson order. Items already anywhere in this session are excluded -- served, queued, or
+   skipped to the end -- so an extra is never a duplicate of something this session was
+   going to ask anyway.
+
+   CAPPED at EXTRA_MAX per SESSION. Each extra needs its own miss and its own tap, so a
+   chain is self-limiting, but a home button that promises "~6 min" should not be able to
+   run to twice that. Never in an exam (the paper is fixed and feedback is held to the
+   end), never once the second-try region exists, and never after a RIGHT answer: this is
+   a repair, and offering it on a right answer would make it a general "more questions"
+   button, which is what the session length setting already is. */
+const EXTRA_MAX=3;
+function lessonOfItem(c, id){
+  for(const u of c.units) for(const l of u.lessons)
+    if((l.items||[]).some(q=>q.id===id)) return {u, l};
+  return null;
+}
+function extraItem(q){
+  if(!sess || sess.exam || sess.expired || isSecond() || sess.base) return null;
+  if((sess.extra||0) >= EXTRA_MAX) return null;
+  const own = q && lessonOfItem(C, q.id);
+  if(!own) return null;
+  const here = new Set(sess.items.map(x=>x.id));
+  const pool = (own.l.items||[]).map((x,k)=>({x, k, s:strength(x.id)}))
+    .filter(e=>!here.has(e.x.id))
+    .sort((a,b)=>a.s-b.s || a.k-b.k);
+  return pool.length ? {q: pool[0].x, l: own.l} : null;
+}
+function addExtra(q){
+  const e=extraItem(q); if(!e) return false;
+  sess.items.splice(sess.i+1, 0, e.q);
+  sess.extra=(sess.extra||0)+1;
+  (sess.extraOf = sess.extraOf || {})[e.q.id] = e.l.name;
+  return true;
+}
+/* The inserted question SAYS it was inserted. Without this the count above the question
+   goes from "4 / 10" to "4 / 11" with nothing accounting for the extra one, which reads as
+   a bug in the counter rather than as the question the reader just asked for. */
+function extraFrom(q){
+  return q && sess && sess.extraOf ? (sess.extraOf[q.id] || null) : null;
+}
 /* SKIP A QUESTION AND COME BACK TO IT. On the paper you leave a hard one and return; here
    the only way past a question was to answer it. A skip moves the item to the END of the
    first pass, ungraded: it is not an answer, so it never reaches grade(), S or the score,
