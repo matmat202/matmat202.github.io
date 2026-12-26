@@ -6832,7 +6832,7 @@ function histKey(cid, xid){ return cid + "/" + xid; }
 function histRows(rows){
   const by = {};
   for(const r of rows){
-    const c = by[r.ts], k = x => [x.r, x.n, x.m, x.x ? 1 : 0, JSON.stringify(x.u || [])];
+    const c = by[r.ts], k = x => [x.r, x.n, x.m, x.x ? 1 : 0, JSON.stringify(x.u || []), JSON.stringify(x.k || [])];
     if(!c || cmpArr(k(r), k(c)) > 0) by[r.ts] = r;
   }
   return Object.keys(by).map(Number).sort((a, b) => a - b).map(t => by[t]).slice(-HISTMAX);
@@ -6857,7 +6857,9 @@ function recordSitting(){
     m: Math.round((now - (sess.startedAt || now)) / 6e4), x: !!sess.expired,
     /* per unit, so a later sitting can show a unit's trend. Optional: rows recorded
        before this have none, and sync.py keeps them valid. */
-    u: unitTally().map(e => ({id: e.id, r: e.r, n: e.n}))}]);
+    u: unitTally().map(e => ({id: e.id, r: e.r, n: e.n})),
+    /* per kind of question (item tag), for a kind's trend; optional like u. */
+    k: kindExamTally().map(e => ({id: e.tag, r: e.r, n: e.n}))}]);
   save(); syncSoon();
 }
 function pctOf(e){ return e.n ? Math.round(100 * e.r / e.n) : 0; }
@@ -6887,7 +6889,7 @@ function histCard(){
   const last = prev[prev.length - 1], d = pctOf(cur) - pctOf(last);
   const move = d > 0 ? `up ${d} point${d === 1 ? "" : "s"}` : d < 0 ? `down ${-d} point${d === -1 ? "" : "s"}` : "level";
   return `<div class="card" id="histcard"><b>This paper over time</b>
-    <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p>${unitTrend(h.slice(0, i + 1))}</div>`;
+    <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p>${unitTrend(h.slice(0, i + 1))}${kindTrend(h.slice(0, i + 1))}</div>`;
 }
 /* EXAM RESULTS BY UNIT. "11 / 20 right" does not say where the marks went; "Estimation
    1/5" does, and it is the line that says what to revise next. Over the WHOLE paper's first
@@ -7026,6 +7028,19 @@ function unitTrend(h){
     if(seq.length > 1) lines.push(`<li>${tex(name(e.id))}: ${seq.map(x => `${x.r}/${x.n}`).join(" → ")}</li>`);
   }
   return lines.length ? `<ul class="revisit" id="unittrend">${lines.join("")}</ul>` : "";
+}
+/* A KIND'S TREND, the same rule as a unit's: each kind of the latest sitting, its share in
+   the last three sittings that held it, only when an earlier sitting held it too. Rows from
+   before per-kind tallies existed have no `k` and are no part of any trend. */
+function kindTrend(h){
+  const cur = h[h.length - 1]; if(!cur || !cur.k || !cur.k.length) return "";
+  const lines = [];
+  for(const e of cur.k){
+    const b = KINDS.find(x => x[0] === e.id); if(!b) continue;
+    const seq = h.filter(r => r.k).map(r => r.k.find(x => x.id === e.id)).filter(Boolean).slice(-3);
+    if(seq.length > 1) lines.push(`<li>${esc(b[1])}: ${seq.map(x => `${x.r}/${x.n}`).join(" → ")}</li>`);
+  }
+  return lines.length ? `<p class="src" style="margin:8px 0 2px">By kind:</p><ul class="revisit" id="kindtrend">${lines.join("")}</ul>` : "";
 }
 /* WHEN TIME RAN OUT, THE UNREACHED TOO. The questions the clock cut off are exactly the
    ones never practised in that sitting. Only when the clock expired: a sitting that ended
