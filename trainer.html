@@ -278,6 +278,7 @@ button:disabled{opacity:.55;cursor:default}
 /* Confident and wrong takes the margin red, because it IS the correction mark -- the
    same ink the page already uses for a wrong answer and a level drop. */
 .fb.cocky{border-color:var(--no)} .fb.mynote{border-color:var(--key)}
+#missfixed summary{cursor:pointer} #missfixed .fixedrow{margin-top:14px} #missfixed s{color:var(--no)}
 /* The reveal in a cross-course session: which course the question came from, said only
    after the answer, in body ink because it is the point of the exercise, not a footnote. */
 .fromline{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
@@ -539,7 +540,7 @@ function grade(id, ok, partial){
   const before = {seen:it.seen, right:it.right, lvl:it.lvl};
   it.seen++; it.at=Date.now();
   if(ok){ it.right++; it.lvl=Math.min(it.lvl+1,LADDER.length-1); S.xp+=xpFor(before,true,partial); it.sure=it.seen; }
-  else  { it.lvl=0; S.xp+=xpFor(before,false,partial); }
+  else  { it.lvl=0; it.wrongAt=it.at; S.xp+=xpFor(before,false,partial); }
   it.xpLast = xpFor(before, ok, partial);            // what this answer was worth, for the UI
   /* `partial` is only ever non-zero for an order item that got most of the sequence.
      It does NOT touch lvl: an argument you could not reproduce is due again today,
@@ -566,6 +567,22 @@ function strength(id){
    right answer (grade() writes it), and the item is unsure while shaky > sure. Both are
    per-item, so -- like `miss` -- no DEFAULTS merge covers them: every read must tolerate
    their absence, which the `||0` does. */
+/* SINCE CORRECTED. A wrong answer on "What you keep missing" stays on record for good, but
+   a belief you have since beaten should stop being drilled and should say so. `lvl` already
+   IS the run of right answers since the item's last miss: grade() zeroes it on any wrong
+   answer and raises it on each right one ("I guessed" puts it back), so no new count is
+   needed. What lvl cannot tell is SPACING: it rises per answer, so the drill on this very
+   list could take an item from 0 to 3 in one sitting, and three rights in a row a minute
+   after the miss show working memory, not a fixed belief. Hence `wrongAt` (the time of
+   the last wrong answer, written by grade()): the run must END on a later calendar day
+   than the miss. A record from before the stamp existed has no wrongAt and is judged on
+   lvl alone, since nothing better is on file for it. A new miss zeroes lvl and the row
+   comes straight back. */
+const FIXED_LVL = 3;
+function sameDay(a, b){ return new Date(a).toDateString() === new Date(b).toDateString(); }
+function isCorrected(it){
+  return !!it && (it.lvl||0) >= FIXED_LVL && !(it.wrongAt && sameDay(it.at||0, it.wrongAt));
+}
 function isShaky(it){ return !!it && (it.shaky||0) > (it.sure||0); }
 /* CONFIDENTLY WRONG, as a STAMP for the same reason `shaky` is one. A boolean here would
    be worse than useless: the store's old `true` is merged back into every push, so the
@@ -5080,7 +5097,7 @@ function setCourse(c){
    screen offers the view at all -- an empty diagnostic is worse than none. */
 function missCount(){
   let n=0;
-  for(const id in S.items){ const m=S.items[id].miss; if(m) n+=Object.keys(m).length; }
+  for(const id in S.items){ const m=S.items[id].miss; if(m && !isCorrected(S.items[id])) n+=Object.keys(m).length; }
   return n;
 }
 function courseMastery(c){ return meanStrength(c.units.flatMap(u=>u.lessons.flatMap(l=>l.items))); }
@@ -6413,9 +6430,14 @@ function numSlip(q, a){
 /* "Second time you have given this answer": one wrong pick is a slip until it recurs, so
    nothing below 2. `n` is answer()'s count from it.miss AT THE TIME of answering (stored on
    the entry as missN), so an exam's held review says what was true when it was answered. */
+/* 21st, 22nd, 23rd, but 11th-13th and 111th-113th: the teens take "th" whatever the last digit. */
+function ordinal(n){
+  const t = n % 100, d = n % 10;
+  return n + (t>=11 && t<=13 ? "th" : d===1 ? "st" : d===2 ? "nd" : d===3 ? "rd" : "th");
+}
 function againLine(n, id){
   if(!(n>=2)) return "";
-  return `<div class="fb cocky again"${id?` id="${id}"`:""}><b>${n===2?"Second":n===3?"Third":n+"th"} time you have given this answer.</b>
+  return `<div class="fb cocky again"${id?` id="${id}"`:""}><b>${n===2?"Second":n===3?"Third":ordinal(n)} time you have given this answer.</b>
      One you return to is a belief, not a slip &mdash; it is on "What you keep missing".</div>`;
 }
 function slipLine(q, a){
@@ -7647,7 +7669,11 @@ function missView(){
     }
   }
   rows.sort((x,y)=>y.count-x.count);
-  const kept=rows.filter(r=>r.opt);
+  const known=rows.filter(r=>r.opt);
+  /* Beaten beliefs leave the ranking and the drill, but not the page: the old answer is
+     still shown, struck through, because the record of having held it is the reward. */
+  const kept=known.filter(r=>!isCorrected(S.items[r.q.id]));
+  const fixed=known.filter(r=>isCorrected(S.items[r.q.id]));
   const top=kept.slice(0,3);
   /* "how often", not "more than once": one wrong pick records a count of 1 and the list
      shows it -- which is what the empty state has always said. The old line claimed a
@@ -7656,8 +7682,8 @@ function missView(){
   const drill=missDrill(kept, revLen());
   el.innerHTML = `
    <h1>What you keep missing</h1>
-   <p class="sub">Ranked by how often you chose the same wrong answer — a distractor you
-     return to is a belief, not a slip.</p>
+   <p class="sub">Ranked by how often you gave the same wrong answer — an option, a number or a
+     step out of place you return to is a belief, not a slip.</p>
    ${drill.length?`<div class="rowbtns" style="margin-bottom:14px">
        <button class="primary" id="miss-go">${drill.length===1?"Practise this question":`Practise these ${drill.length} questions`}</button><button id="miss-print">Print these</button></div>`:""}
    ${top.length?top.map(r=>`
@@ -7670,8 +7696,18 @@ function missView(){
        :`<div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
        <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>`}
        ${noteOf(r.q.id)?`<p class="src mynote">${noteLine(noteOf(r.q.id))}</p>`:""}
-     </div>`).join(""):`<div class="card">Nothing yet. This fills in as you answer —
-       it needs the same wrong option picked at least once to have anything to show.</div>`}
+     </div>`).join(""):fixed.length?`<div class="card" id="missclear">Nothing left to drill: every
+       wrong answer on record here, you have since answered right ${FIXED_LVL} times in a row.</div>`
+       :`<div class="card">Nothing yet. This fills in as you answer —
+       it needs a wrong answer it can name &mdash; an option picked, a known wrong number typed,
+       or a step put out of place &mdash; to have anything to show.</div>`}
+   ${fixed.length?`<details class="card" id="missfixed"><summary><b>Since corrected (${fixed.length})</b>
+       &mdash; right ${FIXED_LVL} times in a row since, on a later day than the miss</summary>
+       ${fixed.map(r=>`<div class="fixedrow"><div class="src">${tex(r.where)}</div>
+         <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
+         <div class="src">You once ${r.broke?"broke the order at step "+(r.opt.at+1):r.trap?"typed":"chose"}
+         ${r.broke?"":`<s>${r.trap?esc(String(r.opt.v)):tex(r.opt.t)}</s>`} &times;${r.count}</div></div>`).join("")}
+     </details>`:""}
    ${drill.length>top.length?`<p class="src" id="missmore">The cards show the ${top.length} you
      return to most; the button covers ${drill.length}.</p>`:""}
    <div class="rowbtns"><button class="primary" id="miss-back">Back</button></div>`;
