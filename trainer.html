@@ -531,7 +531,7 @@ function xpFor(before, ok, partial){
 function grade(id, ok, partial){
   const it = S.items[id] || (S.items[id]={lvl:0,seen:0,right:0,due:0});
   const before = {seen:it.seen, right:it.right, lvl:it.lvl};
-  it.seen++;
+  it.seen++; it.at=Date.now();
   if(ok){ it.right++; it.lvl=Math.min(it.lvl+1,LADDER.length-1); S.xp+=xpFor(before,true,partial); it.sure=it.seen; }
   else  { it.lvl=0; S.xp+=xpFor(before,false,partial); }
   it.xpLast = xpFor(before, ok, partial);            // what this answer was worth, for the UI
@@ -663,6 +663,17 @@ function meanStrength(items){ return items.length ? items.reduce((a,i)=>a+streng
    from never trying and 0% from forgetting are different advice. Hidden until something
    has been answered: an all-dashed grid says nothing the list does not.
    Tap a cell to open that lesson. */
+/* LAST PRACTISED. Mastery decays, but a 40% says nothing about whether that is a lesson
+   left a month ago or one being worked on today. Each answer stamps its item with `at`
+   (ms; synced, merged by max); a lesson's last practice is its newest stamp. Answers given
+   before the stamp existed carry none, so such a lesson simply shows no "ago" yet --
+   never a guessed date. Calendar days in local time, like the exam history. */
+function lessonLast(l){ let t=0; for(const q of l.items||[]){ const a=(S.items[q.id]||{}).at; if(typeof a==="number" && a>t) t=a; } return t; }
+function agoText(ts, now = Date.now()){
+  const day = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const off = Math.round((day(now) - day(ts)) / 864e5);
+  return off <= 0 ? "practised today" : off === 1 ? "practised yesterday" : `practised ${off} days ago`;
+}
 function masteryTier(l){
   if(!l.items.some(i => (S.items[i.id] || {}).seen)) return -1;
   return masteryFifth(lessonMastery(l));
@@ -5294,7 +5305,8 @@ function home(){
             `<button data-u="${u.id}" data-l="${l.id}">${
                (l.teach&&l.teach.length) ? ((S.read||{})[deckKey(`${C.id}:${u.id}:${l.id}`)]
                  ? "\u25a4 " : "\u25b8 ") : (l.read?"\u25a4 ":"")
-             }${tex(l.name)} · ${Math.round(lessonMastery(l)*100)}% · ~${lessonMinutes(l, lessonDeckFor(C, u, l))} min</button>`).join("")}</div>
+             }${tex(l.name)} · ${Math.round(lessonMastery(l)*100)}% · ~${lessonMinutes(l, lessonDeckFor(C, u, l))} min${
+               lessonLast(l) ? ` · ${agoText(lessonLast(l))}` : ""}</button>`).join("")}</div>
        </div>
        ${ring(unitMastery(u))}
      </div>`).join("")}
