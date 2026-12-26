@@ -4660,6 +4660,26 @@ function coverRow(){
   return `<div class="textsize" role="group" aria-label="cover the options"><span class="src">Cover the options</span>${
     [["1","On",on],["0","Off",!on]].map(([v,t,p])=>`<button class="tf-verb${p?" on":""}" data-cov="${v}" aria-pressed="${p}">${t}</button>`).join("")}</div>`;
 }
+/* REVIEW LENGTH. Mixed review, "Right but unsure" and "Confident and wrong" draw this many
+   questions: 5 for a bus stop, 12 (the old fixed number, still the default), 20 for an
+   evening. Per DEVICE like text size -- the phone is where the short sitting happens -- so
+   its own key, never in S. Lessons and exams keep their own lengths: a lesson is its items
+   and an exam simulates the paper. */
+const RLKEY="trainer.revlen", REV_STEPS=[5,12,20];
+function revLen(){
+  let v=null; try{ v=+localStorage.getItem(RLKEY); }catch(e){}
+  return REV_STEPS.includes(v) ? v : 12;
+}
+function setRevLen(v){
+  if(!REV_STEPS.includes(v)) return;
+  try{ if(v === 12) localStorage.removeItem(RLKEY); else localStorage.setItem(RLKEY, String(v)); }catch(e){}
+  render();
+}
+function revLenRow(){
+  const now=revLen();
+  return `<div class="textsize" role="group" aria-label="review length"><span class="src">Review length</span>${
+    REV_STEPS.map(v=>`<button class="tf-verb${v===now?" on":""}" data-rl="${v}" aria-pressed="${v===now}">${v}</button>`).join("")}</div>`;
+}
 /* ---------------------------------------------------------------- progress sync
    One history across devices, kept on the user's own machine. The app stays on Pages so
    it loads and works offline whether or not that machine is on; this is a best-effort
@@ -5025,7 +5045,8 @@ function home(){
        ${ring(unitMastery(u))}
      </div>`).join("")}
    ${shelf()}
-   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}</footer>`;
+   <footer>${esc(provLine(C))} <span id="syncline">${esc(syncLine())}</span>${textSizeRow()}${coverRow()}${revLenRow()}</footer>`;
+  el.querySelectorAll("button[data-rl]").forEach(b=>b.onclick=()=>setRevLen(+b.dataset.rl));
   el.querySelectorAll("button[data-ts]").forEach(b=>b.onclick=()=>setText(+b.dataset.ts));
   el.querySelectorAll("button[data-cov]").forEach(b=>b.onclick=()=>setCover(b.dataset.cov==="1"));
   const ed=document.getElementById("examdate");
@@ -5574,7 +5595,7 @@ function timeUp(){
 function startMixed(){
   const due=dueItems(allItems());
   const pool=(due.length?due:allItems()).slice();
-  startSession(shuffle(pool).slice(0,12), "Mixed review",
+  startSession(shuffle(pool).slice(0,revLen()), "Mixed review",
     "Drawn across units — on the exam, nothing is labelled.", false);
 }
 
@@ -5853,8 +5874,10 @@ function sessionView(){
       ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
       ${q.kind==="mcq"&&!covered?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
-    <div class="rowbtns"><button id="quit">Leave</button></div>`;
+    <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
+  const sk=document.getElementById("skipq");
+  if(sk) sk.onclick=()=>skipQ();
   /* Guarded, because render() runs again for every question and an unguarded start would
      stack one interval per answer -- each writing the same node, each outliving the
      session. */
@@ -5916,6 +5939,7 @@ function sessionKey(ev){
   }
   if(typing) return;
   const q=sess.items[sess.i]; if(!q) return;
+  if((ev.key==="s" || ev.key==="S") && !ev.shiftKey){ if(skipQ()) ev.preventDefault(); return; }
   const uc=document.getElementById("uncover");
   if(uc){ if(ev.key==="Enter" || ev.key===" "){ ev.preventDefault(); uc.click(); } return; }
   /* Shift+digit crosses out. Read from ev.code: with Shift held ev.key is "!" or "@" (and
@@ -5992,6 +6016,7 @@ function strikeToggle(n){
   return true;
 }
 function answer(q,a){
+  { const sk=document.getElementById("skipq"); if(sk) sk.hidden=true; }
   if(sess && isSecond()) return answerSecond(q,a);
   if(q.kind==="mcq" && sess){
     sess.struck={i:sess.i, on:[], done:true, t:{}};
@@ -6176,6 +6201,32 @@ function wireGuess(e,id){
   b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); };
 }
 function next(){ sess.i++; sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; render(); }
+/* SKIP A QUESTION AND COME BACK TO IT. On the paper you leave a hard one and return; here
+   the only way past a question was to answer it. A skip moves the item to the END of the
+   first pass, ungraded: it is not an answer, so it never reaches grade(), S or the score,
+   and it is not a miss, so it never earns a second try. Once per item per session -- a
+   second skip of the same item would let it be deferred forever, and a session must end
+   with every item answered or left. Not on the last item of the first pass (nothing to
+   come back after), never in the second try, never once the question is graded. Exams may
+   skip: that is exactly what the paper allows, and the clock still runs. */
+function canSkip(){
+  if(!sess || sess.expired || isSecond() || sess.base) return false;
+  const q=sess.items[sess.i];
+  if(!q || sess.i >= sess.items.length-1) return false;
+  if((sess.skipped||[]).includes(q.id)) return false;
+  /* Graded = answered: in the first pass answer() pushes exactly one entry per item and a
+     skip pushes none, so the current item is graded iff the answers have caught up to it. */
+  return sess.answers.length <= sess.i;
+}
+function skipQ(){
+  if(!canSkip()) return false;
+  const q=sess.items.splice(sess.i,1)[0];
+  sess.items.push(q);
+  (sess.skipped||(sess.skipped=[])).push(q.id);
+  sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; sess.shownAt=null;
+  render();
+  return true;
+}
 
 /* What this session did to the level, in either direction. A drop is reported as
    plainly as a rise: a wrong answer resets an item, and the level is the truth about
@@ -6754,7 +6805,7 @@ function shakyView(){
    <p class="sub">Answers you got right but marked as a guess. They were scheduled as near
      misses; one confident right answer takes an item off this list.</p>
    ${rows.length?`<div class="rowbtns" style="margin-bottom:14px">
-       <button class="primary" id="shaky-go">Review these (${Math.min(rows.length,12)})</button></div>`:""}
+       <button class="primary" id="shaky-go">Review these (${Math.min(rows.length,revLen())})</button></div>`:""}
    ${rows.length?rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">?</span>
        <div class="src">${esc(r.where)}</div>
@@ -6763,7 +6814,7 @@ function shakyView(){
        “I guessed” when you could not have said why.</div>`}
    <div class="rowbtns"><button id="shaky-back">Back</button></div>`;
   const go=document.getElementById("shaky-go");
-  if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,12), "Right but unsure",
+  if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,revLen()), "Right but unsure",
     "Each of these you answered right once without being sure. Answer it again — and only leave the guess flag off if you could explain it.", false);
   document.getElementById("shaky-back").onclick=()=>{view={name:"home"};render();};
 }
@@ -6817,7 +6868,7 @@ function calibView(){
    <p class="sub">The gap worth closing. One confident right answer takes an item off this
      list${rows.length?"":" — there is nothing on it"}.</p>
    ${rows.length?`<div class="rowbtns" style="margin-bottom:14px">
-       <button class="primary" id="cal-go">Review these (${Math.min(rows.length,12)})</button></div>`:""}
+       <button class="primary" id="cal-go">Review these (${Math.min(rows.length,revLen())})</button></div>`:""}
    ${rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">!</span>
        <div class="src">${esc(r.where)}</div>
@@ -6827,7 +6878,7 @@ function calibView(){
   const cw=document.getElementById("cal-which");
   if(cw) cw.onclick=()=>{view={name:"which"};render();};
   const go=document.getElementById("cal-go");
-  if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,12), "Confident and wrong",
+  if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,revLen()), "Confident and wrong",
     "You expected to get each of these and did not. Answer again — and predict again first.", false);
   document.getElementById("cal-back").onclick=()=>{view={name:"home"};render();};
 }
