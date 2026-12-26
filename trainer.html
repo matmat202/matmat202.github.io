@@ -6949,6 +6949,33 @@ function unitTallyLine(){
   if(!rows.length) return "";
   return `<p class="src" id="unittally">By unit: ${rows.map(e=>`${e.weakest&&unitItems(C, e.id, 1).length?`<button class="link" id="unitgo" data-ud="${esc(e.id)}" aria-label="Practise ${esc(e.name)}">${tex(e.name)}</button>`:tex(e.name)} ${e.r}/${e.n}${e.weakest?" <b>(weakest)</b>":""}`).join(" · ")}</p>`;
 }
+/* EXAM RESULTS BY KIND OF QUESTION. "By unit" says WHERE the marks went; this says what
+   SORT of question lost them -- "Derivation 1/4" across three units is one habit to fix, not
+   three topics. Same rules as the unit line: the paper's first pass, a question not reached
+   counts as not right, kinds in KINDS order, and "(weakest)" only with two or more kinds
+   and below full marks (ties go to the earlier kind). Its name opens startKind(): the
+   course's items of that kind, weakest first, the home card's session. */
+function kindExamTally(){
+  if(!sess || !sess.exam) return [];
+  const ok={}; for(const x of sess.answers) ok[x.q.id]=x.ok;
+  const g=new Map();
+  for(const q of sess.items.slice(0, sessN())){
+    const k=KINDS.findIndex(e=>e[0]===q.tag); if(k<0) continue;
+    if(!g.has(k)) g.set(k, {tag:q.tag, name:KINDS[k][1], plural:KINDS[k][2], k, r:0, n:0});
+    const e=g.get(k); e.n++; if(ok[q.id]) e.r++;
+  }
+  const rows=[...g.values()].sort((a,b)=>a.k-b.k);
+  if(rows.length>1){
+    let wk=null; for(const e of rows) if(e.r<e.n && (!wk || e.r/e.n < wk.r/wk.n)) wk=e;
+    if(wk) wk.weakest=true;
+  }
+  return rows;
+}
+function kindExamLine(){
+  const rows=kindExamTally();
+  if(rows.length<2) return "";
+  return `<p class="src" id="kindtally">By kind: ${rows.map(e=>`${e.weakest&&kindItems(C, e.tag, 1).length?`<button class="link" id="kindgo" data-tag="${esc(e.tag)}" aria-label="Practise ${esc(e.plural)}">${esc(e.name)}</button>`:esc(e.name)} ${e.r}/${e.n}${e.weakest?" <b>(weakest)</b>":""}`).join(" · ")}</p>`;
+}
 /* PRACTISE THE WEAKEST UNIT. "(weakest)" named the unit to revise and offered no way in;
    its name is now the way in: a lesson-mode session of revLen() of that unit's items,
    weakest first by the same strength() ordering weakItems uses (ties in course order).
@@ -7042,6 +7069,7 @@ function resultsView(){
      soon.</p>`:""}
    ${histCard()}
    ${unitTallyLine()}
+   ${kindExamLine()}
    ${pacingCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
@@ -7065,6 +7093,8 @@ function resultsView(){
   const dm=document.getElementById("drillmiss");
   if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
+  const kg=document.getElementById("kindgo");
+  if(kg) kg.onclick=()=>{ stopClock(); startKind(kg.dataset.tag); };
   const ug=document.getElementById("unitgo");
   if(ug){ const u=C.units.find(x=>x.id===ug.dataset.ud), its=unitItems(C, ug.dataset.ud, revLen()), t=sess.title;
           ug.onclick=()=>{ stopClock(); startSession(its, `${u.name} — weakest first`, `From ${t}: your weakest unit, its weakest questions first.`, false, "", ""); }; }
