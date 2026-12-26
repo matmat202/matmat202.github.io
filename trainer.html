@@ -5617,6 +5617,49 @@ function sheetNext(){
   if(view.name !== "sheet" || view.pick === null) return;
   view.i++; view.pick = null; render();
 }
+/* WHICH ONE APPLIES. The sort drill above asks "printed or not?"; this asks the selection
+   question itself. A card shows a printed row's CUE -- a prefix of the row's own `when`,
+   checked by content_test never to name its topic -- and four tools: the right one and three
+   distractors, from the same unit first because that is where the real confusions live
+   (Welch against the pooled t, Kruskal--Wallis against ANOVA). A TWIN is never a distractor:
+   its pairs are ones where the cue honestly fits both, so offering one as wrong would mark a
+   defensible answer wrong. Formative like the sort drill: no XP, no schedule, nothing kept. */
+function matchRows(c){
+  const sh = c && c.sheet; if(!sh) return [];
+  return sh.on.map((r, j) => ({id: "on" + j, r})).filter(x => x.r.cue);
+}
+function matchTwins(c, t){
+  const out = new Set();
+  for(const p of ((c && c.sheet && c.sheet.twins) || [])){ if(p[0] === t) out.add(p[1]); if(p[1] === t) out.add(p[0]); }
+  return out;
+}
+function matchOptions(c, row){
+  const tw = matchTwins(c, row.r.t);
+  const pool = matchRows(c).filter(x => x.r.t !== row.r.t && !tw.has(x.r.t));
+  const same = shuffle(pool.filter(x => x.r.unit === row.r.unit)), other = shuffle(pool.filter(x => x.r.unit !== row.r.unit));
+  return shuffle([row.r.t].concat(same.concat(other).slice(0, 3).map(x => x.r.t)));
+}
+function matchCard(){
+  const row = matchRows(C).find(x => x.id === view.order[view.i]);
+  view.opts = row ? matchOptions(C, row) : [];
+  return view;
+}
+function matchStart(){
+  view = {name: "match", order: shuffle(matchRows(C).map(x => x.id)), i: 0, right: 0, pick: null, opts: [], missed: []};
+  return matchCard();
+}
+function matchAnswer(t){
+  if(view.name !== "match" || view.pick !== null) return;
+  const row = matchRows(C).find(x => x.id === view.order[view.i]);
+  if(!row) return;
+  view.pick = t;
+  if(t === row.r.t) view.right++; else view.missed.push(row.id);
+  render();
+}
+function matchNext(){
+  if(view.name !== "match" || view.pick === null) return;
+  view.i++; view.pick = null; matchCard(); render();
+}
 function openLesson(uid, lid){
   const u = C.units.find(x => x.id === uid), l = u && u.lessons.find(x => x.id === lid);
   if(!l) return;
@@ -5881,6 +5924,7 @@ function sheetView(){
    <h1>The reference sheet</h1>
    <p class="sub">${tex(sh.rule)}</p>
    ${drill}
+   ${matchRows(C).length ? `<div class="rowbtns"><button id="sh-match">Which one applies? · ${matchRows(C).length} conditions</button></div>` : ""}
    <h2>On the sheet — know when</h2>
    <div class="card"><ul class="sh-list">${sh.on.map(r => `<li><b>${tex(r.t)}</b>. ${tex(r.when)}<br>${go(r)}</li>`).join("")}</ul></div>
    <h2>Not on the sheet — be ready to do it</h2>
@@ -5895,6 +5939,44 @@ function sheetView(){
   on("sh-next")(() => sheetNext());
   on("sh-again")(() => { view = sheetStart(); render(); });
   on("sh-back")(() => { view = {name: "home"}; render(); });
+  on("sh-match")(() => { matchStart(); render(); });
+  el.querySelectorAll("button[data-sl]").forEach(b => b.onclick = () => openLesson(b.dataset.su, b.dataset.sl));
+}
+
+function matchView(){
+  const rows = matchRows(C), n = view.order.length;
+  const lessonOf = r => { const u = C.units.find(x => x.id === r.unit), l = u && r.lesson && u.lessons.find(x => x.id === r.lesson);
+    return l ? `<button class="link" data-su="${esc(r.unit)}" data-sl="${esc(r.lesson)}">${tex(l.name)}</button>`
+             : `<span class="src">${esc((u || {}).name || "")} · in the review, no lesson</span>`; };
+  let card;
+  if(view.i >= n){
+    const miss = view.missed.map(id => rows.find(x => x.id === id)).filter(Boolean);
+    card = `<div class="card sh-drill"><p class="sh-q"><b>${view.right} of ${n}</b> matched.</p>
+      ${miss.length ? `<p class="src">The ${miss.length === 1 ? "one" : miss.length} you missed, with what selects ${miss.length === 1 ? "it" : "each"}:</p>
+        <ul class="sh-list mt-miss">${miss.map(x => `<li><b>${tex(x.r.t)}</b>. ${tex(x.r.when)}<br>${lessonOf(x.r)}</li>`).join("")}</ul>`
+        : `<p class="src">Every one. On the day, the condition will name the tool for you.</p>`}
+      <div class="rowbtns"><button class="primary" id="mt-again">Shuffle and go again</button></div></div>`;
+  } else {
+    const row = rows.find(x => x.id === view.order[view.i]), done = view.pick !== null, ok = done && view.pick === row.r.t;
+    card = `<div class="card sh-drill">
+      <p class="src">${view.i + 1} of ${n} · ${view.right} right so far</p>
+      <p class="sh-q mt-cue">${tex(row.r.cue)}</p>
+      <p class="src">Which one applies?</p>
+      <div class="opts">${view.opts.map((t, j) => `<button class="opt${done && t === row.r.t ? " right" : ""}${done && t === view.pick && !ok ? " wrong" : ""}" data-mt="${j}"${done ? " disabled" : ""}>${tex(t)}</button>`).join("")}</div>
+      ${done ? `<div class="fb ${ok ? "right" : "wrong"}"><b>${ok ? "Yes" : "It is " + tex(row.r.t)}.</b> ${tex(row.r.when)}<br>${lessonOf(row.r)}</div>
+        <div class="rowbtns"><button class="primary" id="mt-next">${view.i + 1 < n ? "Next" : "See the score"}</button></div>` : ""}
+    </div>`;
+  }
+  el.innerHTML = `
+   <h1>Which one applies?</h1>
+   <p class="sub">The condition, in the review's words. Name the tool it calls for.</p>
+   ${card}
+   <div class="rowbtns"><button id="mt-back">Back to the sheet</button></div>`;
+  const on = id => { const b = document.getElementById(id); return b ? (f => { b.onclick = f; }) : (() => {}); };
+  el.querySelectorAll("button[data-mt]").forEach(b => b.onclick = () => matchAnswer(view.opts[+b.dataset.mt]));
+  on("mt-next")(() => matchNext());
+  on("mt-again")(() => { matchStart(); render(); });
+  on("mt-back")(() => { view = sheetStart(); render(); });
   el.querySelectorAll("button[data-sl]").forEach(b => b.onclick = () => openLesson(b.dataset.su, b.dataset.sl));
 }
 
@@ -8283,6 +8365,7 @@ function renderView(){
   if(view.name==="exams") return examsView();
   if(view.name==="how") return howView();
   if(view.name==="sheet") return sheetView();
+  if(view.name==="match") return matchView();
   if(view.name==="recall") return recallView();
   return home();
 }
@@ -13746,197 +13829,251 @@ const EMBEDDED={
       "unit": "sampling",
       "lesson": "srs",
       "src": "part1.tex",
-      "when": "Any SRS mean or total from a finite population: $\\operatorname{Var}\\bar y=(1-f)S^2/n$, where the $1-f$ is there because you sample WITHOUT replacement."
+      "when": "Any SRS mean or total from a finite population: $\\operatorname{Var}\\bar y=(1-f)S^2/n$, where the $1-f$ is there because you sample WITHOUT replacement.",
+      "cue": null
      },
      {
       "t": "stratified",
       "unit": "sampling",
       "lesson": "neyman",
       "src": "part1.tex:99",
-      "when": "Strata are given and sampled separately: $\\bar y_{st}=\\sum_hW_h\\bar y_h$, its variance summed stratum by stratum. Allocation (proportional, Neyman) is the question of which $n_h$ to plug in."
+      "when": "Strata are given and sampled separately: $\\bar y_{st}=\\sum_hW_h\\bar y_h$, its variance summed stratum by stratum. Allocation (proportional, Neyman) is the question of which $n_h$ to plug in.",
+      "cue": "Strata are given and sampled separately"
      },
      {
       "t": "ratio first-order error",
       "unit": "sampling",
       "lesson": "ratio",
       "src": "part1.tex:120",
-      "when": "An estimator that is a RATIO of sample means, with $\\bar X$ known: linearise to $(\\bar y-\\bar Y)-R(\\bar x-\\bar X)$ and take the variance of that, which is the difference estimator with $c=R$."
+      "when": "An estimator that is a RATIO of sample means, with $\\bar X$ known: linearise to $(\\bar y-\\bar Y)-R(\\bar x-\\bar X)$ and take the variance of that, which is the difference estimator with $c=R$.",
+      "cue": null
      },
      {
       "t": "Fisher information",
       "unit": "estimation",
       "lesson": "crlb",
       "src": "part1.tex:170",
-      "when": "You need the variance of an MLE, or the bound: $I(\\theta)=E[u^2]=-E[\\partial^2_\\theta\\log f]$, with $I_n=nI$. The sheet's Bernoulli, Poisson, Exponential and Normal values save the computation."
+      "when": "You need the variance of an MLE, or the bound: $I(\\theta)=E[u^2]=-E[\\partial^2_\\theta\\log f]$, with $I_n=nI$. The sheet's Bernoulli, Poisson, Exponential and Normal values save the computation.",
+      "cue": "You need the variance of an MLE, or the bound"
      },
      {
       "t": "CRLB",
       "unit": "estimation",
       "lesson": "crlb",
       "src": "part3.tex:130",
-      "when": "Asked whether an UNBIASED estimator is efficient, or for a lower bound on its variance. It says nothing about a biased one."
+      "when": "Asked whether an UNBIASED estimator is efficient, or for a lower bound on its variance. It says nothing about a biased one.",
+      "cue": "Asked whether an UNBIASED estimator is efficient, or for a lower bound on its variance."
      },
      {
       "t": "NP",
       "unit": "testing",
       "lesson": "np",
       "src": "part3.tex:130",
-      "when": "Simple null against simple alternative: reject for large likelihood ratio. The sheet states the lemma; finding the region and its power is still yours."
+      "when": "Simple null against simple alternative: reject for large likelihood ratio. The sheet states the lemma; finding the region and its power is still yours.",
+      "cue": "Simple null against simple alternative"
      },
      {
       "t": "Karlin--Rubin",
       "unit": "testing",
       "lesson": "np",
       "src": "part1.tex:236",
-      "when": "A ONE-sided composite alternative and a family with monotone likelihood ratio in $T$ (any one-parameter exponential family with increasing $\\eta$): the tail test in $T$ is UMP. Two-sided: usually no UMP test."
+      "when": "A ONE-sided composite alternative and a family with monotone likelihood ratio in $T$ (any one-parameter exponential family with increasing $\\eta$): the tail test in $T$ is UMP. Two-sided: usually no UMP test.",
+      "cue": "A ONE-sided composite alternative and a family with monotone likelihood ratio in $T$"
      },
      {
       "t": "Wilks",
       "unit": "testing",
       "lesson": null,
       "src": "part1.tex:242",
-      "when": "A GLRT with an interior null and large $n$: $-2\\log\\Lambda\\to\\chi^2$ on $\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0$ df. $G^2$ and the regression $F$ are this in disguise."
+      "when": "A GLRT with an interior null and large $n$: $-2\\log\\Lambda\\to\\chi^2$ on $\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0$ df. $G^2$ and the regression $F$ are this in disguise.",
+      "cue": "A GLRT with an interior null and large $n$"
      },
      {
       "t": "the $t$",
       "unit": "testing",
       "lesson": null,
       "src": "part1.tex:250",
-      "when": "Normal means, $\\sigma$ unknown. Pooled two-sample $t$ on $n+m-2$ df needs EQUAL variances; paired data are a one-sample $t$ on the differences."
+      "when": "Normal means, $\\sigma$ unknown. Pooled two-sample $t$ on $n+m-2$ df needs EQUAL variances; paired data are a one-sample $t$ on the differences.",
+      "cue": "Normal means, $\\sigma$ unknown."
      },
      {
       "t": "Welch",
       "unit": "testing",
       "lesson": null,
       "src": "part1.tex:250",
-      "when": "Two independent normal samples whose variances you will not assume equal: Satterthwaite df instead of $n+m-2$."
+      "when": "Two independent normal samples whose variances you will not assume equal: Satterthwaite df instead of $n+m-2$.",
+      "cue": "Two independent normal samples whose variances you will not assume equal"
      },
      {
       "t": "Mann--Whitney",
       "unit": "testing",
       "lesson": null,
       "src": "part1.tex:253",
-      "when": "Two samples, no normality: $E U=nm/2$, $\\operatorname{Var}U=nm(n+m+1)/12$ under one common continuous distribution."
+      "when": "Two samples, no normality: $E U=nm/2$, $\\operatorname{Var}U=nm(n+m+1)/12$ under one common continuous distribution.",
+      "cue": "Two samples, no normality"
      },
      {
       "t": "Kruskal--Wallis",
       "unit": "anova",
       "lesson": null,
       "src": "part2.tex:81",
-      "when": "$k$ groups, no normality: SSB on the ranks, $\\to\\chi^2_{k-1}$. It tests equal DISTRIBUTIONS, not equal means."
+      "when": "$k$ groups, no normality: SSB on the ranks, $\\to\\chi^2_{k-1}$. It tests equal DISTRIBUTIONS, not equal means.",
+      "cue": "$k$ groups, no normality"
      },
      {
       "t": "ANOVA",
       "unit": "anova",
       "lesson": "oneway",
       "src": "part3.tex:130",
-      "when": "$k$ group means with a common variance: $F=MSB/MSW$ on $(k-1,N-k)$. The table is printed; that the ratio is exact is the projection theorem, which is not."
+      "when": "$k$ group means with a common variance: $F=MSB/MSW$ on $(k-1,N-k)$. The table is printed; that the ratio is exact is the projection theorem, which is not.",
+      "cue": "$k$ group means with a common variance"
      },
      {
       "t": "RCBD",
       "unit": "anova",
       "lesson": "designs",
       "src": "part3.tex:130",
-      "when": "One observation per treatment-by-block cell, additive model: block out the nuisance, and the error df drop to $(a-1)(b-1)$."
+      "when": "One observation per treatment-by-block cell, additive model: block out the nuisance, and the error df drop to $(a-1)(b-1)$.",
+      "cue": "One observation per treatment-by-block cell, additive model"
      },
      {
       "t": "Tukey",
       "unit": "anova",
       "lesson": "tukey",
       "src": "part2.tex:77",
-      "when": "ALL pairwise comparisons of $k$ means at once. The SE is $\\sqrt{MSW/r}$, of ONE mean: the $\\sqrt2$ is inside $q$. No significant $F$ needed first."
+      "when": "ALL pairwise comparisons of $k$ means at once. The SE is $\\sqrt{MSW/r}$, of ONE mean: the $\\sqrt2$ is inside $q$. No significant $F$ needed first.",
+      "cue": "ALL pairwise comparisons of $k$ means at once."
      },
      {
       "t": "Pearson",
       "unit": "categorical",
       "lesson": "pearsonz",
       "src": "part3.tex:130",
-      "when": "Counts against fitted counts: $X^2=\\sum(O-E)^2/E$, df = free cells minus fitted parameters."
+      "when": "Counts against fitted counts: $X^2=\\sum(O-E)^2/E$, df = free cells minus fitted parameters.",
+      "cue": "Counts against fitted counts"
      },
      {
       "t": "$G^2$",
       "unit": "categorical",
       "lesson": "gsq",
       "src": "part2.tex:167",
-      "when": "The likelihood-ratio version of $X^2$, $2\\sum O\\log(O/E)$ -- same df, and it agrees with $X^2$ near the null. It is Wilks applied to a table."
+      "when": "The likelihood-ratio version of $X^2$, $2\\sum O\\log(O/E)$ -- same df, and it agrees with $X^2$ near the null. It is Wilks applied to a table.",
+      "cue": "The likelihood-ratio version of $X^2$"
      },
      {
       "t": "hypergeometric",
       "unit": "categorical",
       "lesson": "exact",
       "src": "part3.tex:130",
-      "when": "A $2\\times2$ table with BOTH margins conditioned on: the one free cell is hypergeometric, and that is Fisher's exact test."
+      "when": "A $2\\times2$ table with BOTH margins conditioned on: the one free cell is hypergeometric, and that is Fisher's exact test.",
+      "cue": "A $2\\times2$ table with BOTH margins conditioned on"
      },
      {
       "t": "conditional binomial laws",
       "unit": "categorical",
       "lesson": "exact",
       "src": "part3.tex:130",
-      "when": "Two independent Poisson counts: given their total $n$, one is $\\text{Bin}(n,\\lambda_1/(\\lambda_1+\\lambda_2))$, so the nuisance rate is gone, and $H_0:\\lambda_1=\\lambda_2$ makes it $\\text{Bin}(n,1/2)$."
+      "when": "Two independent Poisson counts: given their total $n$, one is $\\text{Bin}(n,\\lambda_1/(\\lambda_1+\\lambda_2))$, so the nuisance rate is gone, and $H_0:\\lambda_1=\\lambda_2$ makes it $\\text{Bin}(n,1/2)$.",
+      "cue": "Two independent Poisson counts"
      },
      {
       "t": "OLS",
       "unit": "regression",
       "lesson": "projection",
       "src": "part3.tex:130",
-      "when": "$\\hat\\beta=(X^\\top X)^{-1}X^\\top Y$, $\\operatorname{Cov}\\hat\\beta=\\sigma^2(X^\\top X)^{-1}$. Printed; reading it as a projection is not."
+      "when": "$\\hat\\beta=(X^\\top X)^{-1}X^\\top Y$, $\\operatorname{Cov}\\hat\\beta=\\sigma^2(X^\\top X)^{-1}$. Printed; reading it as a projection is not.",
+      "cue": null
      },
      {
       "t": "FWL",
       "unit": "regression",
       "lesson": "collinearity",
       "src": "part3.tex:130",
-      "when": "“Holding the others fixed”: a coefficient is the regression of the residualised $Y$ on the residualised $x_j$."
+      "when": "“Holding the others fixed”: a coefficient is the regression of the residualised $Y$ on the residualised $x_j$.",
+      "cue": "“Holding the others fixed”"
      },
      {
       "t": "the omitted-variable identity",
       "unit": "regression",
       "lesson": "meaning",
       "src": "part3.tex:71",
-      "when": "A predictor that belongs in the model has been left out: $E\\hat\\alpha_1=\\beta_1+\\beta_2S_{12}/S_{11}$, so the bias vanishes iff $\\beta_2=0$ or $S_{12}=0$."
+      "when": "A predictor that belongs in the model has been left out: $E\\hat\\alpha_1=\\beta_1+\\beta_2S_{12}/S_{11}$, so the bias vanishes iff $\\beta_2=0$ or $S_{12}=0$.",
+      "cue": "A predictor that belongs in the model has been left out"
      },
      {
       "t": "GLH",
       "unit": "regression",
       "lesson": "nested",
       "src": "part3.tex:130",
-      "when": "Testing several linear constraints $C\\beta=0$ at once. A nested model is the special case."
+      "when": "Testing several linear constraints $C\\beta=0$ at once. A nested model is the special case.",
+      "cue": "Testing several linear constraints $C\\beta=0$ at once."
      },
      {
       "t": "leverage",
       "unit": "regression",
       "lesson": "leverage",
       "src": "part3.tex:96",
-      "when": "How far a point's $x$ sits from the others: $h_{ii}\\in[0,1]$, $\\sum h_{ii}=p$, and $\\operatorname{Var}e_i=\\sigma^2(1-h_{ii})$ -- high leverage means a SMALL residual."
+      "when": "How far a point's $x$ sits from the others: $h_{ii}\\in[0,1]$, $\\sum h_{ii}=p$, and $\\operatorname{Var}e_i=\\sigma^2(1-h_{ii})$ -- high leverage means a SMALL residual.",
+      "cue": "How far a point's $x$ sits from the others"
      },
      {
       "t": "CI/PI",
       "unit": "regression",
       "lesson": "inference",
       "src": "part3.tex:96",
-      "when": "At a new $x_0$: the MEAN response uses $\\sqrt{h_0}$, a new OBSERVATION $\\sqrt{1+h_0}$. Read which one is asked for."
+      "when": "At a new $x_0$: the MEAN response uses $\\sqrt{h_0}$, a new OBSERVATION $\\sqrt{1+h_0}$. Read which one is asked for.",
+      "cue": "At a new $x_0$"
      },
      {
       "t": "PRESS",
       "unit": "regression",
       "lesson": "leverage",
       "src": "part3.tex:96",
-      "when": "Leave-one-out prediction error without refitting: $d_i=e_i/(1-h_{ii})$, $\\text{PRESS}=\\sum d_i^2$."
+      "when": "Leave-one-out prediction error without refitting: $d_i=e_i/(1-h_{ii})$, $\\text{PRESS}=\\sum d_i^2$.",
+      "cue": "Leave-one-out prediction error without refitting"
      },
      {
       "t": "partial $F$",
       "unit": "regression",
       "lesson": "nested",
       "src": "part3.tex:130",
-      "when": "A full model against a nested one: the denominator is always the FULL model's $SSE/(n-p_F)$."
+      "when": "A full model against a nested one: the denominator is always the FULL model's $SSE/(n-p_F)$.",
+      "cue": "A full model against a nested one"
      },
      {
       "t": "$R^2_{adj}$",
       "unit": "regression",
       "lesson": "r2",
       "src": "part3.tex:96",
-      "when": "Comparing models of different size: $1-[SSE/(n-p)]/[SST/(n-1)]$, and it rises iff the partial $F>1$."
+      "when": "Comparing models of different size: $1-[SSE/(n-p)]/[SST/(n-1)]$, and it rises iff the partial $F>1$.",
+      "cue": "Comparing models of different size"
      }
+    ],
+    "twins": [
+     [
+      "GLH",
+      "partial $F$"
+     ],
+     [
+      "$G^2$",
+      "Pearson"
+     ],
+     [
+      "$G^2$",
+      "Wilks"
+     ],
+     [
+      "Wilks",
+      "partial $F$"
+     ],
+     [
+      "Wilks",
+      "GLH"
+     ],
+     [
+      "Fisher information",
+      "CRLB"
+     ]
     ],
     "off": [
      {
