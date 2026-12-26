@@ -5377,8 +5377,44 @@ function slideFromHash(data, hash){
   if(!deck.length) return {c: c.id, kind: "lesson", u: u.id, l: l.id};
   return {c: c.id, kind: "slide", u: u.id, l: l.id, ver, s: Math.max(0, Math.min(deck.length - 1, (+m[5] | 0) - 1))};
 }
+/* A LINK TO ONE QUESTION: #q=<course>/<item id>. Slides had links and questions had none,
+   so a question could not be sent to a study partner or kept. It opens the way Find opens
+   a question (findOpen's "item" hit): its own lesson's session with that question first.
+   GRADED, like any lesson question -- a link is a real attempt in a real lesson, and an
+   ungraded side door would be a second answer path the scheduler cannot see. The id is the
+   item's, not a position, so a link survives items being added around it; an id no lesson
+   owns opens nothing. */
+function questionHash(cid, id){
+  return cid && id ? "#q=" + encodeURIComponent(cid) + "/" + encodeURIComponent(id) : "";
+}
+function questionFromHash(data, hash){
+  const m = /^#q=([^/]+)\/([^/]+)$/.exec(String(hash || ""));
+  if(!m || !data) return null;
+  let cid, id; try{ cid = decodeURIComponent(m[1]); id = decodeURIComponent(m[2]); }catch(e){ return null; }
+  const c = data.courses.find(x => x.id === cid);
+  if(!c) return null;
+  for(const u of c.units) for(const l of u.lessons)
+    if((l.items || []).some(q => q.id === id)) return {c: c.id, kind: "item", u: u.id, l: l.id, item: id};
+  return null;
+}
+function questionUrl(q){
+  const loc = WIN.location || {};
+  return String(loc.href || "").split("#")[0] + questionHash(C && C.id, q && q.id);
+}
+/* COPY A LINK, for a slide or a question. When the clipboard refuses (no focus, no
+   permission, file://, an old browser) the link is put in a selected field in the button's
+   place -- prompt() is unsupported in some shells and was the first fallback here; it
+   failed silently in the probe. */
+function copyLink(btn, url, fieldId, label){
+  const show = () => { const f = document.createElement("input"); f.id = fieldId; f.readOnly = true;
+    f.value = url; f.setAttribute("aria-label", label); f.className = "tf-linkurl";
+    btn.replaceWith(f); try{ f.focus(); f.select(); }catch(e){} };
+  try{ navigator.clipboard.writeText(url).then(() => { btn.textContent = "Link copied"; }, show); }
+  catch(e){ show(); }
+}
 function hashOpen(){
-  const h = slideFromHash(DATA, (WIN.location || {}).hash);
+  const hh = (WIN.location || {}).hash;
+  const h = slideFromHash(DATA, hh) || questionFromHash(DATA, hh);
   if(!h) return false;
   if(!C || C.id !== h.c){ C = DATA.courses.find(x => x.id === h.c); try{ localStorage.setItem(CKEY, C.id); }catch(e){} }
   sess = null; view = {name: "home"};
@@ -5395,7 +5431,7 @@ function hashSync(){
   try{
     const want = hashNow(), loc = WIN.location, has = (loc && loc.hash) || "";
     if(!loc || !WIN.history) return;
-    if(want === has || (!want && !/^#read=/.test(has))) return;
+    if(want === has || (!want && !/^#(read|q)=/.test(has))) return;
     WIN.history.replaceState(null, "", want || (loc.pathname + loc.search));
   }catch(e){}
 }
@@ -6227,8 +6263,10 @@ function answer(q,a){
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>
-     <div id="reportbox" class="reportbox">${reportInner(q.id, false)}</div>`;
+     <div id="reportbox" class="reportbox">${reportInner(q.id, false)}</div>
+     ${questionHash(C && C.id, q.id) && !sess.exam ? `<p class="src print-hide"><button class="link" id="qlink">Copy a link to this question</button></p>` : ""}`;
   if(ok) wireGuess(entry,"guessq");
+  { const ql=document.getElementById("qlink"); if(ql) ql.onclick=()=>copyLink(ql, questionUrl(q), "qlinkurl", "link to this question"); }
   wireReport(q.id);
   const mr=document.getElementById("missread");
   if(mr&&miss) mr.onclick=()=>missOpen(miss);
@@ -6635,15 +6673,7 @@ function teachView(){
   if(tp) tp.onclick = () => { printFill(); window.print(); };
   const tl = document.getElementById("tf-link");
   if(tl) tl.onclick = () => {
-    const url = WIN.location.href.split("#")[0] + slideHash(sess.key, sess.ver, i);
-    /* When the clipboard refuses (no focus, no permission, an old browser) the link is put
-       in a selected field in the button's place -- prompt() is unsupported in some shells
-       and was the first fallback here; it failed silently in the probe. */
-    const show = () => { const f = document.createElement("input"); f.id = "tf-linkurl"; f.readOnly = true;
-      f.value = url; f.setAttribute("aria-label", "link to this slide"); f.className = "tf-linkurl";
-      tl.replaceWith(f); try{ f.focus(); f.select(); }catch(e){} };
-    try{ navigator.clipboard.writeText(url).then(() => { tl.textContent = "Link copied"; }, show); }
-    catch(e){ show(); }
+    copyLink(tl, WIN.location.href.split("#")[0] + slideHash(sess.key, sess.ver, i), "tf-linkurl", "link to this slide");
   };
 
   const slot = document.getElementById("tf-slot");
@@ -48538,6 +48568,6 @@ const EMBEDDED={
  ]
 };
 Promise.resolve(EMBEDDED).then(j=>{DATA=j;C=pickCourse();if(!hashOpen())render();syncPush();
-   WIN.addEventListener && WIN.addEventListener("hashchange",()=>{ if(/^#read=/.test(WIN.location.hash)) hashOpen(); });})
+   WIN.addEventListener && WIN.addEventListener("hashchange",()=>{ if(/^#(read|q)=/.test(WIN.location.hash)) hashOpen(); });})
  .catch(e=>{el.innerHTML=`<h1>Stats 200</h1><p class="sub">Could not load content.json — ${esc(e.message)}</p>`;});
 </script>
