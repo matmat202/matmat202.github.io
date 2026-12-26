@@ -6719,11 +6719,26 @@ function worksheetHtml(title, items){
   return `<h1 class="pd-title">${tex(title)}</h1><p class="src">${items.length} question${items.length === 1 ? "" : "s"}. The answers are on the last page.</p>${qs}
     <section class="pd-key ws-key"><h2>Answers</h2><ol>${key}</ol></section>`;
 }
+/* TWO SOURCES, ONE RENDERER. worksheetHtml(title, items) was already general -- it takes any
+   title and any item list -- but this view could only ever reach it through a LESSON key, so
+   no caller could hand it a set. It now also takes an explicit `view.items` with its own
+   `view.title`, which is what lets "What you keep missing" print.
+
+   The lesson path is UNCHANGED and is still the fallback, so every existing caller behaves
+   exactly as before. An explicit but EMPTY list is not a set: it falls through to the lesson
+   lookup, which fails on the absent key and sends the reader home, because a worksheet of no
+   questions is a blank page with an "Answers" heading.
+
+   Nothing about the scramble needed changing: wsOrder and wsOpts hash `q.id` alone, so a
+   question prints at the same letter whichever set it appears in, and the key agrees. */
 function worksheetView(){
-  const hit = lessonForKey(C, view.key);
-  if(!hit || !(hit.l.items || []).length){ view = {name: "home"}; return render(); }
+  const set = (view.items && view.items.length) ? view.items : null;
+  const hit = set ? null : lessonForKey(C, view.key);
+  if(!set && (!hit || !(hit.l.items || []).length)){ view = {name: "home"}; return render(); }
+  const wsTitle = set ? (view.title || "Worksheet") : `${hit.u.name} — ${hit.l.name}`;
+  const wsItems = set || hit.l.items;
   el.innerHTML = `<div class="rowbtns print-hide"><button id="ws-back">Back</button><button class="primary" id="ws-print">Print</button></div>
-    <div id="worksheet">${worksheetHtml(`${hit.u.name} — ${hit.l.name}`, hit.l.items)}</div>`;
+    <div id="worksheet">${worksheetHtml(wsTitle, wsItems)}</div>`;
   document.getElementById("ws-print").onclick = () => window.print();
   document.getElementById("ws-back").onclick = () => { view = view.back || {name: "home"}; render(); };
 }
@@ -7352,7 +7367,7 @@ function missView(){
    <p class="sub">Ranked by how often you chose the same wrong answer — a distractor you
      return to is a belief, not a slip.</p>
    ${drill.length?`<div class="rowbtns" style="margin-bottom:14px">
-       <button class="primary" id="miss-go">Practise these ${drill.length} question${drill.length===1?"":"s"}</button></div>`:""}
+       <button class="primary" id="miss-go">Practise these ${drill.length} question${drill.length===1?"":"s"}</button><button id="miss-print">Print these</button></div>`:""}
    ${top.length?top.map(r=>`
      <div class="card">
        <div class="src">${esc(r.where)} · chosen ${r.count}&times;</div>
@@ -7364,6 +7379,12 @@ function missView(){
    ${drill.length>top.length?`<p class="src" id="missmore">The cards show the ${top.length} you
      return to most; the button covers ${drill.length}.</p>`:""}
    <div class="rowbtns"><button class="primary" id="miss-back">Back</button></div>`;
+  /* PRINTED, the same set the practice button drills -- one expression, so the paper and the
+     screen cannot disagree about which questions "these" are. No course in the title: the
+     list reads every course (locatedItems puts the current one first but does not stop
+     there), so naming one would be wrong on a mixed set. */
+  const mp=document.getElementById("miss-print");
+  if(mp) mp.onclick=()=>{ view={name:"worksheet", items:drill, title:"What you keep missing", back:{name:"misses"}}; render(); };
   const mg=document.getElementById("miss-go");
   if(mg) mg.onclick=()=>startSession(drill, "What you keep missing",
     "Each of these you have answered with the same wrong option before. The explanation names the mistake — read it even when you get it right.", false);
