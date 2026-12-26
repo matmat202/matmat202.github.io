@@ -6191,7 +6191,7 @@ function answerSecond(q,a){
     el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
       if(n===q.correct) b.classList.add("right"); else if(n===a) b.classList.add("wrong"); });
   } else if(q.kind==="num"){
-    f=(ok?"":`The answer is ${q.answer}. `)+q.f;
+    f=(ok?"":`The answer is ${q.answer}. ${slipLine(q, a)}`)+q.f;
     document.getElementById("numgo").disabled=true; document.getElementById("numin").disabled=true;
   } else {
     f=(q.note||"")+(ok?"":" Order: "+q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "));
@@ -6273,7 +6273,10 @@ function sessionView(){
   if(q.kind==="num"){
     const go=()=>answer(q, parseFloat(document.getElementById("numin").value));
     document.getElementById("numgo").onclick=go;
-    document.getElementById("numin").addEventListener("keydown",e=>{if(e.key==="Enter")go();});
+    /* The field CONSUMES its Enter. Left to bubble, the same keydown reached sessionKey after
+       go() had graded and drawn Continue, which it then pressed: Enter in a number field
+       skipped straight past the feedback. The note and report fields stop theirs the same way. */
+    document.getElementById("numin").addEventListener("keydown",e=>{if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); go(); }});
     document.getElementById("numin").focus();
   }
   if(q.kind==="order"){
@@ -6352,6 +6355,55 @@ function orderDetail(q,a){
     else if(firstWrong<0) firstWrong=i;
   }
   return {placed, n, firstWrong};
+}
+/* NAME THE SLIP ON A WRONG NUMBER. A numeric miss used to say only "The answer is 1.897",
+   which leaves the reader to discover that their 3.6 was the VARIANCE -- the commonest way
+   to be wrong here is a right method with one standard slip at the end. So when the typed
+   value is a standard transform of the answer, say which, as a fact ("Your 3.6 is the
+   square of the answer") followed by a guess at why, phrased as a question because it is one.
+
+   It speaks only when EXACTLY ONE transform matches. With x = 0.1 a typed 0.01 is both the
+   square and a decimal slip, and naming either would be a confident wrong diagnosis; silence
+   is the honest answer there. A transform that lands on the answer itself (x^2 at x = 1, -x
+   at 0, 1-x at 0.5) is dropped, since the reader could not have been wrong that way.
+   Matching is RELATIVE to the transformed value (the item's own tolerance as a fraction of
+   the answer, at least 0.5%), because 3.6 = 1.897^2 is only as exact as 1.897 was rounded.
+   The near miss is a fallback: said only when no specific slip matched. */
+function numSlip(q, a){
+  if(q.kind !== "num" || !isFinite(a) || isRight(q, a)) return null;
+  const x = q.answer, t = q.tol, ax = Math.abs(x);
+  if(!isFinite(x)) return null;
+  const intAns = Number.isInteger(x) && t >= 0.25 && t < 1;     // a COUNT: whole answer, half-unit tolerance
+  /* The 0.5% floor is for a ROUNDED answer (1.897); an exact integer answer keeps its own
+     tolerance, or -285 reads as "the wrong sign" of 286. */
+  const rel = !ax ? 0 : intAns ? t / ax : Math.max(t / ax, 0.005);
+  const near = (v) => v !== 0 && Math.abs(a - v) <= rel * Math.abs(v);
+  const cand = [];
+  const add = (v, what, why) => { if(isFinite(v) && Math.abs(v - x) > 2 * t && near(v)) cand.push({what, why}); };
+  if(ax){
+    if(x > 0){
+      add(x * x, "the square of the answer", "A variance where a standard deviation or standard error was asked? Take the square root.");
+      add(Math.sqrt(x), "the square root of the answer", "A standard deviation where a variance was asked?");
+    }
+    add(-x, "the answer with the wrong sign", "Check which way round the difference goes.");
+    add(100 * x, "100 times the answer", "A percentage where the question wants a proportion?");
+    add(x / 100, "the answer divided by 100", "A proportion where the question wants a percentage?");
+    if(x > 0 && x < 1) add(1 - x, "1 minus the answer", "The complement: check which tail, or which event, the question asks for.");
+    add(1 / x, "the reciprocal of the answer", "A ratio taken the other way up?");
+    add(10 * x, "10 times the answer", "Check the decimal point.");
+    add(x / 10, "the answer divided by 10", "Check the decimal point.");
+  }
+  if(intAns && Number.isInteger(a) && Math.abs(a - x) === 1 && !cand.length)
+    return {what: "one away from the answer", why: "A count off by one: n versus n − 1, or an endpoint included or left out?"};
+  if(cand.length === 1) return cand[0];
+  if(cand.length > 1) return null;
+  if(!intAns && Math.abs(a - x) <= Math.max(3 * t, 0.02 * ax))
+    return {what: "close to the answer, but outside its tolerance (±" + t + ")", why: "Usually an intermediate value rounded too early."};
+  return null;
+}
+function slipLine(q, a){
+  const s = numSlip(q, a);
+  return s ? `Your ${a} is ${s.what}. ${s.why} ` : "";
 }
 function isRight(q,a){
   if(q.kind==="mcq") return a===q.correct;
@@ -6492,7 +6544,7 @@ function answer(q,a){
     // No "Not quite" here: the banner above already says "Not this one." The two
     // together read as a stutter, which is the sort of thing that makes feedback
     // feel generated rather than written.
-    f=(ok?"":`The answer is ${q.answer}. `)+q.f;
+    f=(ok?"":`The answer is ${q.answer}. ${slipLine(q, a)}`)+q.f;
     document.getElementById("numgo").disabled=true;
     document.getElementById("numin").disabled=true;
   } else {
@@ -7114,7 +7166,7 @@ function resultsView(){
        <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
        <div class="fb ${x.ok?"right":"wrong"}">${x.ok?"<b>Right.</b> ":"<b>Missed.</b> "}${
          tex(x.q.kind==="mcq" ? x.q.options[x.a].f
-            : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. `)+x.q.f
+            : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. ${slipLine(x.q, x.a)}`)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        ${noteOf(x.q.id)?`<p class="src mynote">${noteLine(noteOf(x.q.id))}</p>`:""}
        ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${esc(sess.from[x.q.id].where)}</div>`:""}
