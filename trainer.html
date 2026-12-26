@@ -8586,6 +8586,142 @@ const EMBEDDED={
        ]
       },
       {
+       "id": "mvdelta",
+       "name": "The multivariate delta method: linearise, then take a variance",
+       "idea": "Replace $g(\\bar x,\\bar y)$ by its tangent plane; the variance of that linear part is $g_x^2\\operatorname{Var}\\bar x+2g_xg_y\\operatorname{Cov}+g_y^2\\operatorname{Var}\\bar y$.",
+       "items": [
+        {
+         "id": "tk-mvdelta-ratio",
+         "kind": "num",
+         "stem": "$R=\\bar x/\\bar y$ with $\\mu_x=2$, $\\mu_y=4$, $\\operatorname{Var}\\bar x=0.4$, $\\operatorname{Var}\\bar y=0.8$ and $\\operatorname{Cov}(\\bar x,\\bar y)=0.2$. What is the first-order $\\operatorname{Var}R$ (3 dp)?",
+         "answer": 0.025,
+         "tol": 0.0005,
+         "src": "toolkit/multivariate delta",
+         "tag": "compute",
+         "f": "$g_x=1/\\mu_y=0.25$ and $g_y=-\\mu_x/\\mu_y^2=-0.125$, so $\\operatorname{Var}R\\approx0.0625(0.4)+2(0.25)(-0.125)(0.2)+0.015625(0.8)=0.025-0.0125+0.0125=0.025$. Leaving out the covariance gives $0.0375$; dropping the minus sign on $g_y$ gives $0.05$. The negative $g_y$ is why positive correlation HELPS a ratio: the cross term subtracts.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.0375,
+           "what": "the covariance term left out",
+           "why": "x̄ and ȳ are correlated, so 2g_xg_y Cov belongs in it."
+          },
+          {
+           "v": 0.05,
+           "what": "g_y taken as +μx/μy²",
+           "why": "∂(x/y)/∂y = −x/y², so the cross term is negative."
+          }
+         ]
+        },
+        {
+         "id": "tk-mvdelta-prod",
+         "kind": "num",
+         "stem": "$P=\\bar x\\,\\bar y$ with $\\mu_x=3$, $\\mu_y=2$, $\\operatorname{Var}\\bar x=0.1$, $\\operatorname{Var}\\bar y=0.2$ and $\\operatorname{Cov}(\\bar x,\\bar y)=-0.05$. What is the first-order $\\operatorname{Var}P$ (2 dp)?",
+         "answer": 1.6,
+         "tol": 0.005,
+         "src": "toolkit/multivariate delta",
+         "tag": "compute",
+         "f": "$g_x=\\mu_y=2$ and $g_y=\\mu_x=3$, so $\\operatorname{Var}P\\approx4(0.1)+2(2)(3)(-0.05)+9(0.2)=0.4-0.6+1.8=1.60$. Without the covariance it would be $2.20$. The partials are read at the MEANS, so a product's partial in $x$ is $\\mu_y$, not $\\mu_x$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.2,
+           "what": "the covariance term left out",
+           "why": "The covariance is −0.05, and 2g_xg_y Cov = −0.6 of the total."
+          }
+         ]
+        },
+        {
+         "id": "tk-mvdelta-why",
+         "kind": "mcq",
+         "stem": "The review calls this one line 'how every ratio or regression estimator variance is computed'. What makes the linearisation legitimate?",
+         "src": "toolkit/multivariate delta",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "$\\bar x,\\bar y$ concentrate at $\\mu_x,\\mu_y$ at rate $1/\\sqrt n$, so the quadratic terms are of smaller order",
+           "f": "Correct. The error left after the tangent plane is quadratic in deviations of size $1/\\sqrt n$, so it is $O(1/n)$ and vanishes against the $1/\\sqrt n$ linear part. That is the delta method, one variable at a time or many."
+          },
+          {
+           "t": "$g$ is linear near any point",
+           "f": "Smooth $g$ is only approximately linear, and only near the point; the approximation is good because $(\\bar x,\\bar y)$ is close to $(\\mu_x,\\mu_y)$ for large $n$."
+          },
+          {
+           "t": "$\\bar x$ and $\\bar y$ are independent",
+           "f": "They need not be — the covariance term is in the formula precisely because they usually are not."
+          },
+          {
+           "t": "$g$ has a nonzero second derivative",
+           "f": "The second-order terms are what is being THROWN AWAY; they are negligible, not required."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "One variable at a time, the delta method reads a slope at $\\mu$. With two means the slope becomes a tangent PLANE: $g(\\bar x,\\bar y)$ is replaced by its first-order expansion around $(\\mu_x,\\mu_y)$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "g(x̄, ȳ) ≈ g(μx, μy) + g_x (x̄ − μx) + g_y (ȳ − μy)",
+           "the partials g_x, g_y are read at the MEANS",
+           "what is left is quadratic: O(1/n), negligible"
+          ],
+          "caption": "linearise first"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Then the variance is just the variance of a linear combination of two correlated means, the same rule as $\\operatorname{Var}(aU+bV)$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Var ≈ g_x² Var x̄ + 2 g_x g_y Cov(x̄, ȳ) + g_y² Var ȳ",
+           "constants drop out; only the deviations vary"
+          ],
+          "caption": "one line for every ratio and regression estimator"
+         },
+         "ask": {
+          "q": "x̄ and ȳ are independent. The middle term:",
+          "opts": [
+           "vanishes",
+           "doubles"
+          ],
+          "correct": 0,
+          "why": "Independence makes the covariance zero, so only the two squared terms remain. It is the correlated case where the cross term earns its place."
+         },
+         "steps": 2
+        },
+        {
+         "say": "The sign of the cross term is $g_xg_y$ times the covariance. For a ratio $x/y$, $g_x=1/\\mu_y>0$ but $g_y=-\\mu_x/\\mu_y^2<0$: positively correlated means make the ratio LESS variable, because a high $\\bar x$ tends to come with a high $\\bar y$.",
+         "fig": {
+          "kind": "scatter",
+          "slope": 0.9,
+          "intercept": 0.3,
+          "spread": 0.5,
+          "n": 18,
+          "seed": 5,
+          "show": [],
+          "caption": "x and y move together, so x/y moves less than either"
+         }
+        },
+        {
+         "say": "That single fact is the case for the ratio estimator in survey sampling: an auxiliary $x$ correlated with $y$ cancels part of $y$'s noise. Weakly correlated, it adds its own noise instead, and the plain mean wins.",
+         "ask": {
+          "q": "For a PRODUCT x̄ȳ with μx, μy > 0, positive covariance:",
+          "opts": [
+           "increases the variance",
+           "decreases the variance"
+          ],
+          "correct": 0,
+          "why": "Both partials are positive (g_x = μy, g_y = μx), so 2g_xg_y Cov has the sign of the covariance: a product is helped by NEGATIVE correlation, a ratio by positive."
+         }
+        }
+       ]
+      },
+      {
        "id": "gaussproj",
        "name": "The Gaussian projection theorem, and why $s^2$ is $\\chi^2$",
        "idea": "Squared lengths of orthogonal projections of a Gaussian are independent $\\chi^2$'s, with df equal to the dimension.",
@@ -15259,7 +15395,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 121,
+   "item_count": 124,
    "authored_items": 21,
    "builds_on": [
     {
