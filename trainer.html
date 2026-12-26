@@ -97,6 +97,18 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 .tf-dot:focus-visible{outline:2px solid var(--key);outline-offset:-4px}
 .tf-nav{margin-bottom:10px}
 .sh-q{font-size:17px;margin:6px 0 4px}
+.clinks{font-size:13px;line-height:1.7;margin:6px 0}
+.clinks button.link{min-height:24px;padding:2px 2px}
+.mm-row{display:grid;grid-template-columns:9em 1fr;align-items:center;gap:6px;margin:0 0 4px}
+.mm-u{font-size:12px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mm-cs{display:flex;flex-wrap:wrap;gap:3px}
+.mm-c{width:24px;height:24px;min-height:0;padding:0;border:1px solid var(--ink-3);border-radius:4px;
+  background:var(--card);display:inline-grid;overflow:hidden;cursor:pointer;vertical-align:middle}
+.mm-c i{display:block;background:var(--key)}
+.mm-c.mm-none{border-style:dashed}
+.mm-key .mm-c{width:14px;height:14px;cursor:default;margin:0 2px 0 8px}
+.mm-key .mm-c:first-child{margin-left:0}
+@media (max-width:420px){.mm-row{grid-template-columns:1fr;gap:2px;margin-bottom:8px}}
 .sh-list{margin:0;padding-left:18px;line-height:1.55}
 .sh-list li{margin:0 0 10px}
 @media (prefers-reduced-motion:reduce){.tf-dot.on::before{transform:none;outline:2px solid var(--key);outline-offset:1px}}
@@ -583,6 +595,36 @@ function lessonMastery(l){ const xs=l.items.map(i=>strength(i.id)); return xs.le
    lesson mastered read 14.3% of the course where it is 8.3% of the material (measured by
    a peer, 2026-12-24). The rings and the level read these same functions, so they agree. */
 function meanStrength(items){ return items.length ? items.reduce((a,i)=>a+strength(i.id),0)/items.length : 0; }
+/* THE MASTERY MAP. Every lesson as one cell, a row per unit, so the SHAPE of a gap shows at
+   a glance -- "the second half of regression is untouched" is visible here and is a sum
+   over nine separate percentages in the list below. Five tiers, not a continuous tint: a
+   7-point difference in shade is invisible, so it would claim a precision the eye cannot
+   read. A lesson with no item ever answered is a DASHED cell, not a pale one, because 0%
+   from never trying and 0% from forgetting are different advice. Hidden until something
+   has been answered: an all-dashed grid says nothing the list does not.
+   Tap a cell to open that lesson. */
+function masteryTier(l){
+  if(!l.items.some(i => (S.items[i.id] || {}).seen)) return -1;
+  return masteryFifth(lessonMastery(l));
+}
+/* Fifths: [0,.2) weak ... [.8,1] strong. 1.0 exactly is tier 4, not a sixth tier. */
+function masteryFifth(m){ return Math.max(0, Math.min(4, Math.floor(m * 5))); }
+function masteryMap(c){
+  if(!c.units.some(u => u.lessons.some(l => masteryTier(l) >= 0))) return "";
+  const word = ["weak", "shaky", "middling", "solid", "strong"];
+  return `<div class="card mm" role="group" aria-label="mastery by lesson">
+    <h3 style="margin:0 0 8px">Mastery map</h3>
+    ${c.units.map(u => `<div class="mm-row"><span class="mm-u">${esc(u.name)}</span><span class="mm-cs">${
+      u.lessons.map(l => { const t = masteryTier(l);
+        return `<button class="mm-c${t < 0 ? " mm-none" : ""}" data-mu="${esc(u.id)}" data-ml="${esc(l.id)}" data-tier="${t}"
+          title="${esc(l.name.replace(/\$/g, ""))}" aria-label="${esc(l.name.replace(/\$/g, ""))}: ${
+          t < 0 ? "not started" : `${word[t]}, ${Math.round(lessonMastery(l) * 100)}%`}"><i style="opacity:${
+          t < 0 ? 0 : (0.18 + 0.205 * t).toFixed(2)}"></i></button>`; }).join("")}</span></div>`).join("")}
+    <p class="src mm-key"><span class="mm-c mm-none" aria-hidden="true"><i style="opacity:0"></i></span> not started
+      <span class="mm-c" aria-hidden="true"><i style="opacity:.18"></i></span> weak
+      <span class="mm-c" aria-hidden="true"><i style="opacity:1"></i></span> strong · tap one to open it</p>
+  </div>`;
+}
 function unitMastery(u){ return meanStrength(u.lessons.flatMap(l=>l.items)); }
 function dueItems(all){ return all.filter(i=>{const it=S.items[i.id]; return !it || it.due<=Date.now();}); }
 function streak(){
@@ -4847,6 +4889,7 @@ function home(){
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
      ${calTotal()?`<button id="go-calib">Calibration${cockyCount()?` (${cockyCount()} confident misses)`:""}</button>`:""}
    </div>
+   ${masteryMap(C)}
    <h2>Units and lessons</h2>
    ${C.units.map(u=>`
      <div class="card unit">
@@ -4897,6 +4940,7 @@ function home(){
   if(gk) gk.onclick=()=>{view={name:"calib"};render();};
   const gw=document.getElementById("go-which");
   if(gw) gw.onclick=()=>{view={name:"which"};render();};
+  el.querySelectorAll(".mm-c[data-mu]").forEach(b=>b.onclick=()=>openLesson(b.dataset.mu,b.dataset.ml));
   el.querySelectorAll(".shelf button[data-shelf]").forEach(b=>b.onclick=()=>
     setCourse(DATA.courses.find(x=>x.id===b.dataset.shelf)));
   el.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{
@@ -6128,6 +6172,18 @@ function calibView(){
   document.getElementById("cal-back").onclick=()=>{view={name:"home"};render();};
 }
 
+/* WHERE A COURSE SITS: what it builds on (stored, with what it borrows) and what builds on
+   it (computed here from every other course's list, so the two directions cannot drift).
+   Each name is a button to that course. An id with no course is dropped, not printed raw. */
+function courseLinks(c){
+  const by = id => DATA.courses.find(x => x.id === id);
+  const on = (c.builds_on || []).filter(e => by(e.id));
+  const to = DATA.courses.filter(x => (x.builds_on || []).some(e => e.id === c.id));
+  if(!on.length && !to.length) return "";
+  const b = (x, why) => `<button class="link" data-c="${esc(x.id)}">${esc(x.course)}</button>${why ? ` <span class="src">(${esc(why)})</span>` : ""}`;
+  return `<p class="clinks">${on.length ? `<b>Builds on</b> ${on.map(e => b(by(e.id), e.why)).join(", ")}` : ""}${
+    on.length && to.length ? "<br>" : ""}${to.length ? `<b>Leads to</b> ${to.map(x => b(x)).join(", ")}` : ""}</p>`;
+}
 function coursesView(){
   el.innerHTML = `
    <h1>${esc(DATA.app)}</h1>
@@ -6138,6 +6194,7 @@ function coursesView(){
        <h3>${esc(c.course)}${c.id===C.id?' <span class="src">open</span>':""}</h3>
        <p>${tex(c.subtitle)}</p>
        <p class="src">${esc(provLine(c))}</p>
+       ${courseLinks(c)}
        <div class="bar">
          <span class="pill">${c.item_count} questions</span>
          <span class="pill">${c.units.length} units</span>
@@ -11800,7 +11857,13 @@ const EMBEDDED={
     ]
    },
    "item_count": 79,
-   "authored_items": 14
+   "authored_items": 14,
+   "builds_on": [
+    {
+     "id": "cs109",
+     "why": "the probability it does statistics with"
+    }
+   ]
   },
   {
    "course": "Math 51",
@@ -14712,7 +14775,8 @@ const EMBEDDED={
     }
    ],
    "item_count": 76,
-   "authored_items": 76
+   "authored_items": 76,
+   "builds_on": []
   },
   {
    "course": "Math 53",
@@ -16850,7 +16914,13 @@ const EMBEDDED={
     }
    ],
    "item_count": 61,
-   "authored_items": 61
+   "authored_items": 61,
+   "builds_on": [
+    {
+     "id": "math51",
+     "why": "the linear algebra a system of ODEs is"
+    }
+   ]
   },
   {
    "course": "CS 109",
@@ -19006,7 +19076,13 @@ const EMBEDDED={
     }
    ],
    "item_count": 67,
-   "authored_items": 67
+   "authored_items": 67,
+   "builds_on": [
+    {
+     "id": "cs103",
+     "why": "counting"
+    }
+   ]
   },
   {
    "course": "CS 229",
@@ -21559,7 +21635,8 @@ const EMBEDDED={
     }
    ],
    "item_count": 65,
-   "authored_items": 65
+   "authored_items": 65,
+   "builds_on": []
   },
   {
    "course": "CS 161",
@@ -24581,7 +24658,13 @@ const EMBEDDED={
     }
    ],
    "item_count": 65,
-   "authored_items": 65
+   "authored_items": 65,
+   "builds_on": [
+    {
+     "id": "cs103",
+     "why": "proofs, induction, the cycle argument"
+    }
+   ]
   },
   {
    "course": "CS 221",
@@ -27484,7 +27567,25 @@ const EMBEDDED={
     }
    ],
    "item_count": 60,
-   "authored_items": 60
+   "authored_items": 60,
+   "builds_on": [
+    {
+     "id": "cs161",
+     "why": "search"
+    },
+    {
+     "id": "math51",
+     "why": "Markov chains"
+    },
+    {
+     "id": "cs109",
+     "why": "conditional probability"
+    },
+    {
+     "id": "cs228",
+     "why": "Bayes nets"
+    }
+   ]
   },
   {
    "course": "CS 246",
@@ -29757,7 +29858,21 @@ const EMBEDDED={
     }
    ],
    "item_count": 53,
-   "authored_items": 53
+   "authored_items": 53,
+   "builds_on": [
+    {
+     "id": "math51",
+     "why": "Markov chains, for PageRank"
+    },
+    {
+     "id": "cs109",
+     "why": "probability, for minhash and LSH"
+    },
+    {
+     "id": "cs228",
+     "why": "the stationary distribution"
+    }
+   ]
   },
   {
    "course": "CS 228",
@@ -32749,7 +32864,13 @@ const EMBEDDED={
     }
    ],
    "item_count": 55,
-   "authored_items": 55
+   "authored_items": 55,
+   "builds_on": [
+    {
+     "id": "cs109",
+     "why": "conditional probability, given a structure"
+    }
+   ]
   },
   {
    "course": "CS 124",
@@ -35256,7 +35377,25 @@ const EMBEDDED={
     }
    ],
    "item_count": 57,
-   "authored_items": 57
+   "authored_items": 57,
+   "builds_on": [
+    {
+     "id": "cs228",
+     "why": "Laplace smoothing, naive Bayes"
+    },
+    {
+     "id": "cs246",
+     "why": "TF-IDF and cosine"
+    },
+    {
+     "id": "cs161",
+     "why": "edit distance is DP"
+    },
+    {
+     "id": "cs103",
+     "why": "automata"
+    }
+   ]
   },
   {
    "course": "CS 145",
@@ -37820,7 +37959,13 @@ const EMBEDDED={
     }
    ],
    "item_count": 57,
-   "authored_items": 57
+   "authored_items": 57,
+   "builds_on": [
+    {
+     "id": "cs161",
+     "why": "serializability is a cycle check"
+    }
+   ]
   },
   {
    "course": "MS&E 211",
@@ -40684,7 +40829,17 @@ const EMBEDDED={
     }
    ],
    "item_count": 57,
-   "authored_items": 57
+   "authored_items": 57,
+   "builds_on": [
+    {
+     "id": "math51",
+     "why": "a vertex is a square system"
+    },
+    {
+     "id": "cs161",
+     "why": "max flow is graph search"
+    }
+   ]
   },
   {
    "course": "EE 263",
@@ -42861,7 +43016,13 @@ const EMBEDDED={
     }
    ],
    "item_count": 57,
-   "authored_items": 57
+   "authored_items": 57,
+   "builds_on": [
+    {
+     "id": "math51",
+     "why": "least squares, the SVD, rank"
+    }
+   ]
   },
   {
    "course": "CS 103",
@@ -45366,7 +45527,8 @@ const EMBEDDED={
     }
    ],
    "item_count": 57,
-   "authored_items": 57
+   "authored_items": 57,
+   "builds_on": []
   },
   {
    "course": "CS 107",
@@ -47531,7 +47693,13 @@ const EMBEDDED={
     }
    ],
    "item_count": 57,
-   "authored_items": 57
+   "authored_items": 57,
+   "builds_on": [
+    {
+     "id": "cs103",
+     "why": "computation, then the machine under it"
+    }
+   ]
   }
  ]
 };
