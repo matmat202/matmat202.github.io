@@ -111,6 +111,28 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 @media (max-width:420px){.mm-row{grid-template-columns:1fr;gap:2px;margin-bottom:8px}}
 .sh-list{margin:0;padding-left:18px;line-height:1.55}
 .sh-list li{margin:0 0 10px}
+/* PRINT: paper, light, nothing to press. A deck prints its #print-deck (every slide, filled
+   on beforeprint); the reference sheet prints its two lists without the drill. */
+#print-deck{display:none}
+@media print{
+  :root:not(#x){--ink:#000;--ink-2:#222;--ink-3:#444;--bg:#fff;--card:#fff;--line:#999;--grid:#fff;
+    --go:#1E6B45;--no:#B4233F;--key:#2346A0;--gold:#6E5A00;--margin:0px;color-scheme:light}
+  body{background:#fff !important}
+  body::before,body::after{display:none !important}
+  .rowbtns,.tf-body,.tf-dots,.tf-nav,.tf-ver,.tf-resume,.tf-step,.tf-beyond,.sh-drill,.find,.print-hide,.bar,.lvlrow{display:none !important}
+  button.link{border:0;background:none;padding:0;color:inherit;text-decoration:none;font:inherit}
+  #print-deck{display:block}
+  .tf-head:has(~ #print-deck){display:none}
+  .pd-key{break-before:page}
+  .pd-slide{break-inside:avoid;page-break-inside:avoid;border-top:1px solid #999;padding:10px 0}
+  .pd-fig svg{max-width:420px;width:100%;height:auto;display:block}
+  .card{border:0 !important;box-shadow:none !important;padding:0 !important}
+}
+.find{margin:0 0 16px}
+.find input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#ccc);background:transparent;color:inherit}
+.find-hits{margin:8px 0 0;padding-left:18px;line-height:1.5}
+.find-hits li{margin:0 0 8px}
+.find-t{font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media (prefers-reduced-motion:reduce){.tf-dot.on::before{transform:none;outline:2px solid var(--key);outline-offset:1px}}
 
 *{box-sizing:border-box}
@@ -4560,6 +4582,8 @@ function teachfig(spec, t) {
 
 /* ---------------------------------------------------------------- app */
 let DATA=null, C=null, view={name:"home"};
+let findQ="";   /* the home search box, kept across re-renders of home */
+if(typeof window !== "undefined" && window.addEventListener) window.addEventListener("beforeprint", () => printFill());
 /* NOT named ALL. projects/statecheck/contrast.js declares `var ALL = () => {...}` at the
    top level of the page it audits, and `var ALL` after this file's `let ALL` is a
    SyntaxError in the same realm -- which Electron reports only as "Script failed to
@@ -4913,6 +4937,10 @@ function home(){
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
      ${calTotal()?`<button id="go-calib">Calibration${cockyCount()?` (${cockyCount()} confident misses)`:""}</button>`:""}
    </div>
+   <div class="find"><label for="find-q" class="src">Find a topic</label>
+     <input type="search" id="find-q" placeholder="e.g. Slutsky, Neyman" autocomplete="off"
+            value="${esc(findQ)}" style="font:inherit;font-size:16px">
+     <div id="find-out" aria-live="polite">${findList(C, findQ)}</div></div>
    ${masteryMap(C)}
    <h2>Units and lessons</h2>
    ${C.units.map(u=>`
@@ -4964,6 +4992,10 @@ function home(){
   if(gk) gk.onclick=()=>{view={name:"calib"};render();};
   const gw=document.getElementById("go-which");
   if(gw) gw.onclick=()=>{view={name:"which"};render();};
+  const fq=document.getElementById("find-q"), fo=document.getElementById("find-out");
+  const fwire=()=>{ const hs=findHits(C, findQ);
+    fo.querySelectorAll("button[data-fh]").forEach(b=>b.onclick=()=>findOpen(hs[+b.dataset.fh])); };
+  if(fq&&fo){ fq.oninput=()=>{ findQ=fq.value; fo.innerHTML=findList(C, findQ); fwire(); }; fwire(); }
   el.querySelectorAll(".mm-c[data-mu]").forEach(b=>b.onclick=()=>openLesson(b.dataset.mu,b.dataset.ml));
   el.querySelectorAll(".shelf button[data-shelf]").forEach(b=>b.onclick=()=>
     setCourse(DATA.courses.find(x=>x.id===b.dataset.shelf)));
@@ -5010,6 +5042,83 @@ function openLesson(uid, lid){
   startSession(l.items.slice(), `${u.name} — ${l.name}`, l.idea, false,
                l.read || "", `${C.id}:${u.id}:${l.id}`, 0, l.teach || [], l.beyond, l.alt || null);
 }
+/* FIND A TOPIC. 34 lessons, 79 items and every slide's paragraph is past what a scroll finds,
+   so home carries a search over lesson names, slide text (BOTH versions of a two-version
+   lesson) and item stems. Pure, so the stub DOM can drive it: findHits(c, q) -> hits, and
+   findOpen(hit) does the navigation a click would. Matching is on a FOLDED text -- TeX
+   delimiters dropped, \commands kept as words, accents and dashes flattened -- so "slutsky",
+   "cauchy-schwarz" and "theta" all find what a reader means. Every query word must appear
+   (AND), anywhere in the one text; a hit names WHERE so the list says what you would open. */
+function findNorm(s){
+  return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[‐-―−]/g, "-").replace(/\\([a-zA-Z]+)/g, " $1 ")
+    .replace(/[$\\{}^_]/g, " ").toLowerCase().replace(/\s+/g, " ");
+}
+/* The sentence holding the first query word, if it carries whole $...$ spans (an odd count
+   means the split landed inside maths, and tex() would print the rest raw): else the text. */
+function findSnip(s, w){
+  const t = String(s || ""), parts = t.match(/[^.!?]+[.!?]*\s*/g) || [t];
+  const p = parts.find(x => findNorm(x).includes(w) && !((x.match(/\$/g) || []).length % 2));
+  return (p || t).trim();
+}
+function findHits(c, q, max){
+  const ws = findNorm(q).trim().split(" ").filter(w => w.length > 1);
+  if(!c || !ws.length) return [];
+  const all = t => { const n = findNorm(t); return ws.every(w => n.includes(w)); };
+  const hits = [];
+  for(const u of c.units) for(const l of u.lessons){
+    const at = {u: u.id, l: l.id, name: l.name, unit: u.name};
+    if(all(l.name)) hits.push({...at, kind: "lesson", rank: 0, text: l.idea || ""});
+    const decks = [["a", l.teach || []]];
+    if(l.alt && l.alt.deck && l.alt.deck.length) decks.push(["b", l.alt.deck]);
+    /* At most two slides per deck and two questions per lesson: "variance" is on 29
+       slides, and a list of them all would bury every other lesson and every question. */
+    for(const [ver, d] of decks) d.filter(sl => all(sl.say)).length && d.forEach((sl, s) => {
+      if(all(sl.say) && hits.filter(h => h.l === l.id && h.u === u.id && h.ver === ver).length < 2) hits.push({...at, kind: "slide", rank: hits.some(h => h.l === l.id && h.u === u.id && h.kind === "slide") ? 3 : 1, s, ver, n: d.length,
+        vname: decks.length > 1 ? ((l.alt.names || [])[ver === "b" ? 1 : 0] || "version " + ver.toUpperCase()) : "",
+        text: findSnip(sl.say, ws[0])});
+    });
+    for(const it of l.items || []) if(all(it.stem) && hits.filter(h => h.l === l.id && h.u === u.id && h.kind === "item").length < 2)
+      hits.push({...at, kind: "item", rank: 2, item: it.id, text: findSnip(it.stem, ws[0])});
+  }
+  /* A cap PER KIND (lessons 4, slides 8, questions 4, or `max` each), so a common word
+     cannot spend the list on slides and hide every question. Slides: each lesson's FIRST
+     match before any second one; otherwise course order. */
+  const cap = {lesson: max || 4, slide: max || 8, item: max || 4}, out = [];
+  for(const k of ["lesson", "slide", "item"])
+    out.push(...hits.filter(h => h.kind === k).map((h, i) => [h, i])
+      .sort((a, b) => a[0].rank - b[0].rank || a[1] - b[1]).map(x => x[0]).slice(0, cap[k]));
+  out.more = hits.length - out.length;
+  return out;
+}
+/* Open a hit: its lesson, then the slide (in the version it was found in) or, for a
+   question, the lesson's questions with THAT one first -- you searched for it. */
+function findOpen(h){
+  const u = C.units.find(x => x.id === h.u), l = u && u.lessons.find(x => x.id === h.l);
+  if(!l) return;
+  if(h.kind === "item"){
+    const its = l.items.slice(), i = its.findIndex(x => x.id === h.item);
+    if(i > 0) its.unshift(its.splice(i, 1)[0]);
+    startSession(its, `${u.name} — ${l.name}`, l.idea, false, l.read || "", `${C.id}:${u.id}:${l.id}`,
+                 0, l.teach || [], l.beyond, l.alt || null);
+    if(view.name !== "session"){ view = {name: "session"}; render(); }
+    return;
+  }
+  openLesson(h.u, h.l);
+  if(h.kind !== "slide") return;
+  if(sess.teachB && h.ver !== sess.ver) return tfSetVersion(h.ver, h.s);
+  if(view.name === "read" && (view.s | 0) === h.s) return;
+  tfJump(h.s, h.s);
+}
+function findList(c, q){
+  if(!findNorm(q).trim()) return "";
+  const hs = findHits(c, q);
+  if(!hs.length) return `<p class="src">Nothing in this course says that. Try one word.</p>`;
+  const where = h => h.kind === "lesson" ? "lesson" : h.kind === "item" ? "a question"
+    : `slide ${h.s + 1} of ${h.n}${h.vname ? ", " + esc(h.vname) : ""}`;
+  return `<ul class="find-hits">${hs.map((h, i) => `<li><button class="link" data-fh="${i}">${tex(h.name)}</button>
+     <span class="src">· ${where(h)}</span>${h.text ? `<br><span class="find-t">${tex(h.text)}</span>` : ""}</li>`).join("")}</ul>${hs.more ? `<p class="src">${hs.more} more — add a word to narrow it.</p>` : ""}`;
+}
 function sheetView(){
   const sh = C.sheet, rows = sheetRows(C), n = view.order.length;
   const lessonName = (uid, lid) => { const u = C.units.find(x => x.id === uid);
@@ -5045,7 +5154,9 @@ function sheetView(){
    <h2>Not on the sheet — be ready to do it</h2>
    <div class="card"><ul class="sh-list">${sh.off.map(r => `<li><b>${tex(r.t)}</b>. ${tex(r.why)}<br>${go(r)}</li>`).join("")}</ul></div>
    <p class="src">From ${esc(sh.src)}.</p>
-   <div class="rowbtns"><button id="sh-back">Back</button></div>`;
+   <div class="rowbtns"><button id="sh-back">Back</button><button id="sh-print">Print the lists</button></div>`;
+  const sp = document.getElementById("sh-print");
+  if(sp) sp.onclick = () => window.print();
   const on = id => { const b = document.getElementById(id); return b ? (f => { b.onclick = f; }) : (() => {}); };
   on("sh-on")(() => sheetAnswer(true));
   on("sh-off")(() => sheetAnswer(false));
@@ -5885,6 +5996,25 @@ function tfSetVersion(want, from){
   render();
 }
 
+/* PRINTING A DECK. Paper is how a closed-book exam is practised, and the screen shows one
+   slide with its figure mid-animation. So a print is EVERY slide of the deck being read,
+   each figure drawn at t=1 (its last stage, the full derivation), each check question with
+   its options, and the answers together at the END so the page can be worked first. Built only when the browser is about to print (beforeprint)
+   -- 20 SVGs per render would tax every Next -- into a block the screen never shows. Pure
+   so the stub can check it; the CSS under @media print hides the live slide and controls. */
+function printDeck(title, deck){
+  return `<h1 class="pd-title">${tex(title)}</h1>` + deck.map((sl, j) => `
+   <section class="pd-slide"><p class="src">${j + 1} / ${deck.length}</p>
+     ${sl.fig ? `<div class="pd-fig">${teachfig(sl.fig, 1)}${sl.fig.caption ? `<p class="tf-cap">${esc(sl.fig.caption)}</p>` : ""}</div>` : ""}
+     <p class="tf-say">${tex(sl.say)}</p>
+     ${sl.ask ? `<div class="pd-ask"><p class="tf-q">${tex(sl.ask.q)}</p><ol type="a">${sl.ask.opts.map(o => `<li>${tex(o)}</li>`).join("")}</ol></div>` : ""}
+   </section>`).join("") + (deck.some(sl => sl.ask) ? `<section class="pd-key"><h2>Answers</h2><ul>${deck.map((sl, j) => sl.ask
+     ? `<li>Slide ${j + 1}: (${"abcdefgh"[sl.ask.correct | 0]}) ${tex(sl.ask.opts[sl.ask.correct | 0])}${sl.ask.why ? ` — ${tex(sl.ask.why)}` : ""}</li>` : "").join("")}</ul></section>` : "");
+}
+function printFill(){
+  const pd = document.getElementById("print-deck");
+  if(pd && view.name === "read" && sess && sess.teach && sess.teach.length) pd.innerHTML = printDeck(sess.title, sess.teach);
+}
 function teachView(){
   const deck = (sess && sess.teach) || [];
   if(!deck.length) return readView();            /* courses with no deck keep the prose */
@@ -5951,7 +6081,10 @@ function teachView(){
    </div>
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
-   <p class="src">${esc(provLine(C))}</p>`;
+   <p class="src">${esc(provLine(C))} <button class="link print-hide" id="tf-print">Print the whole lesson</button></p>
+   <div id="print-deck"></div>`;
+  const tp = document.getElementById("tf-print");
+  if(tp) tp.onclick = () => { printFill(); window.print(); };
 
   const slot = document.getElementById("tf-slot");
   const paint = t => { if(slot) slot.innerHTML = teachfig(specNow(), t === undefined ? figT : t); };
