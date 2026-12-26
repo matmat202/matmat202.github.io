@@ -11244,6 +11244,69 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "ht-sign-p",
+         "kind": "num",
+         "stem": "Six independent paired differences: $-1,2,3,4,5,6$. Testing whether the typical difference is positive, with $P(D_i>0)=\\tfrac12$ under $H_0$, what is the exact one-sided SIGN-test $p$-value (3 dp)?",
+         "answer": 0.109375,
+         "tol": 0.001,
+         "src": "testing/sign vs signed-rank",
+         "tag": "compute",
+         "f": "$S=\\#\\{D_i>0\\}=5\\sim\\text{Bin}(6,\\tfrac12)$ under $H_0$, so $p=P(S\\ge5)=(C(6,5)+C(6,6))/2^6=7/64=0.109$: no rejection at $0.05$. Answering $0.0938$ keeps only $S=5$; the tail includes $S=6$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.09375,
+           "what": "only the observed S = 5",
+           "why": "The tail is S ≥ 5: add S = 6."
+          }
+         ]
+        },
+        {
+         "id": "ht-signrank-p",
+         "kind": "num",
+         "stem": "Same six differences, $-1,2,3,4,5,6$. The signed-rank statistic is $W^+=$ the sum of the ranks of $|D_i|$ belonging to positive $D_i$. What is the exact one-sided $p$-value $P(W^+\\ge w_{\\text{obs}})$ (4 dp)?",
+         "answer": 0.03125,
+         "tol": 0.0001,
+         "src": "testing/sign vs signed-rank",
+         "tag": "compute",
+         "f": "The ranks of $|D_i|$ are $1,\\dots,6$, and the one negative difference has rank $1$, so $W^+=21-1=20$. Under $H_0$ each of the $2^6=64$ sign patterns is equally likely, and $W^+\\ge20$ means the negative ranks sum to at most $1$: none negative, or only rank $1$. That is $2$ patterns, so $p=2/64=0.0313$ — this test rejects at $0.05$ where the sign test ($0.109$) did not, because it uses the fact that the lone negative is the SMALLEST difference. Answering $0.0156$ counts only the observed pattern.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.015625,
+           "what": "only the observed sign pattern",
+           "why": "W⁺ = 21 is more extreme still, and belongs in the tail."
+          }
+         ]
+        },
+        {
+         "id": "ht-signrank-assume",
+         "kind": "mcq",
+         "stem": "The signed-rank test rejected those six differences at $0.05$ and the sign test did not. What does the signed-rank test assume that the sign test does not?",
+         "src": "testing/sign vs signed-rank",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "Under $H_0$ the differences are symmetric about $0$ (and continuous), so every sign pattern is equally likely given the $|D_i|$",
+           "f": "Correct. The sign test needs only $P(D_i>0)=\\tfrac12$. Ranking the magnitudes is informative only if, under $H_0$, a positive and a negative difference of the same size are equally likely — symmetry."
+          },
+          {
+           "t": "The differences are normally distributed",
+           "f": "That is the paired $t$ test's assumption. Neither rank test needs normality, which is why they are used."
+          },
+          {
+           "t": "The two samples are independent",
+           "f": "The data are PAIRED: the test works on within-pair differences, which must be independent of each other, and that holds for the sign test too."
+          },
+          {
+           "t": "Nothing — it is strictly better, since it uses more information",
+           "f": "More information is bought with an assumption. If the null distribution is skewed, a median of $0$ does not make the sign patterns equally likely, and the signed-rank test loses its level."
+          }
+         ],
+         "correct": 0
         }
        ],
        "teach": [
@@ -15981,7 +16044,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 146,
+   "item_count": 149,
    "authored_items": 21,
    "builds_on": [
     {
