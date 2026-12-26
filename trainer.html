@@ -257,6 +257,7 @@ button:disabled{opacity:.55;cursor:default}
    after the answer, in body ink because it is the point of the exercise, not a footnote. */
 .fromline{margin:12px 0 0;font-size:14px;color:var(--ink-2)}
 .missread{margin:10px 0 0;text-align:left;font-size:15px}.missread .link{text-align:left}
+.revisit{margin:6px 0 0;padding-left:18px}.revisit li{margin:4px 0}.revisit .link{text-align:left}
 .calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
   margin:2px 0 2px;font-variant-numeric:tabular-nums}
 /* The "I guessed" toggle. Pressed reads as a state, not a colour alone: the label changes,
@@ -5938,10 +5939,30 @@ function streakPill(){
   const grew = sess.dayNew && S.days.includes(today);
   return `<span class="pill${grew?" bump":""}" id="streakpill">streak <b>${streak()}</b>d${grew?" +1":""}</span>`;
 }
+/* SLIDES TO REVISIT. The per-answer "Re-read" link is gone once Continue is pressed, so a
+   review with four misses ended with no route back to what to re-read. The results screen
+   gathers missSlide() for every wrong answer, deduped by course+lesson+version+slide, in
+   the order first missed. The course is the ITEM'S own: a cross-course review mixes them,
+   and missSlide must search the deck the item belongs to, not whichever course is open. */
+function revisitList(answers){
+  const out = [], seen = new Map();
+  for(const x of answers || []){
+    if(x.ok) continue;
+    const c = DATA.courses.find(cc => cc.units.some(u => u.lessons.some(l => (l.items || []).some(i => i.id === x.q.id))));
+    const h = c && missSlide(c, x.q, x.a);
+    if(!h) continue;
+    const k = `${c.id}:${h.u}:${h.l}:${h.ver}:${h.s}`;
+    if(seen.has(k)){ seen.get(k).n++; continue; }
+    const e = {c: c.id, course: c.course, h, n: 1};
+    seen.set(k, e); out.push(e);
+  }
+  return out;
+}
 function resultsView(){
   stopClock();
   const n=sess.items.length, r=sess.right;
   const wrong=sess.answers.filter(x=>!x.ok);
+  const revisit=revisitList(sess.answers);
   /* Counted from what was ANSWERED, not from where the index stopped: running out sets
      the index to the end, so inferring it from sess.i would report zero unreached on
      exactly the sitting that has some. */
@@ -5959,6 +5980,9 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
+   ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
+     revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
+       e.n>1?` <span class="src">· ${e.n} misses</span>`:""}${sess.cross?` <span class="src">· ${esc(e.course)}</span>`:""}</li>`).join("")}</ul></div>`:""}
    ${(sess.exam?sess.answers:wrong).map((x,k)=>`
      <div class="card">
        <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
@@ -5973,6 +5997,11 @@ function resultsView(){
    <div class="rowbtns"><button class="primary" id="home">Back to units</button></div>`;
   if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
+  el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
+    const e=revisit[+b.dataset.rv]; stopClock();
+    if(e.c!==C.id) setCourse(DATA.courses.find(c=>c.id===e.c));
+    sess=null; findOpen(e.h);
+  });
 }
 
 /* THE INSTRUCTION STEP. Retrieval-first is right for REVIEW and wrong for first
