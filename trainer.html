@@ -21723,7 +21723,19 @@ const EMBEDDED={
          "src": "cs229/authored:least-squares",
          "tag": "compute",
          "f": "$\\bar x=2.5$, $\\bar y=4$. $\\sum(x-\\bar x)(y-\\bar y)=3+0.5+0.5+3=7$ and $\\sum(x-\\bar x)^2=5$, so $\\theta_1=1.4$. Answering $1.57$ uses $\\frac{\\sum xy}{\\sum x^2}=\\frac{47}{30}$, which forces the line through the origin. Answering $1.33$ takes the end-to-end rise $\\frac{6-2}{4-1}$ and ignores the middle points.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.566667,
+           "what": "Σxy / Σx², a line forced through the origin",
+           "why": "Centre first: Σ(x − x̄)(y − ȳ) / Σ(x − x̄)²."
+          },
+          {
+           "v": 1.333333,
+           "what": "the end-to-end rise",
+           "why": "Least squares uses every point, not just the two ends."
+          }
+         ]
         },
         {
          "id": "c229-lr-intercept",
@@ -21734,7 +21746,14 @@ const EMBEDDED={
          "src": "cs229/authored:least-squares",
          "tag": "compute",
          "f": "The least-squares line passes through $(\\bar x,\\bar y)$: $\\theta_0=\\bar y-\\theta_1\\bar x=4-1.4\\cdot2.5=0.5$. Answering $0.6=2-1.4$ makes the line pass through the first point $(1,2)$, which least squares does not promise.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.6,
+           "what": "the line through the first point (1, 2)",
+           "why": "The least-squares line passes through (x̄, ȳ)."
+          }
+         ]
         },
         {
          "id": "c229-lr-invertible",
@@ -21893,7 +21912,19 @@ const EMBEDDED={
          "src": "cs229/authored:gradient-descent",
          "tag": "compute",
          "f": "$J'(0)=2(0-3)=-6$, so $\\theta_1=0-0.1\\cdot(-6)=0.6$. Answering $-0.6$ steps WITH the gradient, which climbs. Answering $0.3$ forgets the factor 2 from differentiating the square.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": -0.6,
+           "what": "a step WITH the gradient",
+           "why": "Descent subtracts αJ′: θ − α·(−6)."
+          },
+          {
+           "v": 0.3,
+           "what": "the step without the 2 from the square",
+           "why": "J′(θ) = 2(θ − 3)."
+          }
+         ]
         },
         {
          "id": "c229-gd-two",
@@ -21904,7 +21935,14 @@ const EMBEDDED={
          "src": "cs229/authored:gradient-descent",
          "tag": "compute",
          "f": "$J'(0.6)=2(0.6-3)=-4.8$, so $\\theta_2=0.6+0.48=1.08$. Equivalently, each step multiplies the distance to 3 by $1-2\\alpha=0.8$: $3-3(0.8)^2=1.08$. Answering $1.2$ reuses the first gradient. The gradient shrinks as you approach the minimum, so the steps shrink too.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.2,
+           "what": "the first gradient reused",
+           "why": "Re-evaluate J′ at 0.6: 2(0.6 − 3) = −4.8."
+          }
+         ]
         },
         {
          "id": "c229-gd-maxlr",
@@ -21915,7 +21953,14 @@ const EMBEDDED={
          "src": "cs229/authored:gradient-descent",
          "tag": "compute",
          "f": "The distance to the minimum is multiplied by $1-2\\alpha$ each step. That shrinks only if $|1-2\\alpha|<1$, i.e. $0<\\alpha<1$. At $\\alpha=0.5$ it lands on 3 in one step. Between 0.5 and 1 it overshoots but still converges. Above 1 it oscillates outward. Answering 0.5 confuses 'fastest' with 'largest stable'.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.5,
+           "what": "the FASTEST rate, not the largest stable one",
+           "why": "Convergence needs |1 − 2α| < 1, so α < 1."
+          }
+         ]
         },
         {
          "id": "c229-gd-diverge",
@@ -22072,7 +22117,19 @@ const EMBEDDED={
          "src": "cs229/authored:logistic",
          "tag": "compute",
          "f": "$z=-1+2\\cdot1.5=2$ and $\\sigma(2)=\\frac{1}{1+e^{-2}}\\approx0.881$. Answering $2$ reports the score $z$, which is a log-odds, not a probability. Answering $0.953=\\sigma(3)$ forgets the intercept.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.0,
+           "what": "the score z, a log-odds",
+           "why": "Pass it through the sigmoid: σ(2)."
+          },
+          {
+           "v": 0.952574,
+           "what": "σ(3), the intercept forgotten",
+           "why": "z = −1 + 2·1.5 = 2."
+          }
+         ]
         },
         {
          "id": "c229-lg-loss",
@@ -22083,7 +22140,14 @@ const EMBEDDED={
          "src": "cs229/authored:logistic",
          "tag": "compute",
          "f": "$-\\operatorname{log}\\sigma(2)=-\\operatorname{log}0.881\\approx0.127$. Answering $0.119=1-0.881$ reports the probability of being wrong, not the log loss. Log loss is unbounded as the predicted probability of the true class goes to 0, which is why confident mistakes cost so much.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.119203,
+           "what": "1 − p, the probability of being wrong",
+           "why": "Log loss is −log p for the true class."
+          }
+         ]
         },
         {
          "id": "c229-lg-odds",
@@ -22094,7 +22158,14 @@ const EMBEDDED={
          "src": "cs229/authored:logistic",
          "tag": "compute",
          "f": "The log-odds rise by $0.7$, so the odds multiply by $e^{0.7}\\approx2.014$, from any starting $x$. The PROBABILITY rises by an amount that depends on where you start: $\\sigma(1.6)\\approx0.832$ to $\\sigma(2.3)\\approx0.909$ here. Answering $0.7$ reads the coefficient as an additive change in odds.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.7,
+           "what": "the coefficient, read as an additive change in odds",
+           "why": "It adds to the LOG-odds: the odds multiply by e^0.7."
+          }
+         ]
         },
         {
          "id": "c229-lg-boundary",
@@ -22258,7 +22329,19 @@ const EMBEDDED={
          "src": "cs229/authored:naive-bayes",
          "tag": "compute",
          "f": "Spam: $0.4\\cdot0.5\\cdot0.2=0.04$. Ham: $0.6\\cdot0.1\\cdot0.25=0.015$. Posterior $\\frac{0.04}{0.055}\\approx0.727$. Dropping the prior gives $\\frac{0.1}{0.125}=0.8$. Multiplying only the spam likelihoods ($0.1$) reports $P(A,B\\mid\\text{spam})$, which is not the posterior.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.8,
+           "what": "the posterior with the prior dropped",
+           "why": "Weight by P(spam) = 0.4 and P(ham) = 0.6."
+          },
+          {
+           "v": 0.1,
+           "what": "P(A, B | spam), a likelihood",
+           "why": "Bayes divides by the total over spam and ham."
+          }
+         ]
         },
         {
          "id": "c229-nb-laplace",
@@ -22469,7 +22552,14 @@ const EMBEDDED={
          "src": "cs229/authored:svm",
          "tag": "compute",
          "f": "$\\frac{y(w^\\top x+b)}{|w|}=\\frac{6+4-5}{5}=1$. Answering $5$ reports the FUNCTIONAL margin $y(w^\\top x+b)$, which doubles if you double $w$ and $b$, even though the boundary has not moved. Dividing by $|w|$ is what makes it a distance.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 5,
+           "what": "the FUNCTIONAL margin",
+           "why": "Divide by |w| = 5 to get a distance."
+          }
+         ]
         },
         {
          "id": "c229-svm-width",
@@ -22480,7 +22570,14 @@ const EMBEDDED={
          "src": "cs229/authored:svm",
          "tag": "compute",
          "f": "Each line sits $\\frac{1}{|w|}$ from the boundary, so the width is $\\frac{2}{|w|}=\\frac25=0.4$. Answering $0.2$ gives one side only. This is why the SVM minimises $|w|^2$: a smaller $|w|$ means a WIDER margin.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.2,
+           "what": "one side of the margin",
+           "why": "The width spans both lines: 2/|w|."
+          }
+         ]
         },
         {
          "id": "c229-svm-sv",
@@ -22738,7 +22835,14 @@ const EMBEDDED={
          "src": "cs229/authored:kernels",
          "tag": "compute",
          "f": "$x^\\top z=3-2=1$, so $K=(1+1)^2=4$. The same number comes from the six explicit features $(1,\\sqrt2x_1,\\sqrt2x_2,x_1^2,x_2^2,\\sqrt2x_1x_2)$, at several times the cost. Answering $2$ forgets to square.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "xᵀz + 1, not squared",
+           "why": "The kernel squares it: (1 + 1)²."
+          }
+         ]
         },
         {
          "id": "c229-k-rbf",
@@ -22749,7 +22853,19 @@ const EMBEDDED={
          "src": "cs229/authored:kernels",
          "tag": "compute",
          "f": "$|x-z|^2=1+1=2$, so $K=e^{-2/2}=e^{-1}\\approx0.368$. Using the distance $\\sqrt2$ instead of its square gives $e^{-0.707}\\approx0.493$. Dropping the 2 in $2\\sigma^2$ gives $e^{-2}\\approx0.135$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.493069,
+           "what": "the kernel on the distance, not its square",
+           "why": "The exponent uses |x − z|² = 2."
+          },
+          {
+           "v": 0.135335,
+           "what": "the 2 in 2σ² dropped",
+           "why": "Divide by 2σ² = 2."
+          }
+         ]
         },
         {
          "id": "c229-k-trick",
@@ -22814,7 +22930,19 @@ const EMBEDDED={
          "src": "cs229/authored:kernels",
          "tag": "compute",
          "f": "$|x-z|^2=4$ and $2\\sigma^2=8$, so $K=e^{-0.5}\\approx0.607$. With $\\sigma=1$ the same pair gives $e^{-2}\\approx0.135$. A wider kernel treats farther points as similar, which means a smoother, less flexible classifier. Answering $e^{-1}\\approx0.368$ uses $\\sigma$ where $\\sigma^2$ belongs.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.135335,
+           "what": "the kernel with σ = 1",
+           "why": "σ = 2 here: 2σ² = 8."
+          },
+          {
+           "v": 0.367879,
+           "what": "σ used where σ² belongs",
+           "why": "With σ = 2, 2σ² = 2·4 = 8."
+          }
+         ]
         }
        ],
        "teach": [
@@ -22934,7 +23062,19 @@ const EMBEDDED={
          "src": "cs229/authored:bias-variance",
          "tag": "compute",
          "f": "Mean prediction $2.333$, so $\\text{bias}^2=0.333^2=0.111$. The variance of the predictions is $\\frac{0.111+0.004+0.071}{3}=0.062$. Add the noise: $0.111+0.062+0.1=0.273$. Leaving out the noise gives $0.173$. Even a perfect model would score $0.1$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.173333,
+           "what": "bias² + variance with the noise left out",
+           "why": "Expected test error adds the noise variance 0.1."
+          },
+          {
+           "v": 0.1,
+           "what": "the noise alone",
+           "why": "That is the floor; add bias² and variance."
+          }
+         ]
         },
         {
          "id": "c229-bv-highvar",
@@ -23120,7 +23260,19 @@ const EMBEDDED={
          "src": "cs229/authored:regularisation",
          "tag": "compute",
          "f": "Setting the derivative to zero: $\\theta=\\frac{\\sum xy}{\\sum x^2+\\lambda}=\\frac{11}{14+1}\\approx0.733$. Unpenalised it would be $\\frac{11}{14}\\approx0.786$. Ridge divides by a larger number, so it shrinks the estimate but never reaches zero. Answering $\\frac{11-1}{14}\\approx0.714$ subtracts $\\lambda$ as the lasso would.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.785714,
+           "what": "the unpenalised estimate",
+           "why": "Ridge adds λ to the denominator: 11/(14 + 1)."
+          },
+          {
+           "v": 0.714286,
+           "what": "λ subtracted, as the lasso would",
+           "why": "Ridge's penalty is λθ²: it enters the denominator."
+          }
+         ]
         },
         {
          "id": "c229-reg-lasso1d",
@@ -23131,7 +23283,14 @@ const EMBEDDED={
          "src": "cs229/authored:regularisation",
          "tag": "compute",
          "f": "For $\\theta>0$ the derivative is $14\\theta-11+4=0$, so $\\theta=\\frac{7}{14}=0.5$. This is SOFT THRESHOLDING: subtract $\\lambda$ from $\\sum xy$, and stop at zero. If $\\lambda\\ge11$, $\\theta$ is exactly 0. Answering $\\frac{11}{14}\\approx0.786$ ignores the penalty. Answering $\\frac{15}{14}$ gets the sign of the subgradient backwards.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.785714,
+           "what": "the estimate with the penalty ignored",
+           "why": "Soft-threshold: (11 − 4)/14."
+          }
+         ]
         },
         {
          "id": "c229-reg-l1",
@@ -23329,7 +23488,14 @@ const EMBEDDED={
          "src": "cs229/authored:k-means",
          "tag": "compute",
          "f": "Assign: 1 and 2 are nearer 2, while 3, 10, 11 and 12 are nearer 3. Update: $\\mu_2=\\frac{3+10+11+12}{4}=9$. Answering 11 assumes the clusters are already right. One step from a bad start moves only part of the way.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 11,
+           "what": "the converged centroid",
+           "why": "One step from this start assigns 3, 10, 11, 12 together."
+          }
+         ]
         },
         {
          "id": "c229-km-converge",
@@ -23378,7 +23544,14 @@ const EMBEDDED={
          "src": "cs229/authored:em",
          "tag": "compute",
          "f": "$r=\\frac{\\phi(1.5-2)}{\\phi(1.5)+\\phi(1.5-2)}=\\frac{e^{-0.125}}{e^{-1.125}+e^{-0.125}}=\\frac{1}{1+e^{-1}}\\approx0.731$. Answering 1 is k-means' hard assignment to the nearer mean. EM splits the point, and the split feeds the M-step.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "k-means' hard assignment",
+           "why": "EM splits the point by the two densities."
+          }
+         ]
         },
         {
          "id": "c229-em-vs-km",
@@ -23530,7 +23703,14 @@ const EMBEDDED={
          "src": "cs229/authored:pca",
          "tag": "compute",
          "f": "The eigenvalues are $3\\pm1$, i.e. 4 and 2. Total variance is the trace, 6. So the first component explains $\\frac46\\approx0.667$. Answering $0.5$ reads the diagonal, which is the variance along the original AXES, not along the principal direction.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.5,
+           "what": "a diagonal entry over the trace",
+           "why": "PC1 carries the top EIGENVALUE, 4."
+          }
+         ]
         },
         {
          "id": "c229-pca-dir",
@@ -23541,7 +23721,19 @@ const EMBEDDED={
          "src": "cs229/authored:pca",
          "tag": "compute",
          "f": "$(1,1)$ is an eigenvector with eigenvalue 4. Normalised, it is $(\\frac{1}{\\sqrt2},\\frac{1}{\\sqrt2})\\approx(0.707,0.707)$. (Its negative is equally valid; the question fixes $a>0$.) Answering $1$ forgets that principal directions are unit vectors. Answering $0.5$ normalises so the entries sum to 1.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "the unnormalised eigenvector (1, 1)",
+           "why": "A principal direction is a unit vector."
+          },
+          {
+           "v": 0.5,
+           "what": "entries normalised to sum to 1",
+           "why": "Normalise the LENGTH: 1/√2."
+          }
+         ]
         },
         {
          "id": "c229-pca-scale",
@@ -23606,7 +23798,14 @@ const EMBEDDED={
          "src": "cs229/authored:pca",
          "tag": "compute",
          "f": "The error is the variance in the discarded directions, the sum of the dropped eigenvalues: here $\\lambda_2=2$. Keeping 4 of 6 units of variance leaves 2. Answering 4 reports the variance KEPT. Answering $\\frac13$ gives the fraction lost, not the amount.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 4,
+           "what": "the variance KEPT",
+           "why": "The error is the dropped eigenvalue."
+          }
+         ]
         }
        ],
        "teach": [
@@ -23714,7 +23913,19 @@ const EMBEDDED={
          "src": "cs229/authored:neural",
          "tag": "compute",
          "f": "Pre-activation $0.5\\cdot2-0.5=0.5$, ReLU keeps it, so $h=0.5$ and $\\hat y=3\\cdot0.5+1=2.5$. Answering $4$ skips the bias $b_1$; answering $1.5$ forgets $b_2$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 4.0,
+           "what": "the output with b₁ skipped",
+           "why": "The pre-activation is 0.5·2 − 0.5."
+          },
+          {
+           "v": 1.5,
+           "what": "the output with b₂ forgotten",
+           "why": "The output layer adds b₂ = 1."
+          }
+         ]
         },
         {
          "id": "c229-nn-loss",
@@ -23725,7 +23936,19 @@ const EMBEDDED={
          "src": "cs229/authored:neural",
          "tag": "compute",
          "f": "$\\frac12(0.5)^2=0.125$. Answering $0.25$ drops the $\\frac12$, which is there only to cancel the 2 when you differentiate. Answering $0.5$ reports the error $\\hat y-y$, not the loss.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.25,
+           "what": "the squared error without the ½",
+           "why": "The loss is ½(ŷ − y)²: halve it."
+          },
+          {
+           "v": 0.5,
+           "what": "the error ŷ − y",
+           "why": "The loss squares it and halves it."
+          }
+         ]
         },
         {
          "id": "c229-nn-grad",
@@ -23736,7 +23959,14 @@ const EMBEDDED={
          "src": "cs229/authored:neural",
          "tag": "compute",
          "f": "Chain rule from the loss back: $\\frac{\\partial L}{\\partial\\hat y}=\\hat y-y=0.5$, then $\\times w_2=3$, then $\\times$ the ReLU slope 1 (the pre-activation $0.5$ is positive), then $\\times x=2$: $0.5\\cdot3\\cdot1\\cdot2=3$. Answering $1.5$ forgets the last factor $x$, which is $\\frac{\\partial(w_1x+b_1)}{\\partial w_1}$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.5,
+           "what": "the chain without the last factor x",
+           "why": "∂(w₁x + b₁)/∂w₁ = x = 2."
+          }
+         ]
         },
         {
          "id": "c229-nn-dead",
@@ -23867,7 +24097,19 @@ const EMBEDDED={
          "src": "cs229/authored:evaluation",
          "tag": "compute",
          "f": "Precision $=\\frac{TP}{TP+FP}=\\frac{40}{50}=0.8$. Answering $0.667$ computes RECALL, $\\frac{40}{60}$. Answering $0.97$ is accuracy, which the 930 easy negatives inflate.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.666667,
+           "what": "the RECALL",
+           "why": "Precision divides by predicted positives, TP + FP."
+          },
+          {
+           "v": 0.97,
+           "what": "the accuracy",
+           "why": "The 930 easy negatives inflate it; precision is TP/(TP + FP)."
+          }
+         ]
         },
         {
          "id": "c229-ev-f1",
@@ -23878,7 +24120,14 @@ const EMBEDDED={
          "src": "cs229/authored:evaluation",
          "tag": "compute",
          "f": "$F_1=\\frac{2PR}{P+R}=\\frac{2\\cdot0.8\\cdot0.667}{1.467}\\approx0.727$, or directly $\\frac{2TP}{2TP+FP+FN}=\\frac{80}{110}$. Answering $0.733$ takes the ARITHMETIC mean of precision and recall. The harmonic mean punishes imbalance between them.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.733333,
+           "what": "the ARITHMETIC mean of precision and recall",
+           "why": "F₁ is the HARMONIC mean."
+          }
+         ]
         },
         {
          "id": "c229-ev-auc",
@@ -23889,7 +24138,14 @@ const EMBEDDED={
          "src": "cs229/authored:evaluation",
          "tag": "compute",
          "f": "AUC is the probability that a random positive outscores a random negative. Of the $3\\times4=12$ pairs, only $(0.4,0.7)$ is misordered, so AUC $=\\frac{11}{12}\\approx0.917$. Answering $0.714=\\frac57$ reports the accuracy at threshold 0.5. AUC does not depend on any threshold.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.714286,
+           "what": "the accuracy at threshold 0.5",
+           "why": "AUC counts correctly ordered positive–negative pairs."
+          }
+         ]
         },
         {
          "id": "c229-ev-imbalance",
@@ -24276,7 +24532,19 @@ const EMBEDDED={
          "src": "cs161/authored:loop-counting",
          "tag": "compute",
          "f": "For each $i$ the inner loop runs $n-i+1$ times: $10+9+\\dots+1=\\frac{10\\cdot11}{2}=55$. Answering $100$ treats the inner loop as starting at 1. Answering $45$ starts it at $i+1$. Either way it is $\\Theta(n^2)$; the exact count is what differs.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 100,
+           "what": "the inner loop started at 1",
+           "why": "It starts at i: n − i + 1 runs."
+          },
+          {
+           "v": 45,
+           "what": "the inner loop started at i + 1",
+           "why": "It starts at i itself, so it runs n − i + 1 times."
+          }
+         ]
         },
         {
          "id": "c161-bo-doubling",
@@ -24287,7 +24555,14 @@ const EMBEDDED={
          "src": "cs161/authored:loop-counting",
          "tag": "compute",
          "f": "$i$ takes the values $1,2,4,\\dots,512$ inside the loop, which is $2^0$ through $2^9$: ten values. After the tenth doubling $i=1024$ and the test fails. That is $\\operatorname{log}_2 1000$ rounded UP, $10$. Answering $9$ uses $\\operatorname{log}_2 1000$ rounded down and forgets the run that starts from $i=1=2^0$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 9,
+           "what": "log₂ 1000 rounded DOWN",
+           "why": "The run from i = 2⁰ counts too: round up."
+          }
+         ]
         },
         {
          "id": "c161-bo-which",
@@ -24495,7 +24770,24 @@ const EMBEDDED={
          "src": "cs161/authored:recursion-trees",
          "tag": "compute",
          "f": "The recursion tree is a full binary tree with $16$ leaves (the size-1 calls), and such a tree has $16-1=15$ internal nodes. Total $31=2n-1$. Answering $16$ counts only the leaves; $15$ only the calls that split; $5$ counts levels, not calls.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 16,
+           "what": "the leaves alone",
+           "why": "Add the 15 internal calls that split."
+          },
+          {
+           "v": 15,
+           "what": "the splitting calls alone",
+           "why": "Add the 16 size-1 leaves."
+          },
+          {
+           "v": 5,
+           "what": "the number of LEVELS",
+           "why": "Count calls, not levels: 2n − 1."
+          }
+         ]
         },
         {
          "id": "c161-ms-exponent",
@@ -24506,7 +24798,19 @@ const EMBEDDED={
          "src": "cs161/authored:master-theorem",
          "tag": "compute",
          "f": "$a=3$, $b=2$, $d=1$, and $3>2^1$: the leaves dominate, so $p=\\operatorname{log}_2 3\\approx1.585$. Answering $1$ assumes the outside work $n$ dominates, which needs $a<b^d$. Answering $1.5$ divides $a$ by $b$ instead of taking a logarithm.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "the exponent if the outside work dominated",
+           "why": "That needs a < b^d; here 3 > 2."
+          },
+          {
+           "v": 1.5,
+           "what": "a/b instead of log_b a",
+           "why": "The leaves dominate: p = log₂ 3."
+          }
+         ]
         },
         {
          "id": "c161-ms-work",
@@ -24517,7 +24821,14 @@ const EMBEDDED={
          "src": "cs161/authored:master-theorem",
          "tag": "compute",
          "f": "$a=4=2^2=b^d$: the tie case. Level $j$ has $4^j$ problems of size $n/2^j$, costing $4^j(n/2^j)^2=n^2$ each level. There are $\\operatorname{log}_2 1024+1=11$ levels counting the leaves, so $T(n)=11n^2$. Answering $10$ forgets the leaf level; it is the same $\\Theta(n^2\\operatorname{log} n)$, but not the exact value.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 10.0,
+           "what": "the levels without the leaves",
+           "why": "Count the leaf level too: log₂ n + 1."
+          }
+         ]
         },
         {
          "id": "c161-ms-gap",
@@ -24653,7 +24964,14 @@ const EMBEDDED={
          "src": "cs161/authored:inversions",
          "tag": "compute",
          "f": "Split as mergesort does. Left $[5,2,8]$ has 1 inversion ($5>2$); right $[1,7,3]$ has 1 ($7>3$). Merging sorted $[2,5,8]$ with $[1,3,7]$: emitting 1 jumps 3 waiting left elements, 3 jumps 2 (5 and 8), 7 jumps 1 (8). Cross total 6, so $1+1+6=8$. Counting only the within-half pairs gives 2, which misses the whole point of the merge.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "the within-half inversions alone",
+           "why": "Count the cross pairs the merge finds too."
+          }
+         ]
         },
         {
          "id": "c161-dc-karatsuba",
@@ -24664,7 +24982,19 @@ const EMBEDDED={
          "src": "cs161/authored:karatsuba",
          "tag": "compute",
          "f": "Each call makes 3 half-size calls: $T(16)=3T(8)=9T(4)=27T(2)=81T(1)$, i.e. $3^{\\operatorname{log}_2 16}=3^4=81=16^{\\operatorname{log}_2 3}$. The schoolbook method uses $16^2=256$. Answering $64=4^3$ mixes the two.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 256,
+           "what": "the schoolbook count",
+           "why": "Karatsuba makes 3 half-size calls: 3⁴."
+          },
+          {
+           "v": 64,
+           "what": "4³, the two methods mixed",
+           "why": "3 calls per level, 4 levels: 3⁴."
+          }
+         ]
         },
         {
          "id": "c161-dc-merge-cmp",
@@ -24675,7 +25005,14 @@ const EMBEDDED={
          "src": "cs161/authored:mergesort",
          "tag": "compute",
          "f": "Each comparison emits one element, and once either list is empty the rest is copied with no comparisons. At least one element is copied for free, so at most $8-1=7$. It happens when the lists interleave perfectly, e.g. $[1,3,5,7]$ and $[2,4,6,8]$. Answering 8 forgets that the last element needs no comparison.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 8,
+           "what": "one comparison per element",
+           "why": "The last element is copied with no comparison."
+          }
+         ]
         },
         {
          "id": "c161-dc-why",
@@ -24820,7 +25157,19 @@ const EMBEDDED={
          "src": "cs161/authored:randomized-quicksort",
          "tag": "compute",
          "f": "Sum $\\frac{2}{j-i+1}$ over pairs of ranks. Adjacent pairs (3 of them) contribute $\\frac22$ each, pairs two apart (2) $\\frac23$ each, the one pair three apart $\\frac24$: $3+\\frac43+\\frac12=4.833$. Answering $6=C(4,2)$ assumes every pair is compared; answering $8=4\\operatorname{log}_2 4$ plugs in the asymptotic shape as if it were exact.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 6,
+           "what": "C(4, 2), every pair compared",
+           "why": "A pair is compared only if one is the first pivot from its range."
+          },
+          {
+           "v": 8.0,
+           "what": "n log₂ n, the asymptotic shape",
+           "why": "Sum 2/(j − i + 1) over the pairs for the exact value."
+          }
+         ]
         },
         {
          "id": "c161-qs-pair",
@@ -24998,8 +25347,20 @@ const EMBEDDED={
          "tol": 0.01,
          "src": "cs161/authored:lower-bound",
          "tag": "compute",
-         "f": "There are $4!=24$ orders, each needing its own leaf. A tree of height 4 has at most 16 leaves, too few; height 5 has 32. So 5. Answering 4 uses $\\operatorname{log}_2 4=2$ per element, i.e. counts elements instead of orders; answering 6 is $C(4,2)$, comparing every pair.",
-         "unit": ""
+         "f": "There are $4!=24$ orders, each needing its own leaf. A tree of height 4 has at most 16 leaves, too few; height 5 has 32. So 5. Answering 4 counts elements instead of orders: height 4 gives only 16 leaves for the 24 orders; answering 6 is $C(4,2)$, comparing every pair.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 4,
+           "what": "one comparison per element",
+           "why": "There are 4! = 24 orders: 2⁴ = 16 leaves is too few."
+          },
+          {
+           "v": 6,
+           "what": "C(4, 2), every pair compared",
+           "why": "The bound is ⌈log₂ 4!⌉ = 5."
+          }
+         ]
         },
         {
          "id": "c161-lb-count",
@@ -25010,7 +25371,14 @@ const EMBEDDED={
          "src": "cs161/authored:counting-sort",
          "tag": "compute",
          "f": "Counts are $C=[1,1,1,3]$ for keys 0, 1, 2, 3. Prefix sums make $C[x]$ the number of keys $\\le x$: $[1,2,3,6]$, so $C[2]=3$. It is also the final position (1-indexed) of the last key equal to 2. Answering 1 reads the count before the prefix step.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "the count before the prefix step",
+           "why": "After it, C[x] counts the keys ≤ x."
+          }
+         ]
         },
         {
          "id": "c161-lb-radix",
@@ -25021,7 +25389,19 @@ const EMBEDDED={
          "src": "cs161/authored:radix-sort",
          "tag": "compute",
          "f": "Keys below $10^6=1000^2$ have 2 base-1000 digits: 2 passes of $1000+1000$, so $4000$. In base 10 it is 6 passes of $1010$, or $6060$: more passes, each cheaper. Answering 6060 picked the wrong base; answering 2000 forgot the count array's size.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 6060,
+           "what": "base 10, not base 1000",
+           "why": "The question fixes base 1000: 2 passes."
+          },
+          {
+           "v": 2000,
+           "what": "the passes times n alone",
+           "why": "Each pass also costs the count array's size."
+          }
+         ]
         },
         {
          "id": "c161-lb-beat",
@@ -25172,7 +25552,19 @@ const EMBEDDED={
          "src": "cs161/authored:universal-hashing",
          "tag": "compute",
          "f": "There are $C(20,2)=190$ pairs, each colliding with probability $\\frac1{100}$; by linearity of expectation the total is $1.9$. Independence between pairs is never needed. Answering $0.2=20/100$ counts keys, not pairs. Answering $4=\\frac{20^2}{100}$ counts ordered pairs and each key with itself.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.2,
+           "what": "keys, not pairs",
+           "why": "C(20, 2) = 190 pairs, each colliding with probability 1/100."
+          },
+          {
+           "v": 4.0,
+           "what": "ordered pairs, each key with itself",
+           "why": "Unordered distinct pairs: C(20, 2)."
+          }
+         ]
         },
         {
          "id": "c161-h-probe",
@@ -25183,7 +25575,19 @@ const EMBEDDED={
          "src": "cs161/authored:open-addressing",
          "tag": "compute",
          "f": "All four hash to 3. 10 takes slot 3; 3 probes to 4; 17 probes 3, 4 and takes 5; 24 probes 3, 4, 5 and takes 6. Answering 3 forgets the collisions; answering 4 probes only once. This pile-up on one run is primary clustering.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "the home slot, no collisions",
+           "why": "All four hash to 3: each probes on."
+          },
+          {
+           "v": 4,
+           "what": "one probe only",
+           "why": "Linear probing keeps going until a slot is free."
+          }
+         ]
         },
         {
          "id": "c161-h-empty",
@@ -25194,7 +25598,14 @@ const EMBEDDED={
          "src": "cs161/authored:load-factor",
          "tag": "compute",
          "f": "Each bucket is missed by all 10 keys with probability $(\\frac9{10})^{10}\\approx0.3487$; by linearity the expected number of empty buckets is $10\\times0.3487=3.487$. Answering 0 assumes the keys spread out perfectly; answering $3.679=10/e$ uses the large-$n$ limit $(1-\\frac1n)^n\\to\\frac1e$, which is close but not this $n$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3.678794,
+           "what": "10/e, the large-n limit",
+           "why": "(9/10)¹⁰ is not 1/e at n = 10."
+          }
+         ]
         },
         {
          "id": "c161-h-why",
@@ -25362,7 +25773,19 @@ const EMBEDDED={
          "src": "cs161/authored:bfs",
          "tag": "compute",
          "f": "Layers: $\\{A\\}$, then $\\{B,C\\}$, then $\\{D,E\\}$, then $\\{F\\}$, then $\\{G\\}$. G is in layer 4, by A–C–E–F–G or A–B–D–F–G. Answering 3 drops a layer; 5 counts vertices on the path rather than edges.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "a layer dropped",
+           "why": "Layers: {A}, {B, C}, {D, E}, {F}, {G}."
+          },
+          {
+           "v": 5,
+           "what": "vertices on the path, not edges",
+           "why": "Distance counts edges."
+          }
+         ]
         },
         {
          "id": "c161-gs-back",
@@ -25373,7 +25796,14 @@ const EMBEDDED={
          "src": "cs161/authored:dfs",
          "tag": "compute",
          "f": "A DFS tree of a connected graph on 7 vertices has $7-1=6$ edges, whatever order DFS visits in. The other $8-6=2$ are back edges, one for each independent cycle (A–B–D–C and C–D–F–E). Answering 1 sees only one cycle.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "one cycle seen",
+           "why": "8 edges − 6 tree edges = 2."
+          }
+         ]
         },
         {
          "id": "c161-gs-topo",
@@ -25384,7 +25814,19 @@ const EMBEDDED={
          "src": "cs161/authored:topological-sort",
          "tag": "compute",
          "f": "Ignoring f, a must be first, d and e last, and b, c can go either way: 2 orders. f is unconstrained, so it slots into any of the 6 positions of each: $2\\times6=12$. Answering 2 forgets f; answering 720 forgets the edges.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "the orders with f forgotten",
+           "why": "f slots into any of 6 positions."
+          },
+          {
+           "v": 720,
+           "what": "6!, the edges forgotten",
+           "why": "a comes first and d, e last; only b, c and f move."
+          }
+         ]
         },
         {
          "id": "c161-gs-weighted",
@@ -25734,7 +26176,19 @@ const EMBEDDED={
          "src": "cs161/authored:dijkstra",
          "tag": "compute",
          "f": "Dijkstra finalises s (0), then b (1), relaxing a to 3, c to 6 and t to 9. Then a (3), relaxing c to 4. Then c (4), relaxing t to 7. Path s→b→a→c→t. Answering 9 stops at the direct edge b→t; answering 8 takes s→a→c→t at $4+1+3$ and misses the cheaper route into a.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 9,
+           "what": "the direct edge b→t",
+           "why": "s→b→a→c→t costs 1 + 2 + 1 + 3."
+          },
+          {
+           "v": 8,
+           "what": "the route s→a→c→t",
+           "why": "a is cheaper through b: 1 + 2 = 3."
+          }
+         ]
         },
         {
          "id": "c161-sp-neg",
@@ -25745,7 +26199,14 @@ const EMBEDDED={
          "src": "cs161/authored:negative-edges",
          "tag": "compute",
          "f": "Dijkstra finalises s, sets a = 2 and b = 3, then finalises a at 2 because 2 < 3. When b is finalised, b→a offers $3-2=1$, but a is already final. It reports 2; the true distance is 1. Answering 1 gives the right answer, which is not what this algorithm outputs.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "the TRUE distance",
+           "why": "Dijkstra finalised a at 2 before it saw b→a."
+          }
+         ]
         },
         {
          "id": "c161-sp-rounds",
@@ -25756,7 +26217,14 @@ const EMBEDDED={
          "src": "cs161/authored:bellman-ford",
          "tag": "compute",
          "f": "The shortest path s→b→a→c→t has 4 edges and the order lists them BACKWARDS, so each round extends it by one: round 1 fixes b, round 2 a, round 3 c, round 4 t (via a provisional 9 and then 8). Answering 1 assumes one sweep carries a distance along the whole path, which happens only when the edges are listed in path order. With 5 vertices the guarantee is $V-1=4$ rounds, and this order needs every one of them: one per edge of the path.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 1,
+           "what": "one sweep along the whole path",
+           "why": "The order lists the path's edges backwards."
+          }
+         ]
         },
         {
          "id": "c161-sp-why",
@@ -26087,7 +26555,14 @@ const EMBEDDED={
          "src": "cs161/authored:interval-scheduling",
          "tag": "compute",
          "f": "Earliest finish first: take $[1,4)$; next to finish among those starting at 4 or later is $[5,7)$; then $[8,11)$; then $[12,16)$. Four. Answering 3 usually comes from earliest-start-first, which grabs $[0,6)$ and blocks two others.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "earliest START first",
+           "why": "Earliest FINISH first is the optimal rule."
+          }
+         ]
         },
         {
          "id": "c161-gr-shortest",
@@ -26098,7 +26573,14 @@ const EMBEDDED={
          "src": "cs161/authored:interval-scheduling",
          "tag": "compute",
          "f": "$[4,7)$ is shortest, and it overlaps both others, so the rule stops at 1. Earliest finish takes $[0,5)$ and $[6,11)$: 2. Answering 2 reports the optimum, not what this rule does: a short interval can sit across two long compatible ones.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "the optimum, not this rule",
+           "why": "Shortest-first takes [4, 7), which blocks both others."
+          }
+         ]
         },
         {
          "id": "c161-gr-huffman",
@@ -26108,8 +26590,25 @@ const EMBEDDED={
          "tol": 0.5,
          "src": "cs161/authored:huffman",
          "tag": "compute",
-         "f": "Merge the two smallest each time: $5+9=14$, $12+13=25$, $14+16=30$, $25+30=55$, $45+55=100$. Each merge adds a bit to every symbol beneath it, so the total is the sum of merged weights: $14+25+30+55+100=224$. A fixed 3-bit code needs 300. Answering 100 forgets that the root merge counts too: the sum of the others is 124.",
-         "unit": ""
+         "f": "Merge the two smallest each time: $5+9=14$, $12+13=25$, $14+16=30$, $25+30=55$, $45+55=100$. Each merge adds a bit to every symbol beneath it, so the total is the sum of merged weights: $14+25+30+55+100=224$. A fixed 3-bit code needs 300. Answering 124 forgets the root merge, which adds a bit to all 100 characters; answering 100 counts the root merge alone.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 300,
+           "what": "a fixed 3-bit code",
+           "why": "Huffman's total is the sum of the merged weights."
+          },
+          {
+           "v": 124,
+           "what": "the total without the root merge",
+           "why": "The root merge adds a bit to all 100 characters."
+          },
+          {
+           "v": 100,
+           "what": "the root merge alone",
+           "why": "Add every merged weight: 14 + 25 + 30 + 55 + 100."
+          }
+         ]
         },
         {
          "id": "c161-gr-exchange",
@@ -26315,7 +26814,14 @@ const EMBEDDED={
          "src": "cs161/authored:kruskal",
          "tag": "compute",
          "f": "Kruskal in order: A–C 1, B–C 2, D–E 2, E–F 3 all join components. A–B 4 would close a cycle, skip. B–D 5 joins $\\{A,B,C\\}$ to $\\{D,E,F\\}$. Five edges for six vertices: $1+2+2+3+5=13$. Answering 12 typically takes A–B 4 and misses that it closes a cycle.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 12,
+           "what": "A–B 4 taken, which closes a cycle",
+           "why": "A, B, C are already joined: take B–D 5."
+          }
+         ]
         },
         {
          "id": "c161-mst-prim4",
@@ -26326,7 +26832,14 @@ const EMBEDDED={
          "src": "cs161/authored:prim",
          "tag": "compute",
          "f": "Prim adds A–C 1, then C–B 2 (the lightest edge leaving $\\{A,C\\}$), then B–D 5 (the lightest leaving $\\{A,B,C\\}$, since D–E is not yet reachable), then D–E 2, then E–F 3. Fourth: 2. Answering 3 gives Kruskal's fourth edge, E–F. Same tree, different order.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "Kruskal's fourth edge",
+           "why": "Prim grows one tree from A: its fourth edge is D–E."
+          }
+         ]
         },
         {
          "id": "c161-mst-true",
@@ -26748,7 +27261,19 @@ const EMBEDDED={
          "src": "cs161/authored:lcs",
          "tag": "compute",
          "f": "Fill $L[i][j]$ row by row; the bottom-right cell is 4. One witness is BCBA (B, C, B, A appear in order in both). Answering 3 often comes from matching a common SUBSTRING, which must be contiguous: the longest of those (AB, BD) has length 2, and greedy left-to-right matching tends to stall at 3.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "a greedy left-to-right match",
+           "why": "Fill the DP table: BCBA has length 4."
+          },
+          {
+           "v": 2,
+           "what": "the longest common SUBSTRING",
+           "why": "A subsequence need not be contiguous."
+          }
+         ]
         },
         {
          "id": "c161-dp-edit",
@@ -26759,7 +27284,19 @@ const EMBEDDED={
          "src": "cs161/authored:edit-distance",
          "tag": "compute",
          "f": "Substitute k→s, substitute e→i, insert g at the end: 3. The prefix table's bottom-right cell confirms nothing shorter exists. Answering 2 counts only the substitutions; answering 7 rebuilds the word from scratch.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 2,
+           "what": "the substitutions alone",
+           "why": "sitting is one letter longer: insert g."
+          },
+          {
+           "v": 7,
+           "what": "the word rebuilt from scratch",
+           "why": "Two substitutions and one insertion suffice."
+          }
+         ]
         },
         {
          "id": "c161-dp-stairs",
@@ -26770,7 +27307,14 @@ const EMBEDDED={
          "src": "cs161/authored:dp-counting",
          "tag": "compute",
          "f": "The last step is 1 or 2, so $W(n)=W(n-1)+W(n-2)$ with $W(1)=1$, $W(2)=2$: $1,2,3,5,8,13,21,34,55,89$. Answering 55 is off by one in the base case ($W(0)=0$ instead of 1). Answering $2^{10}$ allows every sequence of ten choices regardless of total.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 55,
+           "what": "the base case W(0) = 0",
+           "why": "There is one way to climb zero stairs: W(0) = 1."
+          }
+         ]
         },
         {
          "id": "c161-dp-when",
@@ -26900,7 +27444,14 @@ const EMBEDDED={
          "src": "cs161/authored:knapsack",
          "tag": "compute",
          "f": "$(3,4)+(4,5)$ fills the capacity for 9. The alternatives: $(5,7)+(1,1)=8$ with one unit spare, $(1,1)+(3,4)=5$, and so on. Answering 8 is greedy by value per weight: it grabs $(5,7)$ first (ratio 1.4) and then only $(1,1)$ fits.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 8,
+           "what": "greedy by value per weight",
+           "why": "(3, 4) + (4, 5) fills the capacity for 9."
+          }
+         ]
         },
         {
          "id": "c161-ks-frac",
@@ -26911,7 +27462,19 @@ const EMBEDDED={
          "src": "cs161/authored:knapsack",
          "tag": "compute",
          "f": "Greedy by ratio is optimal here. Take $(5,7)$ (ratio 1.4), then $(3,4)$ (ratio 1.33) only to the 2 units left: $\\frac23\\cdot4$. Total $7+2.667=9.667$. Answering 9 is the 0/1 answer; answering 9.5 fills the gap with $(4,5)$ at ratio 1.25 instead.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 9,
+           "what": "the 0/1 answer",
+           "why": "Fractions are allowed: fill the gap by ratio."
+          },
+          {
+           "v": 9.5,
+           "what": "the gap filled at ratio 1.25",
+           "why": "(3, 4) has the better ratio, 1.33."
+          }
+         ]
         },
         {
          "id": "c161-ks-coins",
@@ -26922,7 +27485,14 @@ const EMBEDDED={
          "src": "cs161/authored:coin-change",
          "tag": "compute",
          "f": "$3+3$. The DP $C(x)=1+\\min_c C(x-c)$ gives $C(6)=1+\\min(C(5),C(3),C(2))=1+\\min(2,1,2)=2$. Answering 3 is greedy: take the biggest coin, 4, then $1+1$.",
-         "unit": ""
+         "unit": "",
+         "traps": [
+          {
+           "v": 3,
+           "what": "greedy, 4 then 1 + 1",
+           "why": "3 + 3 uses only two coins."
+          }
+         ]
         },
         {
          "id": "c161-ks-pseudo",
