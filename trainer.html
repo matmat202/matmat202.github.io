@@ -6526,6 +6526,13 @@ function answer(q,a){
       const k="t"+sl.trap; it.miss[k] = (it.miss[k]||0) + 1; missN=it.miss[k]; save();
     }
   }
+  /* AN ARGUMENT THAT BREAKS AT THE SAME STEP. An order item has no options, but its feedback
+     already names where the sequence first goes wrong, and breaking at that step again is
+     the same returned-to belief: keyed 's'+index of the first misplaced step. */
+  if(!ok && od && od.firstWrong>=0){
+    const it=S.items[q.id]; it.miss = it.miss || {};
+    const k="s"+od.firstWrong; it.miss[k] = (it.miss[k]||0) + 1; missN=it.miss[k]; save();
+  }
   entry.missN = missN;             // read by the results review, which an exam holds back to
   /* THE PREDICTION, SCORED. Read once, here, from a value set before any of this ran --
      which is the entire reason the control sits above the options rather than beside the
@@ -6620,7 +6627,7 @@ function answer(q,a){
        would never have chosen to revise.</div>` : "";
   document.getElementById("fb").innerHTML=
     `${cocky}${again}${entry.why?`<p class="src" id="whysaid">You said: “${esc(entry.why)}”</p>`:""}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
-     ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${esc(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
+     ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${tex(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
      <div class="src">source: ${esc(q.src)}</div>
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
      ${extra?`<p class="missread"><button class="link" id="extraq">Try another from ${tex(extra.l.name)}</button></p>`:""}
@@ -7206,7 +7213,7 @@ function resultsView(){
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        ${x.ok?"":againLine(x.missN)}
        ${noteOf(x.q.id)?`<p class="src mynote">${noteLine(noteOf(x.q.id))}</p>`:""}
-       ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${esc(sess.from[x.q.id].where)}</div>`:""}
+       ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${tex(sess.from[x.q.id].where)}</div>`:""}
        <div class="src">${sess.exam?`Question ${k+1}${typeof x.ms==="number"?` · ${esc(fmtDur(x.ms))}`:""} · `:""}source: ${esc(x.q.src)}</div>
        ${x.ok?`<div class="rowbtns">${guessBtn(x,"guess-"+k)}</div>`:""}
      </div>`).join("") || `<div class="card">Nothing missed.</div>`}
@@ -7623,6 +7630,12 @@ function missView(){
     if(r.q.kind==="mcq"){
       for(const [n,count] of Object.entries(it.miss))
         rows.push({q:r.q, c:r.c, where:r.where, n:+n, count, opt:r.q.options[+n]});
+    } else if(r.q.kind==="order"){
+      for(const [k,count] of Object.entries(it.miss)){
+        const m=/^s(\d+)$/.exec(k); if(!m) continue;
+        const st=(r.q.steps||[])[+m[1]];
+        rows.push({q:r.q, c:r.c, where:r.where, n:k, count, opt:st===undefined?null:{step:st, at:+m[1]}, broke:true});
+      }
     } else if(r.q.kind==="num"){
       /* 't'+index keys from answer(); a key whose trap the content no longer has drops
          out at the opt filter below, as a stale option index does. */
@@ -7646,12 +7659,13 @@ function missView(){
    <p class="sub">Ranked by how often you chose the same wrong answer — a distractor you
      return to is a belief, not a slip.</p>
    ${drill.length?`<div class="rowbtns" style="margin-bottom:14px">
-       <button class="primary" id="miss-go">Practise these ${drill.length} question${drill.length===1?"":"s"}</button><button id="miss-print">Print these</button></div>`:""}
+       <button class="primary" id="miss-go">${drill.length===1?"Practise this question":`Practise these ${drill.length} questions`}</button><button id="miss-print">Print these</button></div>`:""}
    ${top.length?top.map(r=>`
      <div class="card">
-       <div class="src">${esc(r.where)} · ${r.trap?"typed":"chosen"} ${r.count}&times;</div>
+       <div class="src">${tex(r.where)} · ${r.broke?"broke here":r.trap?"typed":"chosen"} ${r.count}&times;</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
-       ${r.trap?`<div class="fb wrong"><b>You typed ${esc(String(r.opt.v))}:</b> ${tex(r.opt.what)}. ${tex(r.opt.why)}</div>
+       ${r.broke?`<div class="fb wrong"><b>Your order broke at step ${r.opt.at+1}.</b> This belongs there: ${tex(r.opt.step)}</div>`
+       :r.trap?`<div class="fb wrong"><b>You typed ${esc(String(r.opt.v))}:</b> ${tex(r.opt.what)}. ${tex(r.opt.why)}</div>
        <div class="fb right"><b>The answer:</b> ${esc(String(r.q.answer))}</div>`
        :`<div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
        <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>`}
@@ -7839,7 +7853,7 @@ function reportsView(){
      schedule; they are a list for fixing the questions.</p>
    ${rows.length ? `<div class="rowbtns" style="margin-bottom:14px"><button class="primary" id="rep-copy">Copy them as text</button></div>` : ""}
    ${rows.length ? rows.map((x, n) => `
-     <div class="card"><div class="src">${esc(x.where)}</div>
+     <div class="card"><div class="src">${tex(x.where)}</div>
        <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
        <p class="src"><b>${esc(reportReason(x.rep.r))}</b>${x.rep.note ? ` — “${esc(x.rep.note)}”` : ""}</p>
        <div class="rowbtns"><button data-rask="${n}">Ask it again</button><button data-roff="${n}">Withdraw</button></div>
@@ -7887,7 +7901,7 @@ function notesView(){
    ${rows.length ? `<div class="rowbtns" style="margin-bottom:14px"><button class="primary" id="note-copy">Copy them as text</button>
        <button id="note-print">Print them as a worksheet</button></div>` : ""}
    ${rows.length ? rows.map((x, n) => `
-     <div class="card"><div class="src">${esc(x.where)}</div>
+     <div class="card"><div class="src">${tex(x.where)}</div>
        <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
        <div class="fb mynote">${noteLine(x.note)}</div>
        <div class="rowbtns"><button data-noff="${n}">Remove</button></div>
@@ -7918,7 +7932,7 @@ function shakyView(){
        <button class="primary" id="shaky-go">Review these (${Math.min(rows.length,revLen())})</button></div>`:""}
    ${rows.length?rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">?</span>
-       <div class="src">${esc(r.where)}</div>
+       <div class="src">${tex(r.where)}</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
      </div>`).join(""):`<div class="card">Nothing flagged. After a right answer, press
        “I guessed” when you could not have said why.</div>`}
@@ -7981,7 +7995,7 @@ function calibView(){
        <button class="primary" id="cal-go">Review these (${Math.min(rows.length,revLen())})</button></div>`:""}
    ${rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">!</span>
-       <div class="src">${esc(r.where)}</div>
+       <div class="src">${tex(r.where)}</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
      </div>`).join("")}
    <div class="rowbtns">${recTotal()?'<button id="cal-which">Which course is this?</button>':""}<button id="cal-back">Back</button></div>`;
