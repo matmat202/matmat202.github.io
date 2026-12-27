@@ -117,7 +117,7 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 .wd-steps{margin:8px 0 12px;padding-left:22px;line-height:1.55}
 .wd-steps li{margin:0 0 6px;opacity:.72}
 .wd-steps li.wd-mark{opacity:1;background:rgba(127,127,127,.14);border-radius:4px;padding:2px 6px;margin-left:-6px}
-.sl-miss{margin:6px 0 0;padding-left:20px;line-height:1.6}
+.sl-miss,.wd-miss{margin:6px 0 0;padding-left:20px;line-height:1.6}
 .sl-fixed{margin:8px 0 10px;padding-left:22px;line-height:1.55}
 .sl-fixed li{margin:0 0 4px}
 .sl-fixed li.wd-mark{background:rgba(127,127,127,.14);border-radius:4px;padding:2px 6px;margin-left:-6px}
@@ -5271,7 +5271,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5282,6 +5282,7 @@ function adoptMerged(merged){
   S.notes = reportMerge(merged.notes || {}, keepNotes);
   S.recall = recallMerge(merged.recall || {}, keepRecall);
   S.slip = recallMerge(merged.slip || {}, keepSlip);
+  S.wlast = recallMerge(merged.wlast || {}, keepW);
   save();
 }
 
@@ -5677,7 +5678,7 @@ function home(){
      <button id="go-exams">Practice exams</button>
      ${unseenDecks()?`<button id="go-lesson">Lessons (${unseenDecks()} new)</button>`:""}
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
-     ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})</button>`:""}
+     ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})${warrantLastMissed(C).length?` · ${warrantLastMissed(C).length} missed last time`:""}</button>`:""}
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -7219,13 +7220,21 @@ function wireWarrant(q, entry){
 function warrantItems(c){
   const qs=[];
   for(const u of (c?c.units:[])) for(const l of u.lessons) for(const q of l.items)
-    if(q.kind==="order" && q.why && (q.steps||[])[q.why.step]!==undefined) qs.push({q, where:l.name});
+    if(q.kind==="order" && q.why && (q.steps||[])[q.why.step]!==undefined) qs.push({q, where:l.name, u:u.id, l:l.id});
   const wm=q=>{ const m=(S.items[q.id]||{}).miss||{}; let n=0; for(const k in m) if(/^w\d+$/.test(k)) n=Math.max(n,m[k]); return n; };
-  return qs.map((x,k)=>({...x, k, m:wm(x.q)})).sort((a,b)=>b.m-a.m || a.k-b.k);
+  /* tier: 0 = missed the LAST time it was asked here, 1 = never asked here, 2 = justified last
+     time. Most-missed-ever alone kept a warrant you have since fixed at the front for good. */
+  const tier=q=>{ const r=warrantLast(q.id); return !r?1:r.ok?2:0; };
+  return qs.map((x,k)=>({...x, k, m:wm(x.q), t:tier(x.q)})).sort((a,b)=>a.t-b.t || b.m-a.m || a.k-b.k);
 }
-function warrantsStart(){
-  const xs=warrantItems(C);
-  return {name:"warrants", ids:xs.map(x=>x.q.id), i:0, picks:{}, perm:{}};
+/* THE LAST RESULT, PER WARRANT -- the same shape and merge as S.slip: {ts, ok} under S.wlast[item
+   id], newest wins. DEVICE-LOCAL, carried over a sync merge by adoptMerged. */
+function warrantLast(id){ return (S.wlast || {})[id] || null; }
+function warrantLastMissed(c){ return warrantItems(c).filter(x => { const r = warrantLast(x.q.id); return !!r && !r.ok; }).map(x => x.q.id); }
+/* only: the ids to re-run (the summary's "Retry the N missed"), dealt in the same tier order. */
+function warrantsStart(only){
+  const keep=only?new Set(only):null;
+  return {name:"warrants", ids:warrantItems(C).map(x=>x.q.id).filter(id=>!keep||keep.has(id)), i:0, picks:{}, perm:{}};
 }
 function warrantsView(){
   const all=warrantItems(C), by=new Map(all.map(x=>[x.q.id,x]));
@@ -7234,13 +7243,18 @@ function warrantsView(){
   const back='<button id="wd-back">Back</button>';
   if(view.i>=n){
     const right=ids.filter(id=>view.picks[id]===by.get(id).q.why.answer).length;
-    const wrong=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==by.get(id).q.why.answer);
+    const wrong=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==by.get(id).q.why.answer), missed=wrong.length;
     el.innerHTML=`<h1>Justify the steps</h1>
       <div class="card wd-sum"><p class="sh-q"><b>${right} of ${n}</b> steps justified.</p>
       <p class="src">${wrong.length?`${wrong.length===1?"The one":"The "+wrong.length} you missed ${wrong.length===1?"is":"are"} on &ldquo;What you keep missing&rdquo; and ${wrong.length===1?"comes":"come"} back by tomorrow.`
-        :"Every warrant, with the order handed to you. The exam hands you nothing: rebuilding the order is the other half."}</p></div>
-      <div class="rowbtns"><button class="primary" id="wd-again">Again</button>${back}</div>`;
+        :"Every warrant, with the order handed to you. The exam hands you nothing: rebuilding the order is the other half."}</p>${
+      missed?`<ul class="wd-miss">${slipMissRows(wrong.map(id=>by.get(id))).map(r=>
+        `<li>${tex(r.where)}${r.n>1?` (${r.n} steps)`:""} <button class="link" data-su="${esc(r.u)}" data-sl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>`:""}</div>
+      <div class="rowbtns">${missed?`<button class="primary" id="wd-retry">Retry the ${missed===1?"one":missed} missed</button><button id="wd-again">Again, all ${n}</button>`
+        :`<button class="primary" id="wd-again">Again</button>`}${back}</div>`;
     document.onkeydown=null;
+    { const rt=document.getElementById("wd-retry"); if(rt) rt.onclick=()=>{ view=warrantsStart(wrong); render(); }; }
+    el.querySelectorAll(".wd-miss button[data-sl]").forEach(b=>b.onclick=()=>openLesson(b.dataset.su, b.dataset.sl));
     document.getElementById("wd-again").onclick=()=>{ view=warrantsStart(); render(); };
     document.getElementById("wd-back").onclick=()=>{ view={name:"home"}; render(); };
     return;
@@ -7256,7 +7270,7 @@ function warrantsView(){
       <div class="rowbtns"><button class="primary" id="wd-next">${view.i+1<n?"Next":"See how it went"}</button></div>`;
   }
   el.innerHTML=`<h1>Justify the steps</h1>
-    <p class="sub">${view.i+1} of ${n} · ${tex(x.where)}</p>
+    <p class="sub">${view.i+1} of ${n} · ${tex(x.where)}${!done&&warrantLast(q.id)&&!warrantLast(q.id).ok?' · <span class="sl-was">missed last time</span>':""}</p>
     <div class="card"><p>${tex(q.stem)}</p>
       <ol class="wd-steps">${steps}</ol>
       <p><b>Justify step ${w.step+1}.</b> Which result licenses it?</p>
@@ -7267,6 +7281,8 @@ function warrantsView(){
   const choose=k=>{
     if(view.picks[q.id]!==undefined) return;
     view.picks[q.id]=k;
+    (S.wlast=S.wlast||{})[q.id]={ts:Date.now(), ok:k===w.answer};
+    if(k===w.answer) save();
     if(k!==w.answer){
       const it=S.items[q.id]||(S.items[q.id]={lvl:0,seen:0,right:0,due:0});
       it.miss=it.miss||{}; it.miss["w"+k]=(it.miss["w"+k]||0)+1;
