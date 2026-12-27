@@ -7585,7 +7585,7 @@ function recordSitting(){
     m: Math.round((now - (sess.startedAt || now)) / 6e4), x: !!sess.expired,
     /* per unit, so a later sitting can show a unit's trend. Optional: rows recorded
        before this have none, and sync.py keeps them valid. */
-    u: unitTally().map(e => ({id: e.id, r: e.r, n: e.n})),
+    u: unitTally().map(e => unitSecs(e, {id: e.id, r: e.r, n: e.n})),
     /* per kind of question (item tag), for a kind's trend; optional like u. */
     k: kindExamTally().map(e => ({id: e.tag, r: e.r, n: e.n}))}]);
   save(); syncSoon();
@@ -7763,13 +7763,26 @@ function lastSitLine(){
   if(mine) return `<p class="src" id="lastsit">${esc(mine.name)}: not sat as a practice paper yet.</p>`;
   return "";
 }
+/* PER-UNIT PACE, the topic-level half of "pace across sittings". Each unit entry of a
+   sitting may carry `s`: whole seconds per ANSWERED question of that unit, from the answers'
+   own `ms`. Optional, like `u` itself -- rows from before it have none and sync.py keeps
+   them valid. Unlike the sitting's `m`, this stays honest when the clock ran out: it is
+   time spent on the questions actually answered, not the clock. Absent when the unit had
+   no timed answer, never a guessed 0. */
+function unitSecs(e, out){
+  const where = itemUnits(), a = (sess.answers || []).filter(x => typeof x.ms === "number" && (where[x.q.id] || MIXEDUNIT).id === e.id);
+  if(a.length) out.s = Math.round(a.reduce((t, x) => t + x.ms, 0) / a.length / 1000);
+  return out;
+}
 function unitTrend(h){
   const cur = h[h.length - 1]; if(!cur || !cur.u || !cur.u.length) return "";
   const name = id => id === "_mixed" ? "Interleaved" : ((C.units.find(u => u.id === id) || {}).name || id);
   const lines = [];
   for(const e of cur.u){
     const seq = h.filter(r => r.u).map(r => r.u.find(x => x.id === e.id)).filter(Boolean).slice(-3);
-    if(seq.length > 1) lines.push(`<li>${tex(name(e.id))}: ${seq.map(x => `${x.r}/${x.n}`).join(" → ")}</li>`);
+    const ss = seq.filter(x => typeof x.s === "number");
+    if(seq.length > 1) lines.push(`<li>${tex(name(e.id))}: ${seq.map(x => `${x.r}/${x.n}`).join(" → ")}${
+      ss.length > 1 ? ` · <span class="upace">${ss.map(x => esc(fmtDur(x.s * 1000))).join(" → ")} a question</span>` : ""}</li>`);
   }
   return lines.length ? `<ul class="revisit" id="unittrend">${lines.join("")}</ul>` : "";
 }
