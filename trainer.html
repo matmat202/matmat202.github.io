@@ -117,6 +117,7 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 .wd-steps{margin:8px 0 12px;padding-left:22px;line-height:1.55}
 .wd-steps li{margin:0 0 6px;opacity:.72}
 .wd-steps li.wd-mark{opacity:1;background:rgba(127,127,127,.14);border-radius:4px;padding:2px 6px;margin-left:-6px}
+.sl-miss{margin:6px 0 0;padding-left:20px;line-height:1.6}
 .sl-fixed{margin:8px 0 10px;padding-left:22px;line-height:1.55}
 .sl-fixed li{margin:0 0 4px}
 .sl-fixed li.wd-mark{background:rgba(127,127,127,.14);border-radius:4px;padding:2px 6px;margin-left:-6px}
@@ -7303,8 +7304,15 @@ function warrantsView(){
 function slipItems(c){
   const qs=[];
   for(const u of (c?c.units:[])) for(const l of u.lessons) for(const q of l.items)
-    if(q.kind==="order" && (q.steps||[]).length>=4) qs.push({q, where:l.name});
+    if(q.kind==="order" && (q.steps||[]).length>=4) qs.push({q, where:l.name, u:u.id, l:l.id});
   return qs;
+}
+/* The summary's miss list: one row per LESSON, in the order first missed, so two orders from
+   one lesson read "(2 orders)" rather than the same lesson twice. Each row opens the lesson. */
+function slipMissRows(xs){
+  const rows=[], at=new Map();
+  for(const x of xs){ const k=x.u+":"+x.l; if(at.has(k)) at.get(k).n++; else { const r={u:x.u, l:x.l, where:x.where, n:1}; at.set(k,r); rows.push(r); } }
+  return rows;
 }
 function slipMove(n){
   const ps=[]; for(let k=0;k<n;k++) for(let j=0;j<n;j++) if(Math.abs(j-k)>=2) ps.push([k,j]);
@@ -7326,9 +7334,12 @@ function slipsView(){
     el.innerHTML=`<h1>Spot the slip</h1>
       <div class="card sl-sum"><p class="sh-q"><b>${right} of ${n}</b> slips spotted.</p>
       <p class="src">${missed?`${missed===1?"The order you missed comes":"The "+missed+" orders you missed come"} back by tomorrow.`
-        :"Every misplaced step found. Rebuilding the order from nothing is the harder half: the order questions ask that."}</p></div>
+        :"Every misplaced step found. Rebuilding the order from nothing is the harder half: the order questions ask that."}</p>${
+      missed?`<ul class="sl-miss">${slipMissRows(ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==view.mv[id][1]).map(id=>by.get(id))).map(r=>
+        `<li>${tex(r.where)}${r.n>1?` (${r.n} orders)`:""} <button class="link" data-su="${esc(r.u)}" data-sl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>`:""}</div>
       <div class="rowbtns"><button class="primary" id="sl-again">Again</button>${back}</div>`;
     document.onkeydown=null;
+    el.querySelectorAll(".sl-miss button[data-sl]").forEach(b=>b.onclick=()=>openLesson(b.dataset.su, b.dataset.sl));
     document.getElementById("sl-again").onclick=()=>{ view=slipsStart(); render(); };
     document.getElementById("sl-back").onclick=()=>{ view={name:"home"}; render(); };
     return;
