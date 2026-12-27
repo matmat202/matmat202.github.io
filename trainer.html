@@ -554,15 +554,20 @@ function scheduleDays(lvl){
    says what the scheduler actually wrote, not what the ladder would nominally give. When
    the exam date clamps the gap (scheduleDays < LADDER) it says that too, because "back in
    2 days" for an item you have aced five times looks like a bug otherwise. */
-function returnLine(id){
+function returnLine(id, rid){
   const it=S.items[id]; if(!it||!it.seen||typeof it.due!=="number") return "";
   const days=Math.round((it.due-Date.now())/DAY);
   const when = days<=0 ? "due again <b>today</b>" : days===1 ? "back <b>tomorrow</b>" : `back in <b>${days} days</b>`;
   const rec = it.seen===1 ? "First time you have answered this one" : `Your record on this one: <b>${it.right||0} of ${it.seen}</b> right`;
   const lvl=it.lvl||0, held = days>0 && scheduleDays(lvl) < LADDER[lvl] ? " (held short of your exam date)" : "";
-  return `<p class="src" id="returnline">${rec} · ${when}${held}.</p>`;
+  return `<p class="src${rid?" examreturn":""}" id="${rid||"returnline"}">${rec} · ${when}${held}.</p>`;
 }
-function redrawReturn(id){ const r=document.getElementById("returnline"); if(r) r.outerHTML=returnLine(id); }
+/* An exam holds feedback to the end, so the line above never rendered for a sitting: the
+   whole paper was scheduled and nothing said when any question comes back. The results
+   review now prints it per question (rid "rl-<k>"), after every grade() of the sitting, so
+   it reads the record the sitting wrote -- and the card's own guess toggle redraws its own
+   line, not the live question's. */
+function redrawReturn(id, rid){ const r=document.getElementById(rid||"returnline"); if(r) r.outerHTML=returnLine(id, rid); }
 /* WHAT XP IS, AND THE ONE THING IT MUST NOT BUY.
 
    The LEVEL says what you hold now and decays when you stop reviewing. XP is the other
@@ -7324,9 +7329,9 @@ function guessBtn(e,id){
   return `<button class="guess" id="${id}" aria-pressed="${e.guessed}">${
     e.guessed?"Marked: I guessed (undo)":"I guessed / wasn't sure"}</button>`;
 }
-function wireGuess(e,id){
+function wireGuess(e,id,rid){
   const b=document.getElementById(id); if(!b) return;
-  b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); redrawReturn(e.q.id); };
+  b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id,rid); redrawReturn(e.q.id, rid); };
 }
 function next(){ sess.i++; sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; render(); }
 /* TRY ANOTHER FROM THIS LESSON, right after a miss. A wrong answer already earns a second
@@ -7872,6 +7877,7 @@ function resultsView(){
             : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. ${slipLine(x.q, x.a)}`)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        ${x.ok?"":againLine(x.missN)}
+       ${sess.exam?returnLine(x.q.id, "rl-"+k):""}
        ${noteOf(x.q.id)?`<p class="src mynote">${noteLine(noteOf(x.q.id))}</p>`:""}
        ${sess.cross&&sess.from[x.q.id]?`<div class="src">From ${tex(sess.from[x.q.id].where)}</div>`:""}
        <div class="src">${sess.exam?`Question ${k+1}${typeof x.ms==="number"?` · ${esc(fmtDur(x.ms))}`:""} · `:""}source: ${esc(x.q.src)}</div>
@@ -7890,7 +7896,7 @@ function resultsView(){
   const ug=document.getElementById("unitgo");
   if(ug){ const u=C.units.find(x=>x.id===ug.dataset.ud), its=unitItems(C, ug.dataset.ud, revLen()), t=sess.title;
           ug.onclick=()=>{ stopClock(); startSession(its, `${u.name} — weakest first`, `From ${t}: your weakest unit, its weakest questions first.`, false, "", ""); }; }
-  if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k); });
+  if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k,"rl-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
     const e=revisit[+b.dataset.rv]; stopClock();
