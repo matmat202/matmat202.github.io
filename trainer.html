@@ -8888,7 +8888,21 @@ const EMBEDDED={
          "src": "toolkit/keyidea",
          "tag": "compute",
          "f": "$‖(I-P)Y‖^2\\sim\\sigma^2\\chi^2_{n-\\operatorname{dim}V}$, so $30-4=26$. The residual space is what is left of $ℝ^{30}$ after the model's $4$ dimensions, and because the mean lies in $V$ it cancels from the residual whatever its value.",
-         "unit": ""
+         "unit": "",
+         "alt": [
+          {
+           "stem": "A model says the mean of $Y\\inℝ^{50}$ lies in a subspace $V$ of dimension $6$. With $\\sigma^2$ unknown, how many degrees of freedom does $‖(I-P)Y‖^2/\\sigma^2$ have?",
+           "answer": 44,
+           "f": "$‖(I-P)Y‖^2\\sim\\sigma^2\\chi^2_{n-\\operatorname{dim}V}$, so $50-6=44$. The residual space is what is left of $ℝ^{50}$ after the model's $6$ dimensions, and because the mean lies in $V$ it cancels from the residual whatever its value.",
+           "traps": []
+          },
+          {
+           "stem": "A model says the mean of $Y\\inℝ^{20}$ lies in a subspace $V$ of dimension $3$. With $\\sigma^2$ unknown, how many degrees of freedom does $‖(I-P)Y‖^2/\\sigma^2$ have?",
+           "answer": 17,
+           "f": "$‖(I-P)Y‖^2\\sim\\sigma^2\\chi^2_{n-\\operatorname{dim}V}$, so $20-3=17$. The residual space is what is left of $ℝ^{20}$ after the model's $3$ dimensions, and because the mean lies in $V$ it cancels from the residual whatever its value.",
+           "traps": []
+          }
+         ]
         }
        ],
        "teach": [
@@ -9840,6 +9854,42 @@ const EMBEDDED={
            "what": "the mean of the ratios y_i/x_i",
            "why": "That is the BLUE when Var ε ∝ x², not ∝ x."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Model $y_i=\\beta x_i+\\varepsilon_i$ with $\\operatorname{Var}\\varepsilon_i=\\sigma^2x_i$. A sample has $x=(2,4,5,9)$ and $y=(3,10,8,9)$. What is the BLUE of $\\beta$ (2 dp)?",
+           "answer": 1.5,
+           "f": "Weighted least squares with weights $1/x_i$ gives $\\hat\\beta=\\sum y_i/\\sum x_i=\\bar y/\\bar x=30/20=1.50$ — the ratio estimator's own ratio. Ordinary least squares through the origin, $\\sum x_iy_i/\\sum x_i^2=167/126=1.33$, ignores that the variance grows with $x$; the mean of the ratios $y_i/x_i$, $1.65$, is the BLUE only when $\\operatorname{Var}\\varepsilon_i\\propto x_i^2$.",
+           "traps": [
+            {
+             "v": 1.325397,
+             "what": "ordinary least squares through the origin",
+             "why": "Var ε grows with x, so the BLUE downweights large x: weights 1/x_i."
+            },
+            {
+             "v": 1.65,
+             "what": "the mean of the ratios y_i/x_i",
+             "why": "That is the BLUE when Var ε ∝ x², not ∝ x."
+            }
+           ]
+          },
+          {
+           "stem": "Model $y_i=\\beta x_i+\\varepsilon_i$ with $\\operatorname{Var}\\varepsilon_i=\\sigma^2x_i$. A sample has $x=(1,3,4,6)$ and $y=(5,4,6,9)$. What is the BLUE of $\\beta$ (2 dp)?",
+           "answer": 1.714,
+           "f": "Weighted least squares with weights $1/x_i$ gives $\\hat\\beta=\\sum y_i/\\sum x_i=\\bar y/\\bar x=24/14=1.71$ — the ratio estimator's own ratio. Ordinary least squares through the origin, $\\sum x_iy_i/\\sum x_i^2=95/62=1.53$, ignores that the variance grows with $x$; the mean of the ratios $y_i/x_i$, $2.33$, is the BLUE only when $\\operatorname{Var}\\varepsilon_i\\propto x_i^2$.",
+           "traps": [
+            {
+             "v": 1.532258,
+             "what": "ordinary least squares through the origin",
+             "why": "Var ε grows with x, so the BLUE downweights large x: weights 1/x_i."
+            },
+            {
+             "v": 2.333333,
+             "what": "the mean of the ratios y_i/x_i",
+             "why": "That is the BLUE when Var ε ∝ x², not ∝ x."
+            }
+           ]
+          }
          ]
         },
         {
@@ -10448,6 +10498,32 @@ const EMBEDDED={
            "what": "the plug-in MLE e^(−X̄)",
            "why": "It is biased for e^(−λ); the UMVUE is (1 − 1/n)^T."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Poisson sample of size $n=3$ with $\\sum X_i=3$. What is the UMVUE of $P(X=0)=e^{-\\lambda}$ (3 dp)?",
+           "answer": 0.296,
+           "f": "The UMVUE is $(1-1/n)^T=(2/3)^3=0.296$. The plug-in $e^{-\\bar X}=e^{-1}=0.368$ is the MLE, and it is biased: $E e^{-\\bar X}\\neq e^{-\\lambda}$.",
+           "traps": [
+            {
+             "v": 0.367879,
+             "what": "the plug-in MLE e^(−X̄)",
+             "why": "It is biased for e^(−λ); the UMVUE is (1 − 1/n)^T."
+            }
+           ]
+          },
+          {
+           "stem": "Poisson sample of size $n=10$ with $\\sum X_i=5$. What is the UMVUE of $P(X=0)=e^{-\\lambda}$ (3 dp)?",
+           "answer": 0.59,
+           "f": "The UMVUE is $(1-1/n)^T=(9/10)^5=0.590$. The plug-in $e^{-\\bar X}=e^{-0.5}=0.607$ is the MLE, and it is biased: $E e^{-\\bar X}\\neq e^{-\\lambda}$.",
+           "traps": [
+            {
+             "v": 0.606531,
+             "what": "the plug-in MLE e^(−X̄)",
+             "why": "It is biased for e^(−λ); the UMVUE is (1 − 1/n)^T."
+            }
+           ]
+          }
          ]
         },
         {
@@ -10922,7 +10998,21 @@ const EMBEDDED={
          "src": "testing/derive",
          "tag": "compute",
          "f": "$c=\\theta_0+z_{0.95}\\sigma/\\sqrt n=100+1.645\\cdot15/6=104.11$. No alternative appears anywhere in this calculation, which is the point: size alone fixes $c$.",
-         "unit": ""
+         "unit": "",
+         "alt": [
+          {
+           "stem": "$X_i\\sim N(\\theta,10^2)$, $n=25$, testing $\\theta_0=50$ against $\\theta>50$ at $\\alpha=0.05$. What is the cutoff $c$ for $\\bar X$ (2 dp)?",
+           "answer": 53.29,
+           "f": "$c=\\theta_0+z_{0.95}\\sigma/\\sqrt n=50+1.645\\cdot10/5=53.29$. No alternative appears anywhere in this calculation, which is the point: size alone fixes $c$.",
+           "traps": []
+          },
+          {
+           "stem": "$X_i\\sim N(\\theta,12^2)$, $n=16$, testing $\\theta_0=80$ against $\\theta>80$ at $\\alpha=0.05$. What is the cutoff $c$ for $\\bar X$ (2 dp)?",
+           "answer": 84.94,
+           "f": "$c=\\theta_0+z_{0.95}\\sigma/\\sqrt n=80+1.645\\cdot12/4=84.94$. No alternative appears anywhere in this calculation, which is the point: size alone fixes $c$.",
+           "traps": []
+          }
+         ]
         },
         {
          "id": "ht-discrete-conservative",
@@ -11205,6 +11295,42 @@ const EMBEDDED={
            "v": 18.256,
            "what": "s, not s/√n",
            "why": "The test standardises the MEAN, whose SE is s/√n."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "$X_1,\\dots,X_{16}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=20$ and $s=6$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{15;0.975}\\approx2.131$.",
+           "answer": 23.197,
+           "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{15;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=20\\pm2.131\\cdot1.5$, and its top is $23.20$: the confidence interval IS the set of nulls the test does not reject. Answering $22.94$ uses $z=1.96$ although $\\sigma$ was estimated; answering $32.79$ uses $s$ itself, not the SE $s/\\sqrt n$.",
+           "traps": [
+            {
+             "v": 22.94,
+             "what": "z instead of t",
+             "why": "σ was estimated, so the t quantile with 15 df applies."
+            },
+            {
+             "v": 32.786,
+             "what": "s, not s/√n",
+             "why": "The test standardises the MEAN, whose SE is s/√n."
+            }
+           ]
+          },
+          {
+           "stem": "$X_1,\\dots,X_{36}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=50$ and $s=9$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{35;0.975}\\approx2.030$.",
+           "answer": 53.045,
+           "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{35;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=50\\pm2.030\\cdot1.5$, and its top is $53.05$: the confidence interval IS the set of nulls the test does not reject. Answering $52.94$ uses $z=1.96$ although $\\sigma$ was estimated; answering $68.27$ uses $s$ itself, not the SE $s/\\sqrt n$.",
+           "traps": [
+            {
+             "v": 52.94,
+             "what": "z instead of t",
+             "why": "σ was estimated, so the t quantile with 35 df applies."
+            },
+            {
+             "v": 68.27,
+             "what": "s, not s/√n",
+             "why": "The test standardises the MEAN, whose SE is s/√n."
+            }
+           ]
           }
          ]
         }
@@ -11654,6 +11780,32 @@ const EMBEDDED={
            "what": "the independent-samples variance",
            "why": "The pairs are correlated, so −2ρσ_Xσ_Y belongs in it."
           }
+         ],
+         "alt": [
+          {
+           "stem": "$\\sigma_X=\\sigma_Y=3$, the pairs have correlation $\\rho=0.6$, and $n=12$. What is $\\operatorname{Var}\\bar D$?",
+           "answer": 0.6,
+           "f": "$\\operatorname{Var}\\bar D=\\frac{\\sigma_X^2+\\sigma_Y^2-2\\rho\\sigma_X\\sigma_Y}{n}=\\frac{9+9-10.8}{12}=0.6$. Analysing the same data as two independent samples uses $\\frac{9+9}{12}=1.5$: the positive correlation shrinks the variance, and that is the whole case for pairing.",
+           "traps": [
+            {
+             "v": 1.5,
+             "what": "the independent-samples variance",
+             "why": "The pairs are correlated, so −2ρσ_Xσ_Y belongs in it."
+            }
+           ]
+          },
+          {
+           "stem": "$\\sigma_X=2$, $\\sigma_Y=4$, the pairs have correlation $\\rho=0.25$, and $n=8$. What is $\\operatorname{Var}\\bar D$?",
+           "answer": 2.0,
+           "f": "$\\operatorname{Var}\\bar D=\\frac{\\sigma_X^2+\\sigma_Y^2-2\\rho\\sigma_X\\sigma_Y}{n}=\\frac{4+16-4}{8}=2$. Analysing the same data as two independent samples uses $\\frac{4+16}{8}=2.5$: the positive correlation shrinks the variance, and that is the whole case for pairing.",
+           "traps": [
+            {
+             "v": 2.5,
+             "what": "the independent-samples variance",
+             "why": "The pairs are correlated, so −2ρσ_Xσ_Y belongs in it."
+            }
+           ]
+          }
          ]
         },
         {
@@ -11815,6 +11967,52 @@ const EMBEDDED={
            "v": 1.2,
            "what": "weights n, m instead of n−1, m−1",
            "why": "S_p² divides each sum of squares by its df."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Independent samples of sizes $n=4$ and $m=12$ with TRUE variances $\\sigma_X^2=9$, $\\sigma_Y^2=1$. The pooled $t$ estimates $\\operatorname{Var}(\\bar X-\\bar Y)$ by $S_p^2(1/n+1/m)$. What is its expectation (3 dp)?",
+           "answer": 0.905,
+           "f": "$E S_p^2=\\frac{(n-1)\\sigma_X^2+(m-1)\\sigma_Y^2}{n+m-2}=\\frac{27+11}{14}=2.714$, times $1/4+1/12=0.3333$ gives $0.905$, but the true $\\operatorname{Var}(\\bar X-\\bar Y)=9/4+1/12=2.333$. Pooling weights the variances by sample size, so when the SMALL sample has the LARGE variance the SE is too small and the pooled $t$ over-rejects; $S_X^2/n+S_Y^2/m$ is unbiased for $2.333$. Answering $1.667$ averages $9$ and $1$ equally; $1.000$ weights by $n$ and $m$ instead of $n-1$ and $m-1$.",
+           "traps": [
+            {
+             "v": 2.333333,
+             "what": "the true variance",
+             "why": "The question asks what the POOLED estimator averages to."
+            },
+            {
+             "v": 1.666667,
+             "what": "equal weights on the variances",
+             "why": "S_p² weights by degrees of freedom."
+            },
+            {
+             "v": 1.0,
+             "what": "weights n, m instead of n−1, m−1",
+             "why": "S_p² divides each sum of squares by its df."
+            }
+           ]
+          },
+          {
+           "stem": "Independent samples of sizes $n=6$ and $m=12$ with TRUE variances $\\sigma_X^2=10$, $\\sigma_Y^2=3$. The pooled $t$ estimates $\\operatorname{Var}(\\bar X-\\bar Y)$ by $S_p^2(1/n+1/m)$. What is its expectation (3 dp)?",
+           "answer": 1.297,
+           "f": "$E S_p^2=\\frac{(n-1)\\sigma_X^2+(m-1)\\sigma_Y^2}{n+m-2}=\\frac{50+33}{16}=5.188$, times $1/6+1/12=0.25$ gives $1.297$, but the true $\\operatorname{Var}(\\bar X-\\bar Y)=10/6+3/12=1.917$. Pooling weights the variances by sample size, so when the SMALL sample has the LARGE variance the SE is too small and the pooled $t$ over-rejects; $S_X^2/n+S_Y^2/m$ is unbiased for $1.917$. Answering $1.625$ averages $10$ and $3$ equally; $1.333$ weights by $n$ and $m$ instead of $n-1$ and $m-1$.",
+           "traps": [
+            {
+             "v": 1.916667,
+             "what": "the true variance",
+             "why": "The question asks what the POOLED estimator averages to."
+            },
+            {
+             "v": 1.625,
+             "what": "equal weights on the variances",
+             "why": "S_p² weights by degrees of freedom."
+            },
+            {
+             "v": 1.333333,
+             "what": "weights n, m instead of n−1, m−1",
+             "why": "S_p² divides each sum of squares by its df."
+            }
+           ]
           }
          ]
         },
@@ -15243,6 +15441,42 @@ const EMBEDDED={
            "v": 60.0,
            "what": "nσ², the fresh noise alone",
            "why": "The fitted values carry estimation error too: + σ² tr H = pσ²."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Simple regression (intercept and slope), $n=30$, $\\sigma^2=2$. The training residuals satisfy $E\\|Y-HY\\|^2=(n-p)\\sigma^2=56$. Now draw an independent copy $Y^*$ of the responses at the SAME $x$'s. What is $E\\|Y^*-HY\\|^2$, the squared error of the fitted values on fresh data?",
+           "answer": 64,
+           "f": "$Y^*-HY=\\varepsilon^*-H\\varepsilon$ (the means cancel, since $HX\\beta=X\\beta$), two independent pieces, so $E=\\sigma^2n+\\sigma^2\\operatorname{tr}H=(n+p)\\sigma^2=32\\cdot2=64$. Training SSE has $n-p$; fresh data has $n+p$. The gap $2p\\sigma^2$ is the optimism: $\\hat Y$ was fit to the very noise it is judged on. Answering $56$ repeats the training figure; $60=n\\sigma^2$ forgets the estimation error in $\\hat Y$.",
+           "traps": [
+            {
+             "v": 56.0,
+             "what": "(n − p)σ², the TRAINING residual sum",
+             "why": "On fresh data the fit's own noise adds rather than cancels: n + p."
+            },
+            {
+             "v": 60.0,
+             "what": "nσ², the fresh noise alone",
+             "why": "The fitted values carry estimation error too: + σ² tr H = pσ²."
+            }
+           ]
+          },
+          {
+           "stem": "Simple regression (intercept and slope), $n=15$, $\\sigma^2=4$. The training residuals satisfy $E\\|Y-HY\\|^2=(n-p)\\sigma^2=52$. Now draw an independent copy $Y^*$ of the responses at the SAME $x$'s. What is $E\\|Y^*-HY\\|^2$, the squared error of the fitted values on fresh data?",
+           "answer": 68,
+           "f": "$Y^*-HY=\\varepsilon^*-H\\varepsilon$ (the means cancel, since $HX\\beta=X\\beta$), two independent pieces, so $E=\\sigma^2n+\\sigma^2\\operatorname{tr}H=(n+p)\\sigma^2=17\\cdot4=68$. Training SSE has $n-p$; fresh data has $n+p$. The gap $2p\\sigma^2$ is the optimism: $\\hat Y$ was fit to the very noise it is judged on. Answering $52$ repeats the training figure; $60=n\\sigma^2$ forgets the estimation error in $\\hat Y$.",
+           "traps": [
+            {
+             "v": 52.0,
+             "what": "(n − p)σ², the TRAINING residual sum",
+             "why": "On fresh data the fit's own noise adds rather than cancels: n + p."
+            },
+            {
+             "v": 60.0,
+             "what": "nσ², the fresh noise alone",
+             "why": "The fitted values carry estimation error too: + σ² tr H = pσ²."
+            }
+           ]
           }
          ]
         }
