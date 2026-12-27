@@ -7319,9 +7319,11 @@ function slipMove(n){
   return ps[Math.floor(Math.random()*ps.length)];
 }
 function slipShown(q, mv){ const a=q.steps.map((_,k)=>k); const x=a.splice(mv[0],1)[0]; a.splice(mv[1],0,x); return a; }
-function slipsStart(){
-  const xs=slipItems(C);
-  return {name:"slips", ids:shuffle(xs.map(x=>x.q.id)), i:0, picks:{}, mv:{}};
+/* only: a list of ids to re-run (the summary's "Retry the N missed"), each with a FRESH move --
+   the same move again would test memory of the last card, not proof-reading. */
+function slipsStart(only){
+  const xs=slipItems(C), keep=only?new Set(only):null;
+  return {name:"slips", ids:shuffle(xs.map(x=>x.q.id).filter(id=>!keep||keep.has(id))), i:0, picks:{}, mv:{}};
 }
 function slipsView(){
   const all=slipItems(C), by=new Map(all.map(x=>[x.q.id,x]));
@@ -7330,15 +7332,17 @@ function slipsView(){
   const back='<button id="sl-back">Back</button>';
   if(view.i>=n){
     const right=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]===view.mv[id][1]).length;
-    const missed=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==view.mv[id][1]).length;
+    const missIds=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==view.mv[id][1]), missed=missIds.length;
     el.innerHTML=`<h1>Spot the slip</h1>
       <div class="card sl-sum"><p class="sh-q"><b>${right} of ${n}</b> slips spotted.</p>
       <p class="src">${missed?`${missed===1?"The order you missed comes":"The "+missed+" orders you missed come"} back by tomorrow.`
         :"Every misplaced step found. Rebuilding the order from nothing is the harder half: the order questions ask that."}</p>${
-      missed?`<ul class="sl-miss">${slipMissRows(ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==view.mv[id][1]).map(id=>by.get(id))).map(r=>
+      missed?`<ul class="sl-miss">${slipMissRows(missIds.map(id=>by.get(id))).map(r=>
         `<li>${tex(r.where)}${r.n>1?` (${r.n} orders)`:""} <button class="link" data-su="${esc(r.u)}" data-sl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>`:""}</div>
-      <div class="rowbtns"><button class="primary" id="sl-again">Again</button>${back}</div>`;
+      <div class="rowbtns">${missed?`<button class="primary" id="sl-retry">Retry the ${missed===1?"one":missed} missed</button><button id="sl-again">Again, all ${n}</button>`
+        :`<button class="primary" id="sl-again">Again</button>`}${back}</div>`;
     document.onkeydown=null;
+    { const rt=document.getElementById("sl-retry"); if(rt) rt.onclick=()=>{ view=slipsStart(missIds); render(); }; }
     el.querySelectorAll(".sl-miss button[data-sl]").forEach(b=>b.onclick=()=>openLesson(b.dataset.su, b.dataset.sl));
     document.getElementById("sl-again").onclick=()=>{ view=slipsStart(); render(); };
     document.getElementById("sl-back").onclick=()=>{ view={name:"home"}; render(); };
