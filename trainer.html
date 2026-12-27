@@ -110,6 +110,7 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 .mm-c.mm-none{border-style:dashed}
 .mm-key .mm-c{width:14px;height:14px;cursor:default;margin:0 2px 0 8px}
 .mm-key .mm-c:first-child{margin-left:0}
+.mt-spark{display:block;max-width:100%;height:auto;margin:2px 0}
 @media (max-width:420px){.mm-row{grid-template-columns:1fr;gap:2px;margin-bottom:8px}}
 .sh-list{margin:0;padding-left:18px;line-height:1.55}
 .sh-list li{margin:0 0 10px}
@@ -475,7 +476,10 @@ const DEFAULTS = () => ({items:{}, xp:0, days:[], lastSeen:null, read:{}, exam:{
                          examHist:{},
                          /* WRITE WHAT YOU REMEMBER, by "<course>:<unit>": {ts, k, n, miss}.
                             The last self-check only, never the typed text. */
-                         recall:{}});
+                         recall:{},
+                         /* MASTERY OVER TIME, by course id: [{d, t, m, u}] oldest first, one
+                            row per local calendar day, the newest MHIST_MAX kept. See noteMastery. */
+                         mhist:{}});
 let S = load();
 /* DEFAULTS IS THE ONLY PLACE THESE ARE NAMED, and a stored blob is MERGED over it rather
    than returned as-is. The previous version returned the stored object untouched, so a
@@ -586,13 +590,14 @@ function grade(id, ok, partial){
   syncSoon();                    // best-effort; never blocks the answer being recorded
   const d=new Date().toISOString().slice(0,10);
   if(!S.days.includes(d)) S.days.push(d);
+  noteMastery(C);
   save();
 }
 /* Mastery DECAYS. An item past its due date counts fractionally, reaching zero a full
    interval later. "Did you once get it" is not the question the exam asks. */
-function strength(id){
+function strength(id, at = Date.now()){
   const it=S.items[id]; if(!it||!it.lvl) return 0;
-  const over = Date.now() - it.due;
+  const over = at - it.due;
   if(over<=0) return it.lvl/(LADDER.length-1);
   const win = Math.max(LADDER[it.lvl],1)*DAY;
   return Math.max(0, (1-over/win)) * it.lvl/(LADDER.length-1);
@@ -915,6 +920,76 @@ function masteryMap(c){
       <span class="mm-c" aria-hidden="true"><i style="opacity:1"></i></span> strong · tap one to open it</p>
   </div>`;
 }
+/* MASTERY OVER TIME. The map above is a snapshot; this is its series. Once per local day
+   (re-written through the day, so a row holds that day's LAST reading) the course's
+   item-weighted mastery and each unit's are stored per course in S.mhist; the trend card
+   compares today with the newest row at least TREND_SPAN days old (else the oldest).
+   WHY THIS IS NOT THE REJECTED "per-kind trend across days" (FEATURES.md, 12-26): that was
+   PRACTICE ACCURACY, the share right of whatever the scheduler chose to surface that day,
+   so it moves with the scheduler's choice of question. This is a different number: the
+   strength() of EVERY item in the course, asked or not, on the scheduler's own decay
+   model -- a slip here is items going overdue, which is exactly the forgetting the map
+   shows, just over time. What it is NOT: an independent measure. It is the app's own
+   estimate; the fair one is still the practice-exam history. It starts EMPTY (nothing is
+   reconstructed from item records, which keep no history) and says nothing until it holds
+   two different days. Rows: {d: "YYYY-MM-DD", t: ms written, m: 0..1, u: {unitId: 0..1}}. */
+const MHIST_MAX = 120, TREND_SPAN = 7;
+function localDay(t){ const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+const r3 = x => Math.round(x * 1000) / 1000;
+function noteMastery(c, now = Date.now()){
+  if(!c || !c.units) return;
+  const all = c.units.flatMap(u => u.lessons.flatMap(l => l.items));
+  if(!all.some(q => (S.items[q.id] || {}).seen)) return;      // nothing answered: no reading yet
+  const u = {};
+  for(const un of c.units){ const its = un.lessons.flatMap(l => l.items); if(its.length) u[un.id] = r3(meanStrength(its)); }
+  const row = {d: localDay(now), t: now, m: r3(meanStrength(all)), u};
+  S.mhist = S.mhist || {};
+  const had = (S.mhist[c.id] || []).filter(r => r.d !== row.d);
+  S.mhist[c.id] = mhistRows([...had, row]);
+}
+/* One row per day, NEWER t wins (the later reading saw more of the merged items); a tie in
+   t falls to the larger m so the merge is commutative. Same rule in sync.py. */
+function mhistRows(rows){
+  const by = {};
+  for(const r of rows){ const c = by[r.d]; if(!c || r.t > c.t || (r.t === c.t && r.m > c.m)) by[r.d] = r; }
+  return Object.keys(by).sort().map(d => by[d]).slice(-MHIST_MAX);
+}
+function mhistMerge(a, b){
+  const out = {};
+  for(const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})]))
+    out[k] = mhistRows([...((a || {})[k] || []), ...((b || {})[k] || [])]);
+  return out;
+}
+function dayDiff(a, b){ return Math.round((Date.parse(b + "T12:00:00") - Date.parse(a + "T12:00:00")) / 864e5); }
+function masteryTrend(c, now = Date.now()){
+  const rows = (S.mhist || {})[c.id] || [];
+  if(rows.length < 2) return "";
+  const cur = rows[rows.length - 1], today = localDay(now);
+  if(cur.d !== today) return "";      // home() writes today's row first; absent means no answers yet
+  const older = rows.slice(0, -1), span = older.filter(r => dayDiff(r.d, cur.d) >= TREND_SPAN);
+  const base = span.length ? span[span.length - 1] : older[0], days = dayDiff(base.d, cur.d);
+  const pts = x => Math.round(x * 100), dm = pts(cur.m) - pts(base.m);
+  const moved = c.units.map(u => ({u, d: pts((cur.u || {})[u.id] || 0) - pts((base.u || {})[u.id] || 0)}))
+                       .filter(x => x.d !== 0 && u_has(base, x.u.id) && u_has(cur, x.u.id));
+  const up = moved.filter(x => x.d > 0).sort((a, b) => b.d - a.d)[0];
+  const down = moved.filter(x => x.d < 0).sort((a, b) => a.d - b.d)[0];
+  /* Sparkline: the last 30 rows, x by DAY (a gap of a week reads as one), y 0..100%. */
+  const tail = rows.slice(-30), d0 = tail[0].d, span0 = Math.max(1, dayDiff(d0, cur.d)), W = 220, H = 36;
+  const xy = r => [(dayDiff(d0, r.d) / span0 * (W - 4) + 2).toFixed(1), (H - 2 - r.m * (H - 4)).toFixed(1)];
+  const line = tail.map(xy).map(p => p.join(",")).join(" "), last = xy(cur);
+  const word = dm > 0 ? `up ${dm} point${dm === 1 ? "" : "s"}` : dm < 0 ? `down ${-dm} point${dm === -1 ? "" : "s"}` : "unchanged";
+  return `<div class="card mt" id="mtrend"><div class="src">Course mastery over time · the app's own estimate</div>
+    <p style="margin:6px 0"><b>${pts(cur.m)}%</b> today, ${word} since ${days === 1 ? "yesterday" : `${days} days ago`} (${pts(base.m)}%).</p>
+    <svg class="mt-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img"
+      aria-label="course mastery on ${tail.length} days, from ${pts(tail[0].m)}% to ${pts(cur.m)}%">
+      <polyline points="${line}" fill="none" stroke="var(--key)" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="${last[0]}" cy="${last[1]}" r="3" fill="var(--key)"/></svg>
+    ${up || down ? `<p class="src" style="margin:4px 0 0">${[
+      up ? `Gained most: ${esc(up.u.name)} +${up.d}` : "",
+      down ? `Slipped most: ${esc(down.u.name)} ${down.d} (overdue or missed since; mixed review brings them back)` : ""
+    ].filter(Boolean).join(" · ")}</p>` : ""}</div>`;
+}
+function u_has(r, id){ return !!r.u && Object.prototype.hasOwnProperty.call(r.u, id); }
 /* HOW LONG A LESSON TAKES, shown before you open it, so "one before dinner" is a choice
    rather than a guess. An ESTIMATE from assumed rates, none measured on the user: 180 words
    a minute for prose dense with notation (slower than the ~240 of plain text), 8 s to take
@@ -5169,9 +5244,11 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
+  /* A store that predates mhist returns none; the local series must survive that. */
+  S.mhist = mhistMerge(merged.mhist || {}, keepM);
   if(!merged.at) S.at = keepAt;
   else for(const k in keepAt) S.at[k] = Math.max(S.at[k] | 0, keepAt[k] | 0);
   S.reports = reportMerge(merged.reports || {}, keepRep);
@@ -5334,6 +5411,50 @@ function anchorLine(){
   return `${days} day${days===1?"":"s"} away. Nothing is left longer than `
        + (cap===0 ? "today." : `${cap} day${cap===1?"":"s"}.`);
 }
+/* IF YOU STOPPED TODAY. strength() is a deterministic function of the clock (an item
+   decays from its due date to zero one interval later), so the app's own model can say
+   EXACTLY where the course would stand on the exam morning with no more practice. This is
+   not a prediction of learning -- it assumes nothing is answered from now on, which is the
+   only assumption that needs no rate guessed -- and it is the app's estimate, not a score.
+   It answers "how much of what I hold survives to the exam by itself", and the count of
+   items that lapse to ZERO is the number mixed review exists to change. Exam morning =
+   07:00 local on the date. Shown only for a future date and something already held. */
+function examForecast(c, now = Date.now()){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(examDate(c.id) || "");
+  if(!m) return null;
+  const at = new Date(+m[1], +m[2]-1, +m[3], 7).getTime();
+  if(at <= now) return null;
+  const all = c.units.flatMap(u => u.lessons.flatMap(l => l.items));
+  const held = all.filter(q => strength(q.id, now) > 0);
+  if(!held.length) return null;
+  const mean = t => all.reduce((a, q) => a + strength(q.id, t), 0) / all.length;
+  /* The unit that LOSES the most by then, in points of its own mastery, and its items
+     ordered by what each loses (most first) -- the review that holds the most. A tie in
+     loss keeps course order, as every other drill here does. */
+  let worst = null;
+  for(const u of c.units){
+    const its = u.lessons.flatMap(l => l.items); if(!its.length) continue;
+    const loss = its.map((q, k) => ({q, k, d: strength(q.id, now) - strength(q.id, at)}));
+    const pts = Math.round(loss.reduce((a, x) => a + x.d, 0) / its.length * 100);
+    if(pts > 0 && (!worst || pts > worst.pts))
+      worst = {u, pts, items: loss.filter(x => x.d > 0).sort((a, b) => b.d - a.d || a.k - b.k).map(x => x.q)};
+  }
+  return {now: mean(now), then: mean(at), held: held.length,
+          lapse: held.filter(q => strength(q.id, at) === 0).length, worst};
+}
+function startForecast(){
+  const f = examForecast(C); if(!f || !f.worst) return false;
+  startSession(f.worst.items.slice(0, revLen()), `${f.worst.u.name} — before the exam`,
+    `The items of ${f.worst.u.name} that would lose the most by exam morning, biggest loss first.`, false);
+  return true;
+}
+function examForecastLine(c){
+  const f = examForecast(c); if(!f) return "";
+  const pc = x => Math.round(x * 100);
+  return `<div class="src" id="fcast" style="margin-top:4px">With no more practice, exam morning: mastery <b>${pc(f.then)}%</b> (${pc(f.now)}% now)${
+    f.lapse ? `; ${f.lapse} of the ${f.held} item${f.held === 1 ? "" : "s"} you hold would lapse to nothing` : `; all ${f.held} item${f.held === 1 ? "" : "s"} you hold still count`}.${
+    f.worst ? ` Losing most: ${tex(f.worst.u.name)} (&minus;${f.worst.pts} points). <button class="link" id="go-fcast">Practise it</button>` : ""}</div>`;
+}
 /* ACROSS COURSES. The anchor is per course, so a learner revising two exams saw neither
    from the other's page -- the date that should reorder their week was one click and one
    remembered course away. These read the SAME examDaysOff() the anchor reads, by id,
@@ -5489,6 +5610,7 @@ function firstUnseenDeck(){
   return null;
 }
 function home(){
+  noteMastery(C); save();
   const due = dueItems(allItems()).length;
   el.innerHTML = `
    <h1>${esc(C.course)}</h1>
@@ -5515,6 +5637,7 @@ function home(){
        ${C.exams.map(x=>`<option value="${esc(x.id)}"${examFor(C)===x?" selected":""}>${esc(x.name.replace(/ practice$/i,""))}</option>`).join("")}
      </select>`:""}
      <div class="src" style="margin-top:6px">${esc(anchorLine())}</div>
+     ${examForecastLine(C)}
      ${otherExamsLine()}
    </div>
    ${dueWeekRow()}
@@ -5541,6 +5664,7 @@ function home(){
             value="${esc(findQ)}" style="font:inherit;font-size:16px">
      <div id="find-out" aria-live="polite">${findList(C, findQ)}</div></div>
    ${masteryMap(C)}
+   ${masteryTrend(C)}
    ${kindRow(C)}
    <h2>Units and lessons</h2>
    ${C.units.map(u=>`
@@ -5581,6 +5705,7 @@ function home(){
   };
   document.getElementById("go-mixed").onclick=()=>startMixed();
   { const gw=document.getElementById("go-weak"); if(gw) gw.onclick=()=>startWeak(); }
+  { const gf=document.getElementById("go-fcast"); if(gf) gf.onclick=()=>startForecast(); }
   const gx=document.getElementById("go-cross");
   if(gx) gx.onclick=()=>startCross();
   const gl=document.getElementById("go-lesson");
