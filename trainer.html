@@ -113,6 +113,9 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 @media (max-width:420px){.mm-row{grid-template-columns:1fr;gap:2px;margin-bottom:8px}}
 .sh-list{margin:0;padding-left:18px;line-height:1.55}
 .sh-list li{margin:0 0 10px}
+.wd-steps{margin:8px 0 12px;padding-left:22px;line-height:1.55}
+.wd-steps li{margin:0 0 6px;opacity:.72}
+.wd-steps li.wd-mark{opacity:1;background:rgba(127,127,127,.14);border-radius:4px;padding:2px 6px;margin-left:-6px}
 /* PRINT: paper, light, nothing to press. A deck prints its #print-deck (every slide, filled
    on beforeprint); the reference sheet prints its two lists without the drill. */
 #print-deck{display:none}
@@ -5523,6 +5526,7 @@ function home(){
      <button id="go-exams">Practice exams</button>
      ${unseenDecks()?`<button id="go-lesson">Lessons (${unseenDecks()} new)</button>`:""}
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
+     ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
@@ -5587,6 +5591,7 @@ function home(){
   document.getElementById("go-how").onclick=()=>{view={name:"how"};render();};
   const gkd=document.getElementById("go-kind");
   if(gkd) gkd.onclick=()=>startKind(gkd.dataset.tag);
+  { const gwd=document.getElementById("go-warrants"); if(gwd) gwd.onclick=()=>{ view=warrantsStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
   const gc=document.getElementById("go-courses");
@@ -7033,6 +7038,92 @@ function wireWarrant(q, entry){
       :`<br><br><b>What licenses it:</b> ${tex(w.options[w.answer].t)}. ${tex(w.options[w.answer].f.replace(/^Correct\.\s*/,""))}`}</div>`;
     document.getElementById("nextq").focus();
   });
+}
+/* JUSTIFY THE STEPS, AS A DRILL. A warrant is otherwise reachable only after a RIGHT order,
+   so the hardest half of a derivation was practised only as often as the easier half was
+   passed. This asks every warrant in the course as a standalone question: the whole order
+   is GIVEN, one step is marked, and the question is what licenses it.
+
+   NO SYNTHETIC ITEM IDS. A miss is written to the order item's OWN record under the same
+   'w'+option key wireWarrant uses, so missRows() (which walks locatedItems(), where only
+   real ids live) shows every belief missCount() counts. An item never answered gets the
+   record grade() would have made, {lvl:0,seen:0,right:0,due:0}: due:0 is due already, as
+   an absent record is, so the record changes no schedule by existing.
+
+   NOT GRADED as an answer: the order was not asked, so seen/right/lvl/XP do not move. A
+   wrong warrant does pull the item's due date in to tomorrow at the latest, the knock-back
+   the in-session warrant gives through setGuessed -- an argument you cannot justify is not
+   yet one you can write. Items with a warrant miss on record come first, most-missed first;
+   the rest keep content order. */
+function warrantItems(c){
+  const qs=[];
+  for(const u of (c?c.units:[])) for(const l of u.lessons) for(const q of l.items)
+    if(q.kind==="order" && q.why && (q.steps||[])[q.why.step]!==undefined) qs.push({q, where:l.name});
+  const wm=q=>{ const m=(S.items[q.id]||{}).miss||{}; let n=0; for(const k in m) if(/^w\d+$/.test(k)) n=Math.max(n,m[k]); return n; };
+  return qs.map((x,k)=>({...x, k, m:wm(x.q)})).sort((a,b)=>b.m-a.m || a.k-b.k);
+}
+function warrantsStart(){
+  const xs=warrantItems(C);
+  return {name:"warrants", ids:xs.map(x=>x.q.id), i:0, picks:{}, perm:{}};
+}
+function warrantsView(){
+  const all=warrantItems(C), by=new Map(all.map(x=>[x.q.id,x]));
+  const ids=view.ids.filter(id=>by.has(id)), n=ids.length;
+  if(!n){ view={name:"home"}; return home(); }
+  const back='<button id="wd-back">Back</button>';
+  if(view.i>=n){
+    const right=ids.filter(id=>view.picks[id]===by.get(id).q.why.answer).length;
+    const wrong=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==by.get(id).q.why.answer);
+    el.innerHTML=`<h1>Justify the steps</h1>
+      <div class="card wd-sum"><p class="sh-q"><b>${right} of ${n}</b> steps justified.</p>
+      <p class="src">${wrong.length?`${wrong.length===1?"The one":"The "+wrong.length} you missed ${wrong.length===1?"is":"are"} on &ldquo;What you keep missing&rdquo; and ${wrong.length===1?"comes":"come"} back by tomorrow.`
+        :"Every warrant, with the order handed to you. The exam hands you nothing: rebuilding the order is the other half."}</p></div>
+      <div class="rowbtns"><button class="primary" id="wd-again">Again</button>${back}</div>`;
+    document.onkeydown=null;
+    document.getElementById("wd-again").onclick=()=>{ view=warrantsStart(); render(); };
+    document.getElementById("wd-back").onclick=()=>{ view={name:"home"}; render(); };
+    return;
+  }
+  const x=by.get(ids[view.i]), q=x.q, w=q.why, pick=view.picks[q.id], done=pick!==undefined;
+  const P=view.perm[q.id]||(view.perm[q.id]=shuffle(w.options.map((_,k)=>k)));
+  const steps=q.steps.map((s,k)=>`<li class="${k===w.step?"wd-mark":""}">${k===w.step?"<b>":""}${tex(s)}${k===w.step?"</b>":""}</li>`).join("");
+  let fb="";
+  if(done){
+    const ok=pick===w.answer, cnt=((S.items[q.id]||{}).miss||{})["w"+pick]||0;
+    fb=`${ok?"":againLine(cnt,"wdagain")}<div class="fb ${ok?"right":"wrong"}" style="margin-top:8px">${ok?"<b>Right.</b> ":"<b>Not that one.</b> "}${tex(w.options[pick].f)}${ok?""
+      :`<br><br><b>What licenses it:</b> ${tex(w.options[w.answer].t)}. ${tex(w.options[w.answer].f.replace(/^Correct\.\s*/,""))}`}</div>
+      <div class="rowbtns"><button class="primary" id="wd-next">${view.i+1<n?"Next":"See how it went"}</button></div>`;
+  }
+  el.innerHTML=`<h1>Justify the steps</h1>
+    <p class="sub">${view.i+1} of ${n} · ${tex(x.where)}</p>
+    <div class="card"><p>${tex(q.stem)}</p>
+      <ol class="wd-steps">${steps}</ol>
+      <p><b>Justify step ${w.step+1}.</b> Which result licenses it?</p>
+      <div class="opts" id="wd-opts">${P.map((k,j)=>{ const cls=!done?"":k===w.answer?" right":k===pick?" wrong":"";
+        return `<button class="opt wdopt${cls}" data-w="${k}"${done?" disabled":""}><span class="src">${j+1}</span> ${tex(w.options[k].t)}</button>`; }).join("")}</div>
+      ${fb}</div>
+    <div class="rowbtns">${back}</div>`;
+  const choose=k=>{
+    if(view.picks[q.id]!==undefined) return;
+    view.picks[q.id]=k;
+    if(k!==w.answer){
+      const it=S.items[q.id]||(S.items[q.id]={lvl:0,seen:0,right:0,due:0});
+      it.miss=it.miss||{}; it.miss["w"+k]=(it.miss["w"+k]||0)+1;
+      const soon=Date.now()+DAY; if(!(it.due<=soon)) it.due=soon;
+      save();
+    }
+    render();
+  };
+  el.querySelectorAll("#wd-opts .wdopt").forEach(b=>b.onclick=()=>choose(+b.dataset.w));
+  const nx=document.getElementById("wd-next");
+  const next=()=>{ view.i++; render(); };
+  if(nx){ nx.onclick=next; nx.focus(); }
+  document.getElementById("wd-back").onclick=()=>{ view={name:"home"}; render(); };
+  document.onkeydown=ev=>{
+    if(ev.ctrlKey||ev.metaKey||ev.altKey) return;
+    if(!done && /^[1-9]$/.test(ev.key) && P[+ev.key-1]!==undefined){ ev.preventDefault(); choose(P[+ev.key-1]); }
+    else if(done && ev.key==="Enter" && document.activeElement!==nx){ ev.preventDefault(); next(); }
+  };
 }
 /* THE PREDICTION CONTROL. Optional on purpose: a required tap on every question would
    buy cleaner data by making the thing worse to use, and a prediction given grudgingly to
@@ -8481,6 +8572,7 @@ function renderView(){
   if(view.name==="sheet") return sheetView();
   if(view.name==="match") return matchView();
   if(view.name==="recall") return recallView();
+  if(view.name==="warrants") return warrantsView();
   return home();
 }
 /* capture phase: before every screen's own document.onkeydown */
