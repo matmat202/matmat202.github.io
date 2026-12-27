@@ -5271,7 +5271,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5281,6 +5281,7 @@ function adoptMerged(merged){
   S.reports = reportMerge(merged.reports || {}, keepRep);
   S.notes = reportMerge(merged.notes || {}, keepNotes);
   S.recall = recallMerge(merged.recall || {}, keepRecall);
+  S.slip = recallMerge(merged.slip || {}, keepSlip);
   save();
 }
 
@@ -5677,7 +5678,7 @@ function home(){
      ${unseenDecks()?`<button id="go-lesson">Lessons (${unseenDecks()} new)</button>`:""}
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
      ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})</button>`:""}
-     ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})</button>`:""}
+     ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
@@ -7319,11 +7320,23 @@ function slipMove(n){
   return ps[Math.floor(Math.random()*ps.length)];
 }
 function slipShown(q, mv){ const a=q.steps.map((_,k)=>k); const x=a.splice(mv[0],1)[0]; a.splice(mv[1],0,x); return a; }
+/* THE LAST RESULT, PER ORDER. Each pick stores {ts, ok} under S.slip[item id], newest wins, so
+   "missed last time" means the most recent card for that order, whichever run it was in. A new
+   run deals those first (shuffled among themselves), then orders never tried, then the ones
+   last spotted -- a drill that re-deals at random would bury the slips that need it under the
+   ones already found. Home says how many there are. DEVICE-LOCAL: sync.py keeps only fields it
+   knows, so adoptMerged carries this store over a merge (newest ts per id) rather than losing it. */
+function slipLast(id){ return (S.slip || {})[id] || null; }
+function slipLastMissed(c){ return slipItems(c).map(x => x.q.id).filter(id => { const r = slipLast(id); return !!r && !r.ok; }); }
+function slipDeal(ids){
+  const tier = id => { const r = slipLast(id); return !r ? 1 : r.ok ? 2 : 0; };
+  return [0, 1, 2].flatMap(t => shuffle(ids.filter(id => tier(id) === t)));
+}
 /* only: a list of ids to re-run (the summary's "Retry the N missed"), each with a FRESH move --
    the same move again would test memory of the last card, not proof-reading. */
 function slipsStart(only){
   const xs=slipItems(C), keep=only?new Set(only):null;
-  return {name:"slips", ids:shuffle(xs.map(x=>x.q.id).filter(id=>!keep||keep.has(id))), i:0, picks:{}, mv:{}};
+  return {name:"slips", ids:slipDeal(xs.map(x=>x.q.id).filter(id=>!keep||keep.has(id))), i:0, picks:{}, mv:{}};
 }
 function slipsView(){
   const all=slipItems(C), by=new Map(all.map(x=>[x.q.id,x]));
@@ -7362,7 +7375,7 @@ function slipsView(){
       <div class="rowbtns"><button class="primary" id="sl-next">${view.i+1<n?"Next":"See how it went"}</button></div>`;
   }
   el.innerHTML=`<h1>Spot the slip</h1>
-    <p class="sub">${view.i+1} of ${n} · ${tex(x.where)}</p>
+    <p class="sub">${view.i+1} of ${n} · ${tex(x.where)}${!done&&slipLast(q.id)&&!slipLast(q.id).ok?' · <span class="sl-was">missed last time</span>':""}</p>
     <div class="card"><p>${tex(q.stem)}</p>
       <p><b>One line is out of place.</b> Which?</p>
       <div class="opts" id="sl-opts">${rows}</div>
@@ -7371,6 +7384,8 @@ function slipsView(){
   const choose=t=>{
     if(view.picks[q.id]!==undefined) return;
     view.picks[q.id]=t;
+    (S.slip=S.slip||{})[q.id]={ts:Date.now(), ok:t===mv[1]};
+    if(t===mv[1]) save();
     if(t!==mv[1]){
       const it=S.items[q.id]||(S.items[q.id]={lvl:0,seen:0,right:0,due:0});
       const soon=Date.now()+DAY; if(!(it.due<=soon)) it.due=soon;
