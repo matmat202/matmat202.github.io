@@ -7244,6 +7244,9 @@ function warrantsView(){
   if(view.i>=n){
     const right=ids.filter(id=>view.picks[id]===by.get(id).q.why.answer).length;
     const wrong=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==by.get(id).q.why.answer), missed=wrong.length;
+    /* THE OTHER HALF, ON THE SAME ORDERS. Both drills are keyed by the order item's own id, so a
+       warrant you could not justify hands straight to proof-reading that order, and back. */
+    const slipIds=new Set(slipItems(C).map(x=>x.q.id)), toSl=wrong.filter(id=>slipIds.has(id));
     el.innerHTML=`<h1>Justify the steps</h1>
       <div class="card wd-sum"><p class="sh-q"><b>${right} of ${n}</b> steps justified.</p>
       <p class="src">${wrong.length?`${wrong.length===1?"The one":"The "+wrong.length} you missed ${wrong.length===1?"is":"are"} on &ldquo;What you keep missing&rdquo; and ${wrong.length===1?"comes":"come"} back by tomorrow.`
@@ -7251,8 +7254,9 @@ function warrantsView(){
       missed?`<ul class="wd-miss">${slipMissRows(wrong.map(id=>by.get(id))).map(r=>
         `<li>${tex(r.where)}${r.n>1?` (${r.n} steps)`:""} <button class="link" data-su="${esc(r.u)}" data-sl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>`:""}</div>
       <div class="rowbtns">${missed?`<button class="primary" id="wd-retry">Retry the ${missed===1?"one":missed} missed</button><button id="wd-again">Again, all ${n}</button>`
-        :`<button class="primary" id="wd-again">Again</button>`}${back}</div>`;
+        :`<button class="primary" id="wd-again">Again</button>`}${toSl.length?`<button id="wd-tosl">Spot the slip in ${toSl.length===1?"that order":"those "+toSl.length}</button>`:""}${back}</div>`;
     document.onkeydown=null;
+    { const b=document.getElementById("wd-tosl"); if(b) b.onclick=()=>{ view=slipsStart(toSl); render(); }; }
     { const rt=document.getElementById("wd-retry"); if(rt) rt.onclick=()=>{ view=warrantsStart(wrong); render(); }; }
     el.querySelectorAll(".wd-miss button[data-sl]").forEach(b=>b.onclick=()=>openLesson(b.dataset.su, b.dataset.sl));
     document.getElementById("wd-again").onclick=()=>{ view=warrantsStart(); render(); };
@@ -7362,6 +7366,7 @@ function slipsView(){
   if(view.i>=n){
     const right=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]===view.mv[id][1]).length;
     const missIds=ids.filter(id=>view.picks[id]!==undefined && view.picks[id]!==view.mv[id][1]), missed=missIds.length;
+    const wdIds=new Set(warrantItems(C).map(x=>x.q.id)), toWd=missIds.filter(id=>wdIds.has(id));
     el.innerHTML=`<h1>Spot the slip</h1>
       <div class="card sl-sum"><p class="sh-q"><b>${right} of ${n}</b> slips spotted.</p>
       <p class="src">${missed?`${missed===1?"The order you missed comes":"The "+missed+" orders you missed come"} back by tomorrow.`
@@ -7369,8 +7374,9 @@ function slipsView(){
       missed?`<ul class="sl-miss">${slipMissRows(missIds.map(id=>by.get(id))).map(r=>
         `<li>${tex(r.where)}${r.n>1?` (${r.n} orders)`:""} <button class="link" data-su="${esc(r.u)}" data-sl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>`:""}</div>
       <div class="rowbtns">${missed?`<button class="primary" id="sl-retry">Retry the ${missed===1?"one":missed} missed</button><button id="sl-again">Again, all ${n}</button>`
-        :`<button class="primary" id="sl-again">Again</button>`}${back}</div>`;
+        :`<button class="primary" id="sl-again">Again</button>`}${toWd.length?`<button id="sl-towd">Justify ${toWd.length===1?"its step":"their steps ("+toWd.length+")"}</button>`:""}${back}</div>`;
     document.onkeydown=null;
+    { const b=document.getElementById("sl-towd"); if(b) b.onclick=()=>{ view=warrantsStart(toWd); render(); }; }
     { const rt=document.getElementById("sl-retry"); if(rt) rt.onclick=()=>{ view=slipsStart(missIds); render(); }; }
     el.querySelectorAll(".sl-miss button[data-sl]").forEach(b=>b.onclick=()=>openLesson(b.dataset.su, b.dataset.sl));
     document.getElementById("sl-again").onclick=()=>{ view=slipsStart(); render(); };
