@@ -9880,7 +9880,135 @@ const EMBEDDED={
           "why": "It multiplies the variance by (1-f), so it reaches the standard error only through a square root. Applying it straight to the SE double-counts it, and that is the slip the review's pitfall box names."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A built this variance from indicators — which units are in the sample. This version never mentions them. It watches the draws themselves, one after another, and lets the census do the algebra.",
+          "fig": {
+           "kind": "dots",
+           "groups": [
+            0
+           ],
+           "spread": 1.0,
+           "n": 40,
+           "seed": 3,
+           "show": [],
+           "pick": 8,
+           "caption": "eight draws from a fixed 40"
+          }
+         },
+         {
+          "say": "Draw without replacement: $Y_1, Y_2, \\dots, Y_n$. Taken alone, each draw is a uniformly chosen unit, so every $Y_k$ has the same mean $\\bar Y$ and the same variance $\\sigma^2=\\frac1N\\sum(y_i-\\bar Y)^2$. And by symmetry every PAIR of draws has the same covariance $c$. That $c$ is the only unknown.",
+          "ask": {
+           "q": "Before any algebra: what sign does c have?",
+           "opts": [
+            "negative",
+            "zero",
+            "positive"
+           ],
+           "correct": 0,
+           "why": "Negative. A big first draw takes a big value out of the pool, so the next draw is a little more likely to be small. Draws with replacement would give c = 0 -- that is exactly the case with no correction."
+          }
+         },
+         {
+          "say": "Now the one move. Keep drawing until all $N$ units are out. The sum of every draw is the population total — a FIXED number, the same whatever order they came in. A fixed number has variance zero.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Var(Y₁ + ⋯ + Y_N) = 0      (a census total is fixed)",
+            "N σ²  +  N(N−1) c = 0",
+            "c = − σ² / (N − 1)"
+           ],
+           "caption": "the census hands you the covariance"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Stop at $n$ instead of $N$. The same expansion, with the $c$ you just found:",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Var(Y₁ + ⋯ + Yₙ) = n σ² + n(n−1) c",
+            "                 = n σ² [ 1 − (n−1)/(N−1) ]",
+            "                 = n σ² (N−n)/(N−1)"
+           ],
+           "caption": "each extra draw spends some of the census's certainty"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Divide by $n^2$ for the mean, and write $\\sigma^2$ in the course's $S^2$, whose divisor is $N-1$. The $N-1$ cancels, which is what that divisor buys.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Var ȳ = (σ²/n) · (N−n)/(N−1)",
+            "σ² = (N−1) S² / N",
+            "Var ȳ = [[(N−1)]] S² (N−n) / (N n [[(N−1)]])",
+            "      = (1 − f) S² / n ,   f = n/N"
+           ],
+           "caption": "the same formula version A reached"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Read the bite off the middle line: $(n-1)/(N-1)$, the share of the OTHER units already drawn. It is a ratio. Drag $n$ toward $N$ and watch how much of the cloud is left to be uncertain about; at $n=N$ nothing is.",
+          "fig": {
+           "kind": "dots",
+           "groups": [
+            0
+           ],
+           "spread": 1.0,
+           "n": 40,
+           "seed": 3,
+           "show": [],
+           "pick": 8,
+           "caption": "drawn so far, out of 40",
+           "control": {
+            "field": "pick",
+            "min": 1,
+            "max": 39,
+            "step": 1,
+            "label": "n"
+           }
+          }
+         },
+         {
+          "say": "So the question the review's pitfall box asks answers itself: the correction is about how much of the population you took, never about how big it is.",
+          "ask": {
+           "q": "N = 2,000,000 and n = 1,000,000. Safe to drop (1 − f)?",
+           "opts": [
+            "No: f = 0.5, so it halves the variance",
+            "Yes: N is enormous",
+            "Yes: n is far above 30"
+           ],
+           "correct": 0,
+           "why": "f = n/N = 0.5, so (1 − f) = 0.5 and the variance is HALF what the naive formula says. A large N is harmless only when n is a small part of it."
+          }
+         },
+         {
+          "say": "Worked: $N=1000$, $n=100$, $S^2=400$. In $S^2$'s terms the bite is just $f=0.1$, so $(1-f)=0.9$ and $\\operatorname{Var}\\bar y=0.9\\cdot400/100=3.6$. The SE is $\\sqrt{3.6}\\approx1.90$ — the correction goes on the variance, and reaches the SE only through the root.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            2.0,
+            1.9,
+            1.41
+           ],
+           "labels": [
+            "f = 0",
+            "f = 0.1",
+            "f = 0.5"
+           ],
+           "caption": "standard error as the sampling fraction grows"
+          }
+         }
+        ],
+        "names": [
+         "via indicators",
+         "via the census"
+        ]
+       }
       },
       {
        "id": "neyman",
