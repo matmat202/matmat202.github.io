@@ -546,6 +546,23 @@ function scheduleDays(lvl){
      dead code looks like from a plant, and the reason it is not here. */
   return Math.min(base, Math.floor(left*ANCHOR));
 }
+/* WHEN THIS COMES BACK, said under the feedback. The ladder decided it silently: a right
+   answer pushed the question out to 1/3/7/16 days, a miss brought it back today, "I guessed"
+   pulled it in to the first rung -- and nothing on screen said so, so the spacing that IS
+   the method was invisible to the person it was spacing. The line reads the item's own
+   record after grade() (and after setGuessed, which is why wireGuess redraws it), so it
+   says what the scheduler actually wrote, not what the ladder would nominally give. When
+   the exam date clamps the gap (scheduleDays < LADDER) it says that too, because "back in
+   2 days" for an item you have aced five times looks like a bug otherwise. */
+function returnLine(id){
+  const it=S.items[id]; if(!it||!it.seen||typeof it.due!=="number") return "";
+  const days=Math.round((it.due-Date.now())/DAY);
+  const when = days<=0 ? "due again <b>today</b>" : days===1 ? "back <b>tomorrow</b>" : `back in <b>${days} days</b>`;
+  const rec = it.seen===1 ? "First time you have answered this one" : `Your record on this one: <b>${it.right||0} of ${it.seen}</b> right`;
+  const lvl=it.lvl||0, held = days>0 && scheduleDays(lvl) < LADDER[lvl] ? " (held short of your exam date)" : "";
+  return `<p class="src" id="returnline">${rec} · ${when}${held}.</p>`;
+}
+function redrawReturn(id){ const r=document.getElementById("returnline"); if(r) r.outerHTML=returnLine(id); }
 /* WHAT XP IS, AND THE ONE THING IT MUST NOT BUY.
 
    The LEVEL says what you hold now and decays when you stop reviewing. XP is the other
@@ -7107,6 +7124,7 @@ function answer(q,a){
   document.getElementById("fb").innerHTML=
     `${cocky}${again}${entry.why?`<p class="src" id="whysaid">You said: “${esc(entry.why)}”</p>`:""}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
      ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${tex(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
+     ${returnLine(q.id)}
      <div class="src">source: ${esc(q.src)}</div>
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
      ${extra?`<p class="missread"><button class="link" id="extraq">Try another from ${tex(extra.l.name)}</button></p>`:""}
@@ -7156,7 +7174,7 @@ function wireWarrant(q, entry){
       /* setGuessed FIRST: it replaces the item record with a snapshot taken at answer time,
          so a miss written before it is silently erased (it was, on the first run). */
       if(!entry.guessed){ setGuessed(entry, true);
-        const g=document.getElementById("guessq"); if(g){ g.outerHTML=guessBtn(entry,"guessq"); wireGuess(entry,"guessq"); } }
+        const g=document.getElementById("guessq"); if(g){ g.outerHTML=guessBtn(entry,"guessq"); wireGuess(entry,"guessq"); } redrawReturn(q.id); }
       const it=S.items[q.id]; it.miss=it.miss||{};
       const k="w"+n; it.miss[k]=(it.miss[k]||0)+1;
       if(entry.after) entry.after.miss={...it.miss};     // so undoing the toggle cannot erase it either
@@ -7308,7 +7326,7 @@ function guessBtn(e,id){
 }
 function wireGuess(e,id){
   const b=document.getElementById(id); if(!b) return;
-  b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); };
+  b.onclick=()=>{ setGuessed(e,!e.guessed); b.outerHTML=guessBtn(e,id); wireGuess(e,id); redrawReturn(e.q.id); };
 }
 function next(){ sess.i++; sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; render(); }
 /* TRY ANOTHER FROM THIS LESSON, right after a miss. A wrong answer already earns a second
