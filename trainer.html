@@ -14279,7 +14279,124 @@ const EMBEDDED={
           "why": "q is the distribution of a RANGE of means, so it already accounts for the spread of a difference. Using the SE of a difference as well double-counts the factor and gives intervals that are too wide."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A bounded every pair by the range of the errors. This version starts somewhere smaller: the one case you already trust, two groups, where Tukey has no choice about what it must say."
+         },
+         {
+          "say": "With $k=2$ there is only one pair, so there is no family to protect. Any honest procedure must collapse to the interval you already use for one difference.",
+          "ask": {
+           "q": "With two groups, Tukey's interval must be the same as which interval?",
+           "opts": [
+            "the ordinary pooled two-sample t interval",
+            "a wider, more cautious one",
+            "a narrower one, since q is exact"
+           ],
+           "correct": 0,
+           "why": "One comparison means the familywise rate IS the per-comparison rate, so the correct procedure is the t interval itself. Anything else would be wrong at k = 2, and Tukey is exact."
+          }
+         },
+         {
+          "say": "So compute $q$ at $k=2$. The range of two means is just their gap. Standardise it by the SE of ONE mean, as Tukey does, and see what comes out.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "range / √(MSW/r) = |Ȳ₁ − Ȳ₂| / √(MSW/r)",
+            "                 = √2 · |Ȳ₁ − Ȳ₂| / √(2·MSW/r)",
+            "                 = √2 · |t|",
+            "so  q(α; 2, df) = √2 · t(α/2, df)"
+           ],
+           "caption": "the studentised range of two is √2 times |t|"
+          },
+          "steps": 4
+         },
+         {
+          "say": "That is not an approximation. At $df=25$, $q=2.913$ and $\\sqrt2\\,t_{0.025}=2.913$; with $df$ unlimited both are $2.772=\\sqrt2\\times1.960$. The tables agree to the last digit because they are one distribution.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            2.772,
+            2.772,
+            2.913,
+            2.913
+           ],
+           "labels": [
+            "q, df=∞",
+            "√2·z",
+            "q, df=25",
+            "√2·t₂₅"
+           ],
+           "caption": "studentised range of two vs √2 times t"
+          }
+         },
+         {
+          "say": "Now put it back in the interval. Tukey writes the SE of one mean; the $\\sqrt2$ that a difference needs is already inside $q$, and it comes out exactly where it should.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "(Ȳ₁ − Ȳ₂) ± q · √(MSW/r)",
+            "  = (Ȳ₁ − Ȳ₂) ± √2 · t · √(MSW/r)",
+            "  = (Ȳ₁ − Ȳ₂) ± t · √(2·MSW/r)"
+           ],
+           "caption": "Tukey at k = 2 is the t interval"
+          },
+          "steps": 3
+         },
+         {
+          "say": "This is the slip the review's pitfall box names, seen from the inside. Use the SE of a difference AND $q$, and the $\\sqrt2$ goes in twice.",
+          "ask": {
+           "q": "At k = 2, using q · √(2MSW/r) gives an interval how wide, against the t interval?",
+           "opts": [
+            "√2 times too wide",
+            "exactly right",
+            "√2 times too narrow"
+           ],
+           "correct": 0,
+           "why": "q already equals √2·t, so q·√(2MSW/r) = √2·t·√(2MSW/r): the t interval stretched by √2 ≈ 1.41. At k = 2 that pushes the miss rate from 5% to about 0.6% -- every interval too wide."
+          }
+         },
+         {
+          "say": "Grow $k$ and $q$ grows, because the range of more means is wider; that growth IS the familywise price. Divide by $\\sqrt2$ to read it as a $t$-style multiplier: it starts at $1.96$ and stays below Bonferroni's at every $k$, since Tukey is exact for pairs and Bonferroni only bounds them.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            1.96,
+            2.344,
+            2.569,
+            2.728,
+            2.85
+           ],
+           "labels": [
+            "k = 2",
+            "k = 3",
+            "k = 4",
+            "k = 5",
+            "k = 6"
+           ],
+           "caption": "q/√2 with df unlimited (Bonferroni: 1.96, 2.39, 2.64, 2.81, 2.94)"
+          }
+         },
+         {
+          "say": "Worked: $k=5$ groups of $r=6$, $MSW=12$, so $df=25$ and $q_{0.05}(5,25)=4.153$. The SE of one mean is $\\sqrt{12/6}=1.414$, so the honest significant difference is $4.153\\times1.414=5.87$: any two means further apart than that differ.",
+          "ask": {
+           "q": "Someone reports HSD = 8.31 for the same data. What did they do?",
+           "opts": [
+            "used √(2MSW/r) with q, doubling the √2",
+            "used the wrong df",
+            "used Bonferroni instead"
+           ],
+           "correct": 0,
+           "why": "8.31 = 4.153 × √(24/6) = 4.153 × 2: the SE of a difference, multiplied by a q that already holds the √2. The correct 5.87 is 8.31/√2."
+          }
+         }
+        ],
+        "names": [
+         "via the range",
+         "via two groups"
+        ]
+       }
       },
       {
        "id": "designs",
