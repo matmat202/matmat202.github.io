@@ -7542,7 +7542,10 @@ function pacingCard(){
   const per = sess.endsAt && sess.startedAt ? (sess.endsAt-sess.startedAt)/n : a.reduce((t,x)=>t+x.ms,0)/a.length;
   const slow=a.slice().sort((x,y)=>y.ms-x.ms || x.k-y.k).slice(0,3);
   return `<div class="card" id="pacing"><b>Where the time went</b>
-    <p class="src">${sess.endsAt?"The paper allows":"Your average was"} about ${esc(fmtDur(per))} a question.</p>
+    <p class="src">${sess.endsAt?"The paper allows":"Your average was"} about ${esc(fmtDur(per))} a question.${
+      /* On a CLOCKED paper the line above is the allowance, so until this the app never said
+         what the user actually took on exactly the papers that have a clock. */
+      sess.endsAt ? ` You took about ${esc(fmtDur(a.reduce((t,x)=>t+x.ms,0)/a.length))}.` : ""}</p>
     <ul class="revisit">${slow.map(x=>`<li>Question ${x.k+1}: ${esc(fmtDur(x.ms))}${x.ms>2*per?" — over twice the pace":""}</li>`).join("")}</ul>${unitTimeList()}</div>`;
 }
 /* PRACTICE-EXAM SCORE HISTORY. A sitting's results used to vanish when you left them, so
@@ -7614,7 +7617,23 @@ function histCard(){
   const last = prev[prev.length - 1], d = pctOf(cur) - pctOf(last);
   const move = d > 0 ? `up ${d} point${d === 1 ? "" : "s"}` : d < 0 ? `down ${-d} point${d === -1 ? "" : "s"}` : "level";
   return `<div class="card" id="histcard"><b>This paper over time</b>
-    <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p>${unitTrend(h.slice(0, i + 1))}${kindTrend(h.slice(0, i + 1))}</div>`;
+    <p class="src">${esc(prev.slice(-4).map(sitText).join(" · "))} · <b>${pctOf(cur)}% now</b> — ${move} on last time.</p>${paceTrend(cur, prev)}${unitTrend(h.slice(0, i + 1))}${kindTrend(h.slice(0, i + 1))}</div>`;
+}
+/* PACE ACROSS SITTINGS. `sess.spent` (per-question time) stays session-only as its comment
+   says; this reads the SITTING-level `m` (whole minutes) and `n` that every examHist row has
+   carried from the start and that sync.py requires, so no stored shape changes. Same paper
+   only (histKey), so the scheduler does not choose what was asked -- the distinction the
+   rejected per-kind practice trend turned on. Three exclusions (vetted by a peer, 12-27):
+   a row whose time RAN OUT is the clock, not the user, so it is skipped; m === 0 is a
+   sub-30-second sitting, skipped; and m is rounded to the minute, so two paces closer than
+   the sum of their rounding (0.5/n each) read "about the same", never faster or slower. */
+function pacePer(e){ return e && !e.x && e.m > 0 && e.n > 0 ? e.m / e.n : null; }
+function paceTrend(cur, prev){
+  const now = pacePer(cur); if(now === null) return "";
+  const last = prev.slice().reverse().find(e => pacePer(e) !== null); if(!last) return "";
+  const was = pacePer(last), tol = 0.5 / cur.n + 0.5 / last.n, d = now - was;
+  const word = Math.abs(d) <= tol + 1e-9 ? "about the same as" : d < 0 ? "faster than" : "slower than";
+  return `<p class="src" id="pacetrend">Pace: about ${esc(fmtDur(now * 6e4))} a question, ${word} ${sitDay(last.ts)} (${esc(fmtDur(was * 6e4))}).</p>`;
 }
 /* EXAM RESULTS BY UNIT. "11 / 20 right" does not say where the marks went; "Estimation
    1/5" does, and it is the line that says what to revise next. Over the WHOLE paper's first
