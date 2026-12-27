@@ -6636,6 +6636,11 @@ function sessionKey(ev){
   if(t && t.closest && t.closest("#reportbox, #notebox")) return;     // their own fields and buttons
   if(nx){
     if(typing && ev.key!=="Enter") return;
+    if(!typing && /^[1-9]$/.test(ev.key)){
+      const wb=el.querySelectorAll("#warrant .wopt:not(:disabled)")[+ev.key-1];
+      if(wb){ ev.preventDefault(); wb.click(); }
+      return;
+    }
     if(ev.key==="Enter" || ev.key===" " || ev.key==="ArrowRight"){ ev.preventDefault(); nx.click(); }
     return;
   }
@@ -6936,6 +6941,7 @@ function answer(q,a){
           + `first in the wrong place; this belongs there: ${tex(q.steps[d.firstWrong])}.<br><br>`;
     fhtml=diag+tex(q.note||"")+"<br><br>The sequence is:<br>"+
       q.steps.map((st,n)=>`${n+1}. ${tex(st)}`).join("<br>");
+    if(ok && q.why) fhtml+=warrantHtml(q);
     el.querySelectorAll(".opt[data-s]").forEach(b=>b.disabled=true);
     document.getElementById("ordergo").disabled=true;
   }
@@ -6982,6 +6988,51 @@ function answer(q,a){
   if(ex&&extra) ex.onclick=()=>{ if(addExtra(q)) next(); };
   document.getElementById("nextq").onclick=next;
   document.getElementById("nextq").focus();
+  if(ok && q.kind==="order" && q.why) wireWarrant(q, entry);
+}
+/* JUSTIFY THE STEP. A right order proves the SEQUENCE; the final asks you to reproduce the
+   argument, and the harder half of that is saying what licenses each move. So after a right
+   order, one graded question: which result licenses step k. Optional (Continue still works),
+   because the order itself was graded and a forced tap is a guess given to clear a gate.
+
+   A WRONG WARRANT IS "RIGHT BUT UNSURE", and is scored through setGuessed -- the same knock-
+   back the "I guessed" toggle gives, so the item comes back tomorrow rather than in a week:
+   a derivation you can sequence but not justify is not yet one you can write. And it is a
+   named belief, so it goes on "What you keep missing" keyed 'w'+option -- missRows has the
+   matching branch, or the home count would promise a row the list cannot show. */
+function warrantHtml(q){
+  const w=q.why;
+  const P=sess.wperm||(sess.wperm={});
+  if(!P[q.id] || P[q.id].length!==w.options.length) P[q.id]=shuffle(w.options.map((_,n)=>n));
+  return `<div id="warrant" class="warrant"><br><br><b>Now justify step ${w.step+1}:</b> ${tex(q.steps[w.step])}
+    <p class="src" style="margin:8px 0 6px">Which result licenses it?</p>
+    <div class="opts">${P[q.id].map(n=>`<button class="opt wopt" data-w="${n}">${tex(w.options[n].t)}</button>`).join("")}</div>
+    <div id="warrantfb"></div></div>`;
+}
+function wireWarrant(q, entry){
+  const w=q.why;
+  el.querySelectorAll("#warrant .wopt").forEach(b=>b.onclick=()=>{
+    const n=+b.dataset.w, ok=n===w.answer;
+    el.querySelectorAll("#warrant .wopt").forEach(x=>{ const m=+x.dataset.w; x.disabled=true;
+      if(m===w.answer) x.classList.add("right"); else if(m===n) x.classList.add("wrong"); });
+    let again="";
+    if(!ok){
+      /* setGuessed FIRST: it replaces the item record with a snapshot taken at answer time,
+         so a miss written before it is silently erased (it was, on the first run). */
+      if(!entry.guessed){ setGuessed(entry, true);
+        const g=document.getElementById("guessq"); if(g){ g.outerHTML=guessBtn(entry,"guessq"); wireGuess(entry,"guessq"); } }
+      const it=S.items[q.id]; it.miss=it.miss||{};
+      const k="w"+n; it.miss[k]=(it.miss[k]||0)+1;
+      if(entry.after) entry.after.miss={...it.miss};     // so undoing the toggle cannot erase it either
+      save();
+      again=againLine(it.miss[k], "wagain");
+    }
+    entry.warrant={n, ok};
+    document.getElementById("warrantfb").innerHTML=`${again}<div class="fb ${ok?"right":"wrong"}" style="margin-top:8px">${ok?"<b>Right.</b> "
+      :"<b>Not that one.</b> The order was right, so this counts as right but unsure &mdash; it comes back sooner. "}${tex(w.options[n].f)}${ok?""
+      :`<br><br><b>What licenses it:</b> ${tex(w.options[w.answer].t)}. ${tex(w.options[w.answer].f.replace(/^Correct\.\s*/,""))}`}</div>`;
+    document.getElementById("nextq").focus();
+  });
 }
 /* THE PREDICTION CONTROL. Optional on purpose: a required tap on every question would
    buy cleaner data by making the thing worse to use, and a prediction given grudgingly to
@@ -7975,6 +8026,12 @@ function missRows(){
         const st=(r.q.steps||[])[+m[1]];
         rows.push({q:r.q, c:r.c, where:r.where, n:k, count, opt:st===undefined?null:{step:st, at:+m[1]}, broke:true});
       }
+      /* 'w'+option keys: a wrong WARRANT for a step (wireWarrant). Same stale-key rule. */
+      for(const [k,count] of Object.entries(it.miss)){
+        const m=/^w(\d+)$/.exec(k); if(!m || !r.q.why) continue;
+        const o=r.q.why.options[+m[1]];
+        rows.push({q:r.q, c:r.c, where:r.where, n:k, count, opt:o?{t:o.t, f:o.f, at:r.q.why.step}:null, warrant:true});
+      }
     } else if(r.q.kind==="num"){
       /* 't'+index keys from answer(); a key whose trap the content no longer has drops
          out at the opt filter below, as a stale option index does. */
@@ -8009,9 +8066,11 @@ function missView(){
        <button class="primary" id="miss-go">${drill.length===1?"Practise this question":`Practise these ${drill.length} questions`}</button><button id="miss-print">Print these</button></div>`:""}
    ${top.length?top.map(r=>`
      <div class="card">
-       <div class="src">${tex(r.where)} · ${r.broke?"broke here":r.trap?"typed":"chosen"} ${r.count}&times;</div>
+       <div class="src">${tex(r.where)} · ${r.broke?"broke here":r.warrant?"justified wrongly":r.trap?"typed":"chosen"} ${r.count}&times;</div>
        <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
        ${r.broke?`<div class="fb wrong"><b>Your order broke at step ${r.opt.at+1}.</b> This belongs there: ${tex(r.opt.step)}</div>`
+       :r.warrant?`<div class="fb wrong"><b>You justified step ${r.opt.at+1} with:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
+       <div class="fb right"><b>What licenses it:</b> ${tex(r.q.why.options[r.q.why.answer].t)}</div>`
        :r.trap?`<div class="fb wrong"><b>You typed ${esc(String(r.opt.v))}:</b> ${tex(r.opt.what)}. ${tex(r.opt.why)}</div>
        <div class="fb right"><b>The answer:</b> ${esc(String(r.q.answer))}</div>`
        :`<div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
@@ -8026,7 +8085,7 @@ function missView(){
        &mdash; right ${FIXED_LVL} times in a row since, on a later day than the miss</summary>
        ${fixed.map(r=>`<div class="fixedrow"><div class="src">${tex(r.where)}</div>
          <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
-         <div class="src">You once ${r.broke?"broke the order at step "+(r.opt.at+1):r.trap?"typed":"chose"}
+         <div class="src">You once ${r.broke?"broke the order at step "+(r.opt.at+1):r.warrant?"justified step "+(r.opt.at+1)+" with":r.trap?"typed":"chose"}
          ${r.broke?"":`<s>${r.trap?esc(String(r.opt.v)):tex(r.opt.t)}</s>`} &times;${r.count}</div></div>`).join("")}
      </details>`:""}
    ${drill.length>top.length?`<p class="src" id="missmore">The cards show the ${top.length} you
@@ -8856,7 +8915,29 @@ const EMBEDDED={
          ],
          "src": "toolkit/derive",
          "tag": "derive",
-         "note": "The step that carries the whole result is the third: $\\mu$ disappears from the residual because $(I-P_0)$ kills the constant vector. Without it the residuals would depend on the unknown mean and nothing could be pivotal."
+         "note": "The step that carries the whole result is the third: $\\mu$ disappears from the residual because $(I-P_0)$ kills the constant vector. Without it the residuals would depend on the unknown mean and nothing could be pivotal.",
+         "why": {
+          "step": 4,
+          "answer": 0,
+          "options": [
+           {
+            "t": "Orthogonal projections of a spherical Gaussian vector are independent",
+            "f": "Correct. $P_0Z$ and $(I-P_0)Z$ are jointly Gaussian and uncorrelated because $P_0(I-P_0)=0$, and for a JOINTLY Gaussian vector uncorrelated means independent. Normality is spent here and nowhere else."
+           },
+           {
+            "t": "Uncorrelated random variables are independent",
+            "f": "Not in general: $X$ and $X^2$ for symmetric $X$ are uncorrelated and fully dependent. The step needs the pair to be JOINTLY Gaussian, which is what the projection theorem supplies."
+           },
+           {
+            "t": "$\\operatorname{Cov}(\\bar X, X_i)=0$ for each $i$",
+            "f": "That covariance is $\\sigma^2/n$, not zero. The zero is $\\operatorname{Cov}(\\bar X, X_i-\\bar X)$ — the residual, not the observation."
+           },
+           {
+            "t": "The central limit theorem, for large $n$",
+            "f": "The result is exact at every $n$ for normal data and false for non-normal data at every $n$. No limit is taken anywhere in this argument."
+           }
+          ]
+         }
         },
         {
          "id": "tk-proj-indep",
@@ -10374,7 +10455,29 @@ const EMBEDDED={
          ],
          "src": "estimation/derive",
          "tag": "derive",
-         "note": "The first step is where regularity is spent: moving $\\partial_\\theta$ inside the integral fails when the support depends on $\\theta$, which is why Uniform$(0,\\theta)$ escapes the bound."
+         "note": "The first step is where regularity is spent: moving $\\partial_\\theta$ inside the integral fails when the support depends on $\\theta$, which is why Uniform$(0,\\theta)$ escapes the bound.",
+         "why": {
+          "step": 1,
+          "answer": 0,
+          "options": [
+           {
+            "t": "$\\operatorname{Cov}(T,U_n)=E[TU_n]-ET\\cdot EU_n$, and $EU_n=\\int\\partial_\\theta f=\\partial_\\theta\\int f=0$",
+            "f": "Correct. The score has mean zero because the density integrates to one for every $\\theta$ — the same exchange of derivative and integral as step 1, spent a second time — so the covariance IS $E[TU_n]$."
+           },
+           {
+            "t": "$T$ is unbiased, so $ET=0$",
+            "f": "Unbiased means $ET=\\tau(\\theta)$, not zero. It is the SCORE whose mean is zero, and that is what kills the $ET\\cdot EU_n$ term."
+           },
+           {
+            "t": "$\\operatorname{Var}U_n=nI(\\theta)$",
+            "f": "True, and it is used — in step 4, to turn Cauchy–Schwarz into the bound. It says nothing about the score's mean."
+           },
+           {
+            "t": "$T$ and $U_n$ are independent",
+            "f": "If they were, the covariance would be $0$, not $\\tau'(\\theta)$, and the bound would collapse. Their correlation is exactly what the argument measures."
+           }
+          ]
+         }
         },
         {
          "id": "es-exp-fisher",
@@ -10573,7 +10676,29 @@ const EMBEDDED={
          ],
          "src": "estimation/derive",
          "tag": "derive",
-         "note": "The review's pitfall is explicit: 'state both complete and sufficient and verify each'. Dropping completeness loses the uniqueness that makes it the UMVUE."
+         "note": "The review's pitfall is explicit: 'state both complete and sufficient and verify each'. Dropping completeness loses the uniqueness that makes it the UMVUE.",
+         "why": {
+          "step": 4,
+          "answer": 0,
+          "options": [
+           {
+            "t": "Two unbiased functions of $T$ differ by some $g(T)$ with $E_\\theta g(T)=0$ for every $\\theta$; completeness forces $g(T)=0$",
+            "f": "Correct. That is the definition of completeness doing its one job: any other unbiased estimator Rao–Blackwellises to a function of $T$ with the same mean, so it is the SAME function. Uniqueness, hence 'the' UMVUE."
+           },
+           {
+            "t": "The Rao–Blackwell theorem",
+            "f": "Rao–Blackwell is step 4: conditioning on $T$ keeps the mean and cannot raise the variance. It improves an estimator; it does not say two improvements coincide. That is completeness."
+           },
+           {
+            "t": "The Cramér–Rao bound is attained",
+            "f": "Lehmann–Scheffé never uses the CRLB, and the UMVUE often does not attain it — $(1-1/n)^T$ for $e^{-\\lambda}$ does not."
+           },
+           {
+            "t": "The Factorisation theorem",
+            "f": "Factorisation gives SUFFICIENCY, in step 1. Sufficiency alone cannot give uniqueness: the whole sample is sufficient too."
+           }
+          ]
+         }
         },
         {
          "id": "es-pois-umvue",
@@ -10666,6 +10791,42 @@ const EMBEDDED={
            "v": 0.24,
            "what": "t(t − 1)/n², the Poisson answer",
            "why": "Bernoulli positions hold one success each: count without replacement, n(n − 1)."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Bernoulli$(p)$, $n=6$, $T=\\sum X_i=4$. $X_1X_2$ is unbiased for $p^2$. Compute $E[X_1X_2\\mid T=t]$ by COUNTING, then give the UMVUE of $p^2$ on this sample (2 dp).",
+           "answer": 0.4,
+           "f": "Given $T=t$, the $t$ ones sit on a uniformly random $t$-subset of the $n$ positions, so $E[X_1X_2\\mid t]=P(1,2\\text{ both in it})=C(n-2,t-2)/C(n,t)=\\frac{t(t-1)}{n(n-1)}=\\frac{12}{30}=0.40$. $T$ is complete and sufficient, so Lehmann–Scheffé makes it the UMVUE. Answering $0.44$ is the plug-in $\\bar X^2$, biased up by $p(1-p)/n$; $0.33$ pastes the Poisson answer $t(t-1)/n^2$, which counts with replacement — a Bernoulli position cannot hold two of the ones.",
+           "traps": [
+            {
+             "v": 0.444444,
+             "what": "the plug-in X̄², biased",
+             "why": "E X̄² = p² + p(1 − p)/n; condition X₁X₂ on T instead."
+            },
+            {
+             "v": 0.333333,
+             "what": "t(t − 1)/n², the Poisson answer",
+             "why": "Bernoulli positions hold one success each: count without replacement, n(n − 1)."
+            }
+           ]
+          },
+          {
+           "stem": "Bernoulli$(p)$, $n=8$, $T=\\sum X_i=3$. $X_1X_2$ is unbiased for $p^2$. Compute $E[X_1X_2\\mid T=t]$ by COUNTING, then give the UMVUE of $p^2$ on this sample (2 dp).",
+           "answer": 0.107,
+           "f": "Given $T=t$, the $t$ ones sit on a uniformly random $t$-subset of the $n$ positions, so $E[X_1X_2\\mid t]=P(1,2\\text{ both in it})=C(n-2,t-2)/C(n,t)=\\frac{t(t-1)}{n(n-1)}=\\frac{6}{56}=0.11$. $T$ is complete and sufficient, so Lehmann–Scheffé makes it the UMVUE. Answering $0.14$ is the plug-in $\\bar X^2$, biased up by $p(1-p)/n$; $0.09$ pastes the Poisson answer $t(t-1)/n^2$, which counts with replacement — a Bernoulli position cannot hold two of the ones.",
+           "traps": [
+            {
+             "v": 0.140625,
+             "what": "the plug-in X̄², biased",
+             "why": "E X̄² = p² + p(1 − p)/n; condition X₁X₂ on T instead."
+            },
+            {
+             "v": 0.09375,
+             "what": "t(t − 1)/n², the Poisson answer",
+             "why": "Bernoulli positions hold one success each: count without replacement, n(n − 1)."
+            }
+           ]
           }
          ]
         },
@@ -11080,7 +11241,29 @@ const EMBEDDED={
          ],
          "src": "testing/derive",
          "tag": "derive",
-         "note": "The order is the content: the cutoff is settled by the null before any alternative is mentioned, and that is exactly why the same region serves every $\\theta_1>\\theta_0$."
+         "note": "The order is the content: the cutoff is settled by the null before any alternative is mentioned, and that is exactly why the same region serves every $\\theta_1>\\theta_0$.",
+         "why": {
+          "step": 1,
+          "answer": 0,
+          "options": [
+           {
+            "t": "$\\theta_1>\\theta_0$ makes the log-LR strictly INCREASING in $\\bar X$, and an increasing map preserves the event",
+            "f": "Correct. The sign of $\\theta_1-\\theta_0$ is what makes 'LR big' mean '$\\bar X$ big'. With $\\theta_1<\\theta_0$ the same algebra gives $\\bar X<c$ — the direction comes from here."
+           },
+           {
+            "t": "$\\bar X$ is sufficient for $\\theta$",
+            "f": "Sufficiency makes the LR a function of $\\bar X$; it does not say WHICH function. A non-monotone function of $\\bar X$ would give a region that is not a half-line. Monotonicity is the extra fact."
+           },
+           {
+            "t": "The central limit theorem makes $\\bar X$ approximately normal",
+            "f": "The data are normal, so $\\bar X$ is EXACTLY normal — and in any case the step is about the shape of the LR, not the law of $\\bar X$."
+           },
+           {
+            "t": "The Karlin–Rubin theorem",
+            "f": "Karlin–Rubin is the general version of the CONCLUSION (step 5) for monotone-LR families. This step is the special fact it rests on, checked by hand."
+           }
+          ]
+         }
         },
         {
          "id": "ht-np-c",
@@ -12228,6 +12411,52 @@ const EMBEDDED={
            "what": "the two-sided value",
            "why": "The alternative is one-sided."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Exact rank-sum test, $n=3$ $X$'s and $m=3$ $Y$'s, continuous, no ties. The $X$'s get pooled ranks $3,5,6$. What is the exact one-sided $p$-value for '$X$ tends to be larger' (4 dp)?",
+           "answer": 0.1,
+           "f": "Under $H_0$ all $C(6,3)=20$ rank sets for the $X$'s are equally likely. $W=14$, and only $\\{4,5,6\\}$ (sum $15$) and $\\{3,5,6\\}$ itself reach $14$, so $p=2/20=0.1000$: no rejection at $0.05$, and the smallest attainable size here is $1/20$. Answering $0.0500$ counts only sets strictly beyond the observed one; $0.0633$ is the normal approximation with $EW=10.5$, $\\operatorname{Var}W=5.25$; $0.2000$ is the two-sided value.",
+           "traps": [
+            {
+             "v": 0.05,
+             "what": "strictly beyond the observed only",
+             "why": "A p-value counts outcomes AT LEAST as extreme, the observed one included."
+            },
+            {
+             "v": 0.063315,
+             "what": "the normal approximation",
+             "why": "The question asks for the exact enumeration."
+            },
+            {
+             "v": 0.2,
+             "what": "the two-sided value",
+             "why": "The alternative is one-sided."
+            }
+           ]
+          },
+          {
+           "stem": "Exact rank-sum test, $n=4$ $X$'s and $m=4$ $Y$'s, continuous, no ties. The $X$'s get pooled ranks $4,6,7,8$. What is the exact one-sided $p$-value for '$X$ tends to be larger' (4 dp)?",
+           "answer": 0.0286,
+           "f": "Under $H_0$ all $C(8,4)=70$ rank sets for the $X$'s are equally likely. $W=25$, and only $\\{5,6,7,8\\}$ (sum $26$) and $\\{4,6,7,8\\}$ itself reach $25$, so $p=2/70=0.0286$: rejection at $0.05$, and the smallest attainable size here is $1/70$. Answering $0.0143$ counts only sets strictly beyond the observed one; $0.0217$ is the normal approximation with $EW=18$, $\\operatorname{Var}W=12$; $0.0571$ is the two-sided value.",
+           "traps": [
+            {
+             "v": 0.014286,
+             "what": "strictly beyond the observed only",
+             "why": "A p-value counts outcomes AT LEAST as extreme, the observed one included."
+            },
+            {
+             "v": 0.021654,
+             "what": "the normal approximation",
+             "why": "The question asks for the exact enumeration."
+            },
+            {
+             "v": 0.057143,
+             "what": "the two-sided value",
+             "why": "The alternative is one-sided."
+            }
+           ]
+          }
          ]
         }
        ],
@@ -12318,7 +12547,29 @@ const EMBEDDED={
          ],
          "src": "anova/derive",
          "tag": "derive",
-         "note": "The cross term vanishing is the orthogonality, and it is the step worth being able to produce — the identity is on the sheet, the reason is not."
+         "note": "The cross term vanishing is the orthogonality, and it is the step worth being able to produce — the identity is on the sheet, the reason is not.",
+         "why": {
+          "step": 2,
+          "answer": 0,
+          "options": [
+           {
+            "t": "$\\bar y_{i.}-\\bar y_{..}$ is constant within group $i$, so it factors out and multiplies $\\sum_j(y_{ij}-\\bar y_{i.})=0$",
+            "f": "Correct. Pure algebra — no distribution, no independence. It is the orthogonality of 'between' and 'within' written out by hand."
+           },
+           {
+            "t": "The groups are independent samples",
+            "f": "The identity $SST=SSB+SSW$ is algebra and holds for ANY numbers. Independence matters later, for the $F$ distribution, not for the decomposition."
+           },
+           {
+            "t": "The errors are normal",
+            "f": "Normality is never used to decompose a sum of squares; it is needed only to give $SSB$ and $SSW$ their $\\chi^2$ laws."
+           },
+           {
+            "t": "The group sizes are equal",
+            "f": "The cross term vanishes for unequal $n_i$ too — the inner sum is zero within every group whatever its size."
+           }
+          ]
+         }
         },
         {
          "id": "an-ssb",
@@ -12733,7 +12984,29 @@ const EMBEDDED={
          ],
          "src": "anova/derive",
          "tag": "derive",
-         "note": "The step people drop is the fourth: $SSW$ keeps its $\\chi^2$ distribution under the ALTERNATIVE too, because $\\mu$ lies in $V_1$ whatever the group means are. That is what makes $MSW$ a valid yardstick when the null is false."
+         "note": "The step people drop is the fourth: $SSW$ keeps its $\\chi^2$ distribution under the ALTERNATIVE too, because $\\mu$ lies in $V_1$ whatever the group means are. That is what makes $MSW$ a valid yardstick when the null is false.",
+         "why": {
+          "step": 3,
+          "answer": 0,
+          "options": [
+           {
+            "t": "$\\mu\\in V_1$ gives $(I-P_1)\\mu=0$, so $(I-P_1)Y=\\sigma(I-P_1)Z$, and a rank-$r$ projection of $Z$ has $‖\\cdot‖^2\\sim\\chi^2_r$",
+            "f": "Correct. The mean drops out of the within-group residual whatever the group means are, which is why $MSW$ estimates $\\sigma^2$ under the alternative too."
+           },
+           {
+            "t": "Under $H_1$ the group means are equal",
+            "f": "That is $H_0$. The point of this step is that $SSW$ keeps its law when the means are NOT equal."
+           },
+           {
+            "t": "$SSB$ and $SSW$ are independent",
+            "f": "True, and it is step 5's warrant — it is what makes the RATIO an $F$. It does not give either sum its own $\\chi^2$ law."
+           },
+           {
+            "t": "The central limit theorem, for large $N$",
+            "f": "The $F$ result is exact for normal data at every $N$; nothing here is a limit."
+           }
+          ]
+         }
         },
         {
          "id": "an-f-lecture",
@@ -13617,8 +13890,34 @@ const EMBEDDED={
          "traps": [
           {
            "v": 362880.0,
-           "what": "9!, counting orderings within a group",
+           "what": "the full factorial, counting orderings within a group",
            "why": "H ignores order inside a group, so divide by 3! for each."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "The exact Kruskal–Wallis test for three groups of two permutes the group labels. How many distinct assignments of the six ranks to the three groups are equally likely under $H_0$?",
+           "answer": 90,
+           "f": "$\\frac{6!}{2!\\,2!\\,2!}=90$. Order within a group does not change $H$, so the $6!=720$ orderings collapse by $2!$ per group. The most extreme split, $\\{1,2\\},\\{3,4\\},\\{5,6\\}$, can go to the groups in $3!=6$ ways, so the smallest attainable exact $p$ is $6/90\\approx0.0667$.",
+           "traps": [
+            {
+             "v": 720.0,
+             "what": "the full factorial, counting orderings within a group",
+             "why": "H ignores order inside a group, so divide by 2! for each."
+            }
+           ]
+          },
+          {
+           "stem": "The exact Kruskal–Wallis test for two groups of four permutes the group labels. How many distinct assignments of the eight ranks to the two groups are equally likely under $H_0$?",
+           "answer": 70,
+           "f": "$\\frac{8!}{4!\\,4!}=70$. Order within a group does not change $H$, so the $8!=40320$ orderings collapse by $4!$ per group. The most extreme split, $\\{1,2,3,4\\},\\{5,6,7,8\\}$, can go to the groups in $2!=2$ ways, so the smallest attainable exact $p$ is $2/70\\approx0.0286$.",
+           "traps": [
+            {
+             "v": 40320.0,
+             "what": "the full factorial, counting orderings within a group",
+             "why": "H ignores order inside a group, so divide by 4! for each."
+            }
+           ]
           }
          ]
         },
@@ -14600,7 +14899,29 @@ const EMBEDDED={
          ],
          "src": "categorical/derive",
          "tag": "derive",
-         "note": "This is why the chi-square test and the two-sided $z$ test agree exactly in the two-cell case, and why a one-sided question must be asked with $z$ — squaring throws the direction away."
+         "note": "This is why the chi-square test and the two-sided $z$ test agree exactly in the two-cell case, and why a one-sided question must be asked with $z$ — squaring throws the direction away.",
+         "why": {
+          "step": 3,
+          "answer": 0,
+          "options": [
+           {
+            "t": "$W\\sim\\text{Bin}(n,p_0)$ under $H_0$, so $Z\\to N(0,1)$ by the CLT, and squaring is continuous",
+            "f": "Correct. The equality $X^2=Z^2$ is exact algebra; only the limit is asymptotic, and it is the CLT for $W$ plus the continuous mapping theorem."
+           },
+           {
+            "t": "The two cells are independent",
+            "f": "They are not: $n-W$ is determined by $W$. That dependence is why two cells give ONE degree of freedom, not two."
+           },
+           {
+            "t": "Wilks' theorem",
+            "f": "Wilks is about the likelihood-ratio statistic $G^2$. $X^2$ agrees with $G^2$ only to second order; here its limit comes straight from the CLT."
+           },
+           {
+            "t": "$W$ is exactly normal",
+            "f": "$W$ is a count, so it is binomial; only its standardised version is APPROXIMATELY normal, which is why the $\\chi^2_1$ is a limit."
+           }
+          ]
+         }
         },
         {
          "id": "ca-2x2-x2",
@@ -15051,6 +15372,52 @@ const EMBEDDED={
            "what": "the five tables counted as equally likely",
            "why": "Each table carries weight C(4, x)C(4, 4 − x) out of 70."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Two groups of $5$ trials each, with $x=3$ successes in group 1 and $y=1$ in group 2. List every table with these margins and give the one-sided exact $p$-value $P(X\\ge3\\mid S=4)$ (3 dp).",
+           "answer": 0.262,
+           "f": "$S=4$ and $X$ can be $0,\\dots,4$, with $P(X=x\\mid S=4)=C(5,x)C(5,4-x)/C(10,4)$ and $C(10,4)=210$: weights $5,50,100,50,5$. The tail is $X=3$ AND $X=4$: $(50+5)/210=0.262$. Answering $0.238$ keeps only the observed table; $5/210=0.0238$ keeps only the more extreme one; $0.400$ counts the five tables as equally likely ($2/5$) — the pitfall, since tables carry weight $\\prod C(n_j,x_j)$.",
+           "traps": [
+            {
+             "v": 0.238095,
+             "what": "only the observed table",
+             "why": "A p-value includes every table at least as extreme: X = 3 and X = 4."
+            },
+            {
+             "v": 0.02381,
+             "what": "only the more extreme table",
+             "why": "The observed table itself belongs in the tail."
+            },
+            {
+             "v": 0.4,
+             "what": "the five tables counted as equally likely",
+             "why": "Each table carries weight C(5, x)C(5, 4 − x) out of 210."
+            }
+           ]
+          },
+          {
+           "stem": "Two groups of $6$ trials each, with $x=3$ successes in group 1 and $y=1$ in group 2. List every table with these margins and give the one-sided exact $p$-value $P(X\\ge3\\mid S=4)$ (3 dp).",
+           "answer": 0.273,
+           "f": "$S=4$ and $X$ can be $0,\\dots,4$, with $P(X=x\\mid S=4)=C(6,x)C(6,4-x)/C(12,4)$ and $C(12,4)=495$: weights $15,120,225,120,15$. The tail is $X=3$ AND $X=4$: $(120+15)/495=0.273$. Answering $0.242$ keeps only the observed table; $15/495=0.0303$ keeps only the more extreme one; $0.400$ counts the five tables as equally likely ($2/5$) — the pitfall, since tables carry weight $\\prod C(n_j,x_j)$.",
+           "traps": [
+            {
+             "v": 0.242424,
+             "what": "only the observed table",
+             "why": "A p-value includes every table at least as extreme: X = 3 and X = 4."
+            },
+            {
+             "v": 0.030303,
+             "what": "only the more extreme table",
+             "why": "The observed table itself belongs in the tail."
+            },
+            {
+             "v": 0.4,
+             "what": "the five tables counted as equally likely",
+             "why": "Each table carries weight C(6, x)C(6, 4 − x) out of 495."
+            }
+           ]
+          }
          ]
         },
         {
@@ -15377,6 +15744,32 @@ const EMBEDDED={
            "v": 0.7,
            "what": "B's two rates averaged unweighted",
            "why": "The pooled rate weights each stratum by B's own case count."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "A cures $80\\%$ of $100$ mild and $50\\%$ of $400$ severe cases. B cures $70\\%$ of $400$ mild and $40\\%$ of $100$ severe. What is B's pooled cure rate (3 dp)?",
+           "answer": 0.64,
+           "f": "$(280+40)/500=0.640$, against A's pooled $0.560$ — yet A wins by $10$ points in BOTH strata. B was given the easy cases: its weights are $0.8$ mild, A's are $0.2$. Answering $0.55$ averages B's two rates unweighted, which is the right instinct (compare at a common case mix) applied without saying which mix; at A's mix B gets $0.2\\cdot0.70+0.8\\cdot0.40=0.460$.",
+           "traps": [
+            {
+             "v": 0.55,
+             "what": "B's two rates averaged unweighted",
+             "why": "The pooled rate weights each stratum by B's own case count."
+            }
+           ]
+          },
+          {
+           "stem": "A cures $70\\%$ of $100$ mild and $40\\%$ of $300$ severe cases. B cures $66\\%$ of $300$ mild and $36\\%$ of $100$ severe. What is B's pooled cure rate (3 dp)?",
+           "answer": 0.585,
+           "f": "$(198+36)/400=0.585$, against A's pooled $0.475$ — yet A wins by $4$ points in BOTH strata. B was given the easy cases: its weights are $0.75$ mild, A's are $0.25$. Answering $0.51$ averages B's two rates unweighted, which is the right instinct (compare at a common case mix) applied without saying which mix; at A's mix B gets $0.25\\cdot0.66+0.75\\cdot0.36=0.435$.",
+           "traps": [
+            {
+             "v": 0.51,
+             "what": "B's two rates averaged unweighted",
+             "why": "The pooled rate weights each stratum by B's own case count."
+            }
+           ]
           }
          ]
         }
@@ -15749,7 +16142,29 @@ const EMBEDDED={
          ],
          "src": "regression/derive",
          "tag": "derive",
-         "note": "The trace trick is the general tool, not a regression trick: it answers any question of the form 'what is the expected squared length of a projection of the noise?' That is also why the df is $n-p$ and not $n$ — $\\operatorname{tr}H$ counts the directions least squares already spent."
+         "note": "The trace trick is the general tool, not a regression trick: it answers any question of the form 'what is the expected squared length of a projection of the noise?' That is also why the df is $n-p$ and not $n$ — $\\operatorname{tr}H$ counts the directions least squares already spent.",
+         "why": {
+          "step": 3,
+          "answer": 0,
+          "options": [
+           {
+            "t": "$\\operatorname{tr}H=\\operatorname{tr}(X(X^\\top X)^{-1}X^\\top)=\\operatorname{tr}((X^\\top X)^{-1}X^\\top X)=\\operatorname{tr}I_p=p$",
+            "f": "Correct. The cyclic property of the trace turns an $n\\times n$ projection into the $p\\times p$ identity. Equivalently: a projection's trace is its rank."
+           },
+           {
+            "t": "Normal errors make $SSE/\\sigma^2\\sim\\chi^2_{n-p}$",
+            "f": "That needs normality, which the whole argument avoids. The df appears here from a trace, with only the first two moments used."
+           },
+           {
+            "t": "Every diagonal entry of $H$ equals $p/n$",
+            "f": "Only on average. The leverages $h_{ii}$ vary — that is what makes high-leverage points — but they always SUM to $p$."
+           },
+           {
+            "t": "$H$ is symmetric",
+            "f": "True, but a symmetric matrix can have any trace. It is idempotence (or the cyclic trace) that pins it at the rank."
+           }
+          ]
+         }
         },
         {
          "id": "re-sse-normal",
@@ -15991,7 +16406,29 @@ const EMBEDDED={
          ],
          "src": "regression/derive",
          "tag": "derive",
-         "note": "Normality is NOT among the assumptions — that is what makes Gauss–Markov stronger than it first looks, and a standard exam probe."
+         "note": "Normality is NOT among the assumptions — that is what makes Gauss–Markov stronger than it first looks, and a standard exam probe.",
+         "why": {
+          "step": 4,
+          "answer": 0,
+          "options": [
+           {
+            "t": "$\\operatorname{Var}(Cy)=\\sigma^2CC^\\top$, and the cross term $\\sigma^2(X^\\top X)^{-1}X^\\top D^\\top$ is zero because $DX=0$",
+            "f": "Correct. $DX=0$ — which unbiasedness forced in steps 3–4 — is what makes the cross term vanish, leaving $\\sigma^2(X^\\top X)^{-1}+\\sigma^2DD^\\top$, and $DD^\\top$ is positive semidefinite."
+           },
+           {
+            "t": "Cauchy–Schwarz",
+            "f": "That is the CRLB's tool. Gauss–Markov needs no inequality — the excess variance is exactly $\\sigma^2DD^\\top$, an identity."
+           },
+           {
+            "t": "Normal errors make $\\hat\\beta$ and $Dy$ independent",
+            "f": "No normality is assumed; the argument uses only $\\operatorname{Var}(\\varepsilon)=\\sigma^2I$. Uncorrelated is all it needs, and $DX=0$ gives it."
+           },
+           {
+            "t": "OLS is the maximum likelihood estimator",
+            "f": "Only under normality, which Gauss–Markov does not assume, and being the MLE says nothing about beating other linear estimators."
+           }
+          ]
+         }
         },
         {
          "id": "re-gm-scope",
