@@ -986,7 +986,8 @@ function masteryTrend(c, now = Date.now()){
       <circle cx="${last[0]}" cy="${last[1]}" r="3" fill="var(--key)"/></svg>
     ${up || down ? `<p class="src" style="margin:4px 0 0">${[
       up ? `Gained most: ${esc(up.u.name)} +${up.d}` : "",
-      down ? `Slipped most: ${esc(down.u.name)} ${down.d} (overdue or missed since; mixed review brings them back)` : ""
+      down ? `Slipped most: ${esc(down.u.name)} ${down.d} (overdue or missed since)${
+        unitItems(c, down.u.id, 1).length ? ` <button class="link" id="go-slip" data-ud="${esc(down.u.id)}">Practise it</button>` : ""}` : ""
     ].filter(Boolean).join(" · ")}</p>` : ""}</div>`;
 }
 function u_has(r, id){ return !!r.u && Object.prototype.hasOwnProperty.call(r.u, id); }
@@ -5706,6 +5707,11 @@ function home(){
   document.getElementById("go-mixed").onclick=()=>startMixed();
   { const gw=document.getElementById("go-weak"); if(gw) gw.onclick=()=>startWeak(); }
   { const gf=document.getElementById("go-fcast"); if(gf) gf.onclick=()=>startForecast(); }
+  /* The unit that slipped most since the trend's baseline: its weakest items first, the
+     same order "By unit" on exam results uses (unitItems). */
+  { const gp=document.getElementById("go-slip"); if(gp) gp.onclick=()=>{
+      const u=C.units.find(x=>x.id===gp.dataset.ud), its=unitItems(C, gp.dataset.ud, revLen());
+      if(u && its.length) startSession(its, `${u.name} — what slipped`, `The weakest items of ${u.name}, the unit that lost the most mastery lately.`, false); }; }
   const gx=document.getElementById("go-cross");
   if(gx) gx.onclick=()=>startCross();
   const gl=document.getElementById("go-lesson");
@@ -10846,7 +10852,142 @@ const EMBEDDED={
         {
          "say": "Hold on to the engine, because it is the one that gave Neyman allocation: an inequality from Cauchy–Schwarz, and the optimum read off its equality condition. Here the optimum is an efficient estimator, when the score allows one."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "An unbiased $T$ for $\\tau(\\theta)$ must MOVE its mean whenever $\\theta$ moves: at a neighbour $\\theta'$ it has to average $\\tau(\\theta')$ instead. But the data can only tell $\\theta$ from $\\theta'$ so well. A $T$ that shifts its mean while barely varying would be telling them apart too well.",
+          "fig": {
+           "kind": "curve",
+           "dist": "normal",
+           "loc": 0.5,
+           "scale": 1.0,
+           "marks": [],
+           "ref": {
+            "loc": 0.0,
+            "scale": 1.0,
+            "dist": "normal"
+           },
+           "caption": "the data's law at θ (faint) and at θ′",
+           "control": {
+            "field": "loc",
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.1,
+            "label": "θ′ − θ"
+           }
+          }
+         },
+         {
+          "say": "Make that exact with one random variable: the likelihood ratio $L$ of $\\theta'$ against $\\theta$. Under $\\theta$ it averages one, and weighting by it turns an average at $\\theta$ into one at $\\theta'$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "L = f(X; θ′) / f(X; θ)",
+            "E_θ L = ∫ f(x; θ′) dx = 1",
+            "E_θ[T L] = E_θ′ T = τ(θ′)",
+            "Cov_θ(T, L) = τ(θ′) − τ(θ)"
+           ],
+           "caption": "the mean's shift is a covariance with L"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Now the same Cauchy–Schwarz as before, applied to $L$ instead of the score. The variance of $L$ is the $\\chi^2$ distance between the two laws: how distinguishable $\\theta'$ is from $\\theta$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "(τ(θ′) − τ(θ))² ≤ Var T · Var_θ L",
+            "Var_θ L = E_θ L² − 1 = χ²(θ′ ‖ θ)",
+            "Var T ≥ (τ(θ′) − τ(θ))² / χ²(θ′ ‖ θ)    for EVERY θ′"
+           ],
+           "caption": "Hammersley–Chapman–Robbins"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Look at what that used. No derivative and no integral moved past one. Only that $L$ exists: data possible under $\\theta'$ must be possible under $\\theta$.",
+          "ask": {
+           "q": "The finite-step bound needs which condition on the model?",
+           "opts": [
+            "data possible at θ′ is possible at θ",
+            "the support does not depend on θ",
+            "the score has mean zero"
+           ],
+           "correct": 0,
+           "why": "L = f(x;θ′)/f(x;θ) must be defined wherever θ′ puts mass, so θ′'s support must sit inside θ's. Nothing is differentiated, so a moving support is allowed as long as θ′ moves INTO it."
+          }
+         },
+         {
+          "say": "Shrink the step. For a smooth model $L\\approx1+\\delta\\,U_n$ with $U_n$ the score, so the $\\chi^2$ grows like $\\delta^2 nI$ while the shift grows like $\\delta\\tau'$. The $\\delta$'s cancel and Cramér–Rao appears as the limit.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "θ′ = θ + δ:   L − 1 ≈ δ Uₙ",
+            "χ² ≈ δ² Var Uₙ = δ² n I(θ)",
+            "(τ(θ′) − τ(θ))² ≈ δ² τ′(θ)²",
+            "Var T ≥ τ′(θ)² / (n I(θ))      as δ → 0"
+           ],
+           "caption": "Cramér–Rao is the δ → 0 member of the family"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Bernoulli, $p=0.3$, $n=10$: the finite-step bound climbs to Cramér–Rao as the step shrinks, and $\\bar X$ sits on it. No step, up or down, beats the limit here: for a smooth model Cramér–Rao is the best member of the family.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.4,
+            0.8,
+            1.0,
+            1.0
+           ],
+           "labels": [
+            "δ = 0.2",
+            "δ = 0.1",
+            "δ = 0.01",
+            "Var x̄"
+           ],
+           "caption": "the bound, in units of Cramér–Rao"
+          }
+         },
+         {
+          "say": "Now the trap. For Uniform$(0,\\theta)$ step DOWN to $\\theta'=\\theta-\\delta$ (up is forbidden: data above $\\theta$ is impossible at $\\theta$). Then $\\chi^2 = (\\theta/\\theta')^n-1\\approx n\\delta/\\theta$, LINEAR in $\\delta$, so the ratio goes to zero as $\\delta\\to0$: no derivative limit, but a finite $\\delta$ works.",
+          "ask": {
+           "q": "Why does δ → 0 give nothing for Uniform(0, θ)?",
+           "opts": [
+            "χ² shrinks like δ, not δ², so δ²/χ² → 0",
+            "Var T is infinite",
+            "the likelihood ratio does not exist"
+           ],
+           "correct": 0,
+           "why": "Stepping down, L = (θ/θ′)ⁿ on the smaller cube and 0 elsewhere, so χ² = (θ/θ′)ⁿ − 1 ≈ nδ/θ. The bound δ²/χ² ≈ δθ/n vanishes with δ. The best step is finite, about 1.3θ/n at n = 10."
+          }
+         },
+         {
+          "say": "At the best step, $n=10$ and $\\theta=1$, the bound is 0.0056, and $(n+1)X_{(n)}/n$ has variance 0.0083: above it, as a theorem requires. The naive Cramér–Rao number, $\\theta^2/n=0.1$, is beaten twelvefold, which only shows it was never a bound here.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0056,
+            0.0083
+           ],
+           "labels": [
+            "finite-step bound",
+            "Var (n+1)X₍ₙ₎/n"
+           ],
+           "caption": "Uniform(0, 1), n = 10: variance"
+          }
+         },
+         {
+          "say": "Version A gets the bound in one line from the score; this version gets a family of bounds from a finite step, with Cramér–Rao as its $\\delta\\to0$ member. A's route is the review's and comes back in Neyman–Pearson. This one says what survives when the derivative does not."
+         }
+        ],
+        "names": [
+         "via the score",
+         "via a finite step"
+        ]
+       }
       },
       {
        "id": "umvue",
