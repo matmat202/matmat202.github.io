@@ -948,6 +948,10 @@ function chooseMissIds(){
 const HOWCOVER="trainer.howcover";
 function howCovered(){ try{ return localStorage.getItem(HOWCOVER)==="1"; }catch(e){ return false; } }
 function cueParts(c){ const i=c.indexOf("→"); return i<0 ? [c, ""] : [c.slice(0, i).trim(), c.slice(i+1).trim()]; }
+/* SHAKY = under half right over 2+ answers (one miss alone is noise). Shared by the sheet's red
+   rows and the home button's "· N shaky", so the two can never disagree. */
+function howShaky(q){ const it=S.items[q.id]||{}, n=it.seen||0; return n>=2 && 2*(it.right||0)<n; }
+function howShakyN(c){ return c.mixed.filter(q=>q.cue && howShaky(q)).length; }
 function chooseHowView(){
   const miss=new Set(view.miss||[]), its=C.mixed.filter(q=>q.cue);
   const toRes=view.from!=="home" && !!(sess&&sess.choose);
@@ -963,7 +967,7 @@ function chooseHowView(){
      (synced, so across devices). A row is SHAKY at under half right over 2+ answers; one miss
      alone is noise, the same 2+ rule the swaps line uses. Group headers sum their rows. */
   const rec=q=>{ const it=S.items[q.id]||{}; return it.seen ? {r:it.right||0, n:it.seen} : null; };
-  const shaky=q=>{ const x=rec(q); return !!x && x.n>=2 && 2*x.r<x.n; };
+  const shaky=q=>howShaky(q);
   const recHtml=q=>{ const x=rec(q); return x ? ` <span class="src howrec">· ${x.r} of ${x.n}</span>` : ""; };
   const grec=g=>{ let r=0, n=0; for(const q of g.qs){ const x=rec(q); if(x){ r+=x.r; n+=x.n; } }
     return n ? ` <span class="src howgrec">· ${r} of ${n} right</span>` : ""; };
@@ -6026,7 +6030,7 @@ function home(){
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
      ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})${chooseVer()==="b"?" · unit first":""}</button>`:""}
      ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}${quickRetryN(C)?` · ${quickRetryN(C)} to retry`:""}</button>`:""}${topSwaps(C, 1).length?`<button id="go-pairs" title="Each swap you keep making, then the question where that method IS right">Confusable pairs (${pairItems(C).items.length})${pairsLast(C)}</button>`:""}
-     ${C.mixed.length>=3&&C.mixed.some(q=>q.cue)?`<button id="go-choosehow" title="What in each question decides the method, all on one sheet">How to choose</button>`:""}
+     ${C.mixed.length>=3&&C.mixed.some(q=>q.cue)?`<button id="go-choosehow" title="What in each question decides the method, all on one sheet">How to choose${(k=>k?` · <span id="howshakyhome">${k} shaky</span>`:"")(howShakyN(C))}</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
