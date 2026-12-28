@@ -12155,7 +12155,113 @@ const EMBEDDED={
         {
          "say": "And a discreteness trap: with a count statistic, no cutoff may give size exactly $\\alpha$. Without randomising at the boundary the test is conservative — its real size sits below the nominal one, and so does its power."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A proved the lemma with one pointwise inequality. This version builds the best region by hand, on a small discrete example, and the likelihood ratio appears as the only sensible way to shop."
+         },
+         {
+          "say": "Think of size as a BUDGET. Putting an outcome $x$ in the rejection region costs $f_0(x)$ of your $\\alpha$ and buys $f_1(x)$ of power. The best region spends the budget on the best value for money.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "size  = Σ over R of f₀(x)    ≤ α",
+            "power = Σ over R of f₁(x)    → as large as possible",
+            "value for money of x:  f₁(x)/f₀(x)"
+           ],
+           "caption": "a knapsack, with the LR as the price tag"
+          },
+          "ask": {
+           "q": "Which outcome should go into the region first?",
+           "opts": [
+            "the one with the largest f₁/f₀",
+            "the one with the largest f₁",
+            "the one with the smallest f₀"
+           ],
+           "correct": 0,
+           "why": "Largest f₁ ignores what it costs, smallest f₀ ignores what it buys. Power per unit of size is f₁/f₀, the likelihood ratio."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Five outcomes, $\\alpha=0.25$. Sorted by ratio, buy from the top: $e$ and $d$ cost $0.10$ together and buy $0.70$. Next is $c$, but it costs $0.20$ and only $0.15$ is left.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "x :    a     b     c     d     e",
+            "f₀:   .40   .30   .20   .05   .05",
+            "f₁:   .05   .10   .15   .30   .40",
+            "f₁/f₀: .125  .33   .75   6     8"
+           ],
+           "caption": "buy e, then d, then as much of c as fits"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Without randomising you must buy whole outcomes. Compare every region that fits.",
+          "ask": {
+           "q": "Which region of size ≤ 0.25 has the most power?",
+           "opts": [
+            "{d, e}: size 0.10, power 0.70",
+            "{c, e}: size 0.25, power 0.55",
+            "{c, d}: size 0.25, power 0.45"
+           ],
+           "correct": 0,
+           "why": "Spending the whole budget is not the goal: {c, e} uses all 0.25 and still loses, because c is poor value (0.75) next to d (6). Buying by ratio wins even when it leaves money unspent."
+          }
+         },
+         {
+          "say": "Allowed to randomise, you buy a FRACTION of $c$: reject at $c$ with probability $0.15/0.20=0.75$. Power rises to $0.70+0.75\\cdot0.15=0.8125$ — and a linear program over every test confirms nothing does better.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.7,
+            0.8125,
+            0.55,
+            0.45
+           ],
+           "labels": [
+            "{d,e}",
+            "+¾ of c",
+            "{c,e}",
+            "{c,d}"
+           ],
+           "caption": "power of each region, all of size ≤ 0.25"
+          }
+         },
+         {
+          "say": "Why greedy is optimal, in one swap: if the region holds a low-ratio point $y$ while a higher-ratio $x$ sits outside, move $\\varepsilon$ of null mass from $y$ to $x$. Size is unchanged and power moves by $\\varepsilon\\,(r(x)-r(y))>0$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Δsize  = ε − ε = 0",
+            "Δpower = ε·r(x) − ε·r(y) > 0     r = f₁/f₀",
+            "no profitable swap left  ⇔  R = { f₁/f₀ > k }"
+           ],
+           "caption": "the Neyman–Pearson region"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So the lemma is a shopping rule, and the cutoff $k$ is just the ratio where the budget runs out — here $0.75$, the outcome bought in part.",
+          "ask": {
+           "q": "If α rose to 0.30, the region would be:",
+           "opts": [
+            "{c, d, e}, exactly, with no randomising",
+            "{d, e} plus ¾ of c",
+            "{b, d, e}"
+           ],
+           "correct": 0,
+           "why": "0.05 + 0.05 + 0.20 = 0.30, so c now fits whole and the budget ends exactly at an outcome boundary. Randomising is needed only when it ends inside one."
+          }
+         }
+        ],
+        "names": [
+         "via the pointwise inequality",
+         "via the best buys"
+        ]
+       }
       },
       {
        "id": "power",
