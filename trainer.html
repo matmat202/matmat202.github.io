@@ -17031,6 +17031,29 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "an-paired-blockF",
+         "kind": "num",
+         "stem": "Two treatments on each of $b=4$ blocks: treatment 1 gives $10,7,12,9$ and treatment 2 gives $7,6,8,7$ (block by block). What is the RCBD treatment $F$ statistic (2 dp)?",
+         "answer": 15.0,
+         "tol": 0.005,
+         "src": "anova/blocking",
+         "tag": "compute",
+         "f": "With $a=2$ the differences $D_j=Y_{1j}-Y_{2j}=3,1,4,2$ cancel the block effects $\\beta_j$ (part2.tex:104). $\\bar D=2.5$, $SS_{trt}=b\\bar D^2/2=12.5$, $SSE=\\tfrac12\\sum(D_j-\\bar D)^2=2.5$ on $(a-1)(b-1)=3$ df, so $F=12.5/(2.5/3)=15.00$ — and $T_{paired}=\\bar D/(s_D/\\sqrt b)=3.87$ squares to it. Answering $5.00$ ignores the blocks: one-way ANOVA puts the block-to-block spread into $SSW=15$ on 6 df, the pooled-$t^2$ that pairing exists to beat. Answering $3.87$ is $T_{paired}$ itself, not squared.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 5.0,
+           "what": "the blocks ignored, one-way F",
+           "why": "Blocks belong in the model; the D_j cancel them."
+          },
+          {
+           "v": 3.872983,
+           "what": "T_paired, not squared",
+           "why": "F = T_paired^2 for a = 2."
+          }
+         ]
         }
        ],
        "read": "Two separate problems live here. **Multiple comparisons**: with $k$ groups\nthere are $k(k-1)/2$ pairs, and testing each at $\\alpha$ inflates the familywise error.\nTukey fixes it with the studentised range, using the SE of ONE mean, $\\sqrt{MSW/r}$ — the\n$\\sqrt2$ for a difference is already inside $q$. Holm dominates plain Bonferroni: it walks\nthe sorted $p$-values against $\\alpha/m,\\ \\alpha/(m-1),\\dots$, rejecting everything\nBonferroni does and sometimes more.\n\n**Blocking** is about the denominator, not the estimate. Worked, from the review: Brier\nscores for three models across three weeks give $SS_{mod}=26$, $SS_{week}=24$, $SSE=4$ on\n$4$ df, so $F=13$ against $F_{2,4;.95}=6.94$ — reject. Ignore the weeks and that $24$ goes\nback into the residual: $28$ on $6$ df, $MSE\\approx4.67$, $F\\approx2.79$, not significant.\nThe model means never changed. Blocking moved a known nuisance out of the error term, and\nthat is all it did.",
@@ -24083,7 +24106,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 176,
+   "item_count": 177,
    "authored_items": 21,
    "builds_on": [
     {
