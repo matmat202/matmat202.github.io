@@ -6088,6 +6088,7 @@ function home(){
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
      ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})${warrantLastMissed(C).length?` · ${warrantLastMissed(C).length} missed last time`:""}</button>`:""}
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
+     ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
@@ -6170,6 +6171,7 @@ function home(){
   if(gkd) gkd.onclick=()=>startKind(gkd.dataset.tag);
   { const gwd=document.getElementById("go-warrants"); if(gwd) gwd.onclick=()=>{ view=warrantsStart(); render(); }; }
   { const gsl=document.getElementById("go-slips"); if(gsl) gsl.onclick=()=>{ view=slipsStart(); render(); }; }
+  { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
   const gc=document.getElementById("go-courses");
@@ -8190,6 +8192,108 @@ function slipsView(){
     else if(done && ev.key==="Enter" && document.activeElement!==nx){ ev.preventDefault(); next(); }
   };
 }
+/* MARK SOMEONE ELSE'S ANSWER (2026-12-28). Every other drill asks for YOUR answer; this one
+   hands you a finished one and asks what, if anything, went wrong in it -- the marker's
+   question, which is how a slip gets caught in your own working on the exam. The answer shown
+   is one of the item's own `traps` (a wrong value the course names, with its slip) or, one
+   time in four, the right answer. The options are that item's trap slips, "Nothing: it is
+   right", and, to make at least four, generic slips (squared, wrong sign, x100, ...) that are
+   FALSE for the number shown: each is kept only when its value is far from the shown number,
+   from the answer and from every trap, so exactly one option is true. An item whose traps
+   collide (with each other or the answer, inside the tolerance) is left out, since there the
+   shown number could carry two slips. NOT GRADED and writes nothing: it trains a different
+   act from answering, and the scheduler's record is of answers. */
+const DIAG_GENERIC = [
+  [x => x * x, "the square of the right answer"], [x => -x, "the right answer with the wrong sign"],
+  [x => 100 * x, "100 times the right answer"], [x => x / 100, "the right answer divided by 100"],
+  [x => 1 / x, "the reciprocal of the right answer"], [x => 10 * x, "10 times the right answer"],
+  [x => x / 10, "the right answer divided by 10"], [x => Math.sqrt(x), "the square root of the right answer"]];
+function diagFar(a, b, t){ return isFinite(a) && isFinite(b) && Math.abs(a - b) > Math.max(2 * t, 0.02 * Math.abs(b), 1e-9); }
+function diagItems(c){
+  const out = [];
+  for(const u of (c ? c.units : [])) for(const l of u.lessons) for(const q of l.items){
+    if(q.kind !== "num" || !(q.traps || []).length || !isFinite(q.answer)) continue;
+    const vs = [q.answer, ...q.traps.map(t => t.v)];
+    if(vs.some((v, i) => vs.some((w, j) => j > i && !diagFar(v, w, q.tol)))) continue;
+    out.push({q, where: l.name, u: u.id, l: l.id});
+  }
+  return out;
+}
+/* One card: which value is shown (-1 = the right answer, else a trap index) and its options,
+   each {t: text, ok}. Fixed when dealt so a re-render does not re-roll it. */
+function diagCard(q, rnd){
+  rnd = rnd || Math.random;
+  const show = q.traps.length && rnd() >= 0.25 ? Math.floor(rnd() * q.traps.length) : -1;
+  const v = show < 0 ? q.answer : q.traps[show].v;
+  const opts = q.traps.map((t, i) => ({t: t.what, ok: i === show}));
+  opts.push({t: "Nothing: it is right", ok: show < 0, right: true});
+  const avoid = [q.answer, ...q.traps.map(t => t.v)];
+  for(const [f, what] of shuffle(DIAG_GENERIC)){
+    if(opts.length >= 4) break;
+    const g = f(q.answer);
+    if(avoid.every(w => diagFar(g, w, q.tol))){ opts.push({t: what, ok: false}); avoid.push(g); }
+  }
+  return {show, v, opts: shuffle(opts)};
+}
+function diagStart(only){
+  const keep = only ? new Set(only) : null;
+  return {name: "diag", ids: shuffle(diagItems(C).map(x => x.q.id).filter(id => !keep || keep.has(id))).slice(0, keep ? undefined : 10), i: 0, picks: {}, cards: {}};
+}
+function diagView(){
+  const all = diagItems(C), by = new Map(all.map(x => [x.q.id, x]));
+  const ids = view.ids.filter(id => by.has(id)), n = ids.length;
+  if(!n){ view = {name: "home"}; return home(); }
+  const back = '<button id="dg-back">Back</button>';
+  if(view.i >= n){
+    const missIds = ids.filter(id => view.picks[id] !== undefined && !view.cards[id].opts[view.picks[id]].ok);
+    const right = ids.filter(id => view.picks[id] !== undefined).length - missIds.length;
+    const missedRight = missIds.filter(id => view.cards[id].show < 0).length;
+    el.innerHTML = `<h1>Mark this answer</h1>
+      <div class="card dg-sum"><p class="sh-q"><b>${right} of ${n}</b> answers marked right.</p>
+      <p class="src">${missIds.length ? `${missedRight ? `${missedRight === 1 ? "One was" : missedRight + " were"} right and you called a slip: trust a check you can do. ` : ""}Each miss below opens its lesson.` : "Every slip named, and every right answer left alone."}</p>${
+      missIds.length ? `<ul class="dg-miss">${slipMissRows(missIds.map(id => by.get(id))).map(r =>
+        `<li>${tex(r.where)}${r.n > 1 ? ` (${r.n} answers)` : ""} <button class="link" data-du="${esc(r.u)}" data-dl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>` : ""}</div>
+      <div class="rowbtns">${missIds.length ? `<button class="primary" id="dg-retry">Retry the ${missIds.length === 1 ? "one" : missIds.length} missed</button><button id="dg-again">Ten new ones</button>`
+        : `<button class="primary" id="dg-again">Ten new ones</button>`}${back}</div>`;
+    document.onkeydown = null;
+    { const rt = document.getElementById("dg-retry"); if(rt) rt.onclick = () => { view = diagStart(missIds); render(); }; }
+    el.querySelectorAll(".dg-miss button[data-dl]").forEach(b => b.onclick = () => openLesson(b.dataset.du, b.dataset.dl));
+    document.getElementById("dg-again").onclick = () => { view = diagStart(); render(); };
+    document.getElementById("dg-back").onclick = () => { view = {name: "home"}; render(); };
+    return;
+  }
+  const x = by.get(ids[view.i]), q = x.q;
+  const cd = view.cards[q.id] || (view.cards[q.id] = diagCard(q));
+  const pick = view.picks[q.id], done = pick !== undefined, ok = done && cd.opts[pick].ok;
+  const rows = cd.opts.map((o, k) => { const cls = !done ? "" : o.ok ? " right" : k === pick ? " wrong" : "";
+    return `<button class="opt dgopt${cls}" data-k="${k}"${done ? " disabled" : ""}><span class="src">${k + 1}</span> ${tex(o.t)}</button>`; }).join("");
+  let fb = "";
+  if(done){
+    const tr = cd.show >= 0 ? q.traps[cd.show] : null;
+    fb = `<div class="fb ${ok ? "right" : "wrong"}" style="margin-top:8px">${ok ? "<b>Right.</b> " : "<b>Not that.</b> "}${tr
+        ? `${esc(String(cd.v))} is ${tex(tr.what)}. ${tex(tr.why || "")} The right answer is ${esc(String(q.answer))}.`
+        : `${esc(String(cd.v))} is the right answer.`}<div class="dg-f" style="margin-top:6px">${tex(q.f || "")}</div></div>
+      <div class="rowbtns"><button class="primary" id="dg-next">${view.i + 1 < n ? "Next" : "See how it went"}</button></div>`;
+  }
+  el.innerHTML = `<h1>Mark this answer</h1>
+    <p class="sub">${view.i + 1} of ${n} · ${tex(x.where)}</p>
+    <div class="card"><p>${stemHtml(q)}</p>
+      <p>An answer: <b class="dg-v">${esc(String(cd.v))}</b>. <b>What, if anything, went wrong?</b></p>
+      <div class="opts" id="dg-opts">${rows}</div>
+      ${fb}</div>
+    <div class="rowbtns">${back}</div>`;
+  const choose = k => { if(view.picks[q.id] !== undefined) return; view.picks[q.id] = k; render(); };
+  el.querySelectorAll("#dg-opts .dgopt").forEach(b => b.onclick = () => choose(+b.dataset.k));
+  const nx = document.getElementById("dg-next");
+  const next = () => { view.i++; render(); };
+  if(nx){ nx.onclick = next; nx.focus(); }
+  document.getElementById("dg-back").onclick = () => { view = {name: "home"}; render(); };
+  document.onkeydown = ev => {
+    if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if(!done && /^[1-9]$/.test(ev.key) && +ev.key <= cd.opts.length){ ev.preventDefault(); choose(+ev.key - 1); }
+    else if(done && ev.key === "Enter" && document.activeElement !== nx){ ev.preventDefault(); next(); }
+  };
+}
 /* THE PREDICTION CONTROL. Optional on purpose: a required tap on every question would
    buy cleaner data by making the thing worse to use, and a prediction given grudgingly to
    clear a modal is not a prediction. The readout pays for that choice by saying how many
@@ -10023,6 +10127,7 @@ function renderView(){
   if(view.name==="recall") return recallView();
   if(view.name==="warrants") return warrantsView();
   if(view.name==="slips") return slipsView();
+  if(view.name==="diag") return diagView();
   return home();
 }
 /* capture phase: before every screen's own document.onkeydown */
