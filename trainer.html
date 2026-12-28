@@ -6135,6 +6135,13 @@ function findList(c, q){
   return `<ul class="find-hits">${hs.map((h, i) => `<li><button class="link" data-fh="${i}">${tex(h.name)}</button>
      <span class="src">· ${where(h)}</span>${h.text ? `<br><span class="find-t">${tex(h.text)}</span>` : ""}</li>`).join("")}</ul>${hs.more ? `<p class="src">${hs.more} more — add a word to narrow it.</p>` : ""}`;
 }
+/* DO THEM, NOT JUST READ THEM (2026-12-28). The list below names the work the review says
+   to be ready to do; until now it was reading matter with lesson links, while 13 questions
+   across 9 lessons already cite it as their source ("exam/not on the sheet"). The button
+   gathers exactly those, shuffled -- by SOURCE, so a new question citing the list joins
+   the drill with no second registry to forget. The formula (expr) items are most of the
+   point: this is where the learner has to produce, not pick. */
+function offSheetItems(c){ return courseItems(c).filter(q => /not on the sheet/i.test(q.src || "")); }
 function sheetView(){
   const sh = C.sheet, rows = sheetRows(C), n = view.order.length;
   const lessonName = (uid, lid) => { const u = C.units.find(x => x.id === uid);
@@ -6169,7 +6176,9 @@ function sheetView(){
    <h2>On the sheet — know when</h2>
    <div class="card"><ul class="sh-list">${sh.on.map(r => `<li><b>${tex(r.t)}</b>. ${tex(r.when)}<br>${go(r)}</li>`).join("")}</ul></div>
    <h2>Not on the sheet — be ready to do it</h2>
-   <div class="card"><ul class="sh-list">${sh.off.map(r => `<li><b>${tex(r.t)}</b>. ${tex(r.why)}<br>${go(r)}</li>`).join("")}</ul></div>
+   <div class="card"><ul class="sh-list">${sh.off.map(r => `<li><b>${tex(r.t)}</b>. ${tex(r.why)}<br>${go(r)}</li>`).join("")}</ul>
+     ${(() => { const its = offSheetItems(C), k = its.filter(q => q.kind === "expr").length;
+       return its.length ? `<div class="rowbtns"><button class="primary" id="sh-do">Do them · ${its.length} question${its.length === 1 ? "" : "s"}${k ? `, ${k} written as a formula` : ""}</button></div>` : ""; })()}</div>
    <p class="src">From ${esc(sh.src)}.</p>
    <div class="rowbtns"><button id="sh-back">Back</button><button id="sh-print">Print the lists</button></div>`;
   const sp = document.getElementById("sh-print");
@@ -6181,6 +6190,8 @@ function sheetView(){
   on("sh-again")(() => { view = sheetStart(); render(); });
   on("sh-back")(() => { view = {name: "home"}; render(); });
   on("sh-match")(() => { matchStart(); render(); });
+  on("sh-do")(() => { startSession(shuffle(offSheetItems(C)), "Not on the sheet",
+    "The review's do-it-yourself list: nothing here is printed for you.", false); });
   el.querySelectorAll("button[data-sl]").forEach(b => b.onclick = () => openLesson(b.dataset.su, b.dataset.sl));
 }
 
@@ -13008,7 +13019,7 @@ const EMBEDDED={
             ".8",
             ".9"
            ],
-           "caption": "share of null p-values in each tenth"
+           "caption": "share of null p-values in each tenth: all ten within 0.001 of 0.1"
           },
           "ask": {
            "q": "Under H₀, with a continuous test statistic, P(p ≤ 0.05) is:",
