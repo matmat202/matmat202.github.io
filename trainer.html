@@ -890,11 +890,119 @@ function nullDeal(c){
   const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
   return [0,1,2].flatMap(t=>shuffle(nullItems(c).filter(q=>tier(q)===t)));
 }
-function startNulls(){
+function startNulls(ver){
   const its=nullDeal(C); if(!its.length) return false;
-  startSession(its, "Under the null", "The method is given: name the law its statistic follows under H₀, degrees of freedom and all. Each wrong law is the df a named slip gives.", false);
+  const v = ver==="a"||ver==="b" ? ver : nullVer();
+  setNullVer(v);
+  startSession(its, v==="b" ? "Under the null — typed" : "Under the null",
+    v==="b" ? "The method is given: pick the law's family and TYPE its degrees of freedom. Nothing to recognise: the df is computed from the sizes in the stem."
+            : "The method is given: name the law its statistic follows under H₀, degrees of freedom and all. Each wrong law is the df a named slip gives.", false);
+  sess.nullv = {ver: v, banked: false};
   if(view.name==="session") render();
   return true;
+}
+/* UNDER THE NULL, TYPED (A/B, 2026-12-28). A shows four laws and the learner recognises one;
+   B shows no laws: pick the family (t, chi-square, F, normal) and TYPE the df. Generating the
+   number is the harder, exam-shaped retrieval -- recognition lets "F_{3,20} looks right" stand
+   in for computing N-k. The typed law is matched back to the item's OWN options, so a typed
+   answer that IS a named slip gets that slip's authored feedback and its miss counter, exactly
+   as clicking it would (topSwaps-style readers keep working); a law that matches no option is
+   graded wrong with a = -1 and counts nothing per-option (there is no authored slip to name).
+   Version per DEVICE, accuracy banked per course in localStorage like the method drill's A/B. */
+const NULLKEY="trainer.nullver", NULLSTATS="trainer.nullstats";
+function nullVer(){ try{ return localStorage.getItem(NULLKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
+function setNullVer(v){ try{ if(v==="b") localStorage.setItem(NULLKEY,"b"); else localStorage.removeItem(NULLKEY); }catch(e){} }
+/* A law's canonical key from its option TeX: "t 9", "chi 21", "F 3,20", "N" (any normal,
+   whatever its parameters: the family is the claim being tested, N(16,32) included). */
+function lawKey(t){
+  const s=String(t||"").replace(/\s+/g,"");
+  if(/^\$N\(/.test(s)) return "N";
+  const m=/^\$(t|F|\\chi\^2)_\{?([0-9]+|\\infty)(?:,([0-9]+|\\infty))?\}?\$$/.exec(s);
+  if(!m) return null;
+  const fam=m[1]==="t"?"t":m[1]==="F"?"F":"chi", d=x=>x==="\\infty"?"inf":String(+x);
+  if(fam==="F") return m[3]===undefined ? null : `F ${d(m[2])},${d(m[3])}`;
+  return m[3]===undefined ? `${fam} ${d(m[2])}` : null;
+}
+const LAWFAM=[["t","$t$"],["chi","$\\chi^2$"],["F","$F$"],["N","Normal"]];
+function lawTeX(k){
+  if(k==="N") return "a normal";
+  const [fam, df]=k.split(" "), D=df.split(",").map(x=>x==="inf"?"\\infty":x).join(",");
+  return fam==="t" ? `$t_{${D}}$` : fam==="chi" ? `$\\chi^2_{${D}}$` : `$F_{${D}}$`;
+}
+/* typed only when the RIGHT law parses: an item whose answer the parser cannot read falls
+   back to options, rather than asking for a law nobody could type */
+function typedNow(q){
+  return !!(sess && sess.nullv && sess.nullv.ver==="b" && q && q.kind==="mcq" && nullItems(C).includes(q)
+            && lawKey(q.options[q.correct].t));
+}
+/* what the boxes say now, as a key, or a reason it is not readable yet */
+function lawRead(){
+  const f=sess.lawFam;
+  if(!f) return {why: "pick the family first"};
+  if(f==="N") return {key: "N"};
+  const df=v=>{ v=String(v||"").trim().toLowerCase(); return /^(inf|infinity|∞)$/.test(v) ? "inf" : /^[0-9]{1,4}$/.test(v) ? String(+v) : null; };
+  const a=df((document.getElementById("df1")||{}).value);
+  if(a===null || a==="0") return {why: f==="F" ? "type the numerator df" : "type the df"};
+  if(f!=="F") return {key: `${f} ${a}`};
+  const b=df((document.getElementById("df2")||{}).value);
+  if(b===null || b==="0") return {why: "type the denominator df"};
+  return {key: `F ${a},${b}`};
+}
+function lawHtml(){
+  const fam=sess.lawFam||"";
+  return `<div id="lawbox"><p class="src">Family:</p><div id="lawfam" role="group" aria-label="the law's family">${LAWFAM.map(([k, lab])=>
+      `<button class="opt lawf${fam===k?" picked":""}" data-fam="${k}" aria-pressed="${fam===k}">${tex(lab)}</button>`).join("")}</div>
+    ${fam && fam!=="N" ? `<div id="lawdf"><label>${fam==="F"?"df (numerator)":"df"} <input type="text" id="df1" inputmode="numeric" autocomplete="off" size="4" aria-label="${fam==="F"?"numerator df":"degrees of freedom"}"></label>${
+       fam==="F" ? ` <label>df (denominator) <input type="text" id="df2" inputmode="numeric" autocomplete="off" size="4" aria-label="denominator df"></label>` : ""}</div>` : ""}
+    <p class="src" id="lawsee" aria-live="polite">${fam ? (fam==="N" ? `Reads as: a normal law` : "Type the df.") : "Pick a family, then type its df."}</p>
+    <div class="rowbtns"><button class="primary" id="lawgo"${fam?"":" disabled"}>Check</button></div></div>`;
+}
+function wireLaw(q){
+  el.querySelectorAll("#lawfam .lawf").forEach(b=>b.onclick=()=>{ if(sess.lawDone===sess.i) return; sess.lawFam=b.dataset.fam; render(); });
+  const see=document.getElementById("lawsee"), go=document.getElementById("lawgo");
+  const upd=()=>{ const r=lawRead(); see.innerHTML = r.key ? `Reads as: ${tex(lawTeX(r.key))}` : esc(r.why[0].toUpperCase()+r.why.slice(1))+"."; };
+  const check=()=>{ const r=lawRead();
+    if(!r.key){ see.innerHTML=`<b>Not read yet:</b> ${esc(r.why)}.`; return; }
+    const j=q.options.findIndex(o=>lawKey(o.t)===r.key);
+    sess.lawTyped={i: sess.i, key: r.key};
+    sess.lawDone=sess.i;
+    el.querySelectorAll("#lawbox button, #lawbox input").forEach(x=>x.disabled=true);
+    answer(q, j); };
+  ["df1","df2"].forEach(id=>{ const i=document.getElementById(id); if(!i) return;
+    i.addEventListener("input", upd);
+    i.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation();
+      if(id==="df1" && document.getElementById("df2") && !document.getElementById("df2").value) document.getElementById("df2").focus(); else check(); } }); });
+  if(go) go.onclick=check;
+  const first=document.getElementById("df1"); if(first) first.focus();
+}
+/* The feedback for a typed law: what was typed, then the slip it is (the option's own
+   authored text) or, for a law no slip names, the law and its reason. */
+function lawFb(q, a, key){
+  const right=q.options[q.correct], why=String(right.f).replace(/^Correct\.\s*/, "");
+  if(a===q.correct) return right.f;
+  const yours = key ? lawTeX(key) : a>=0 ? q.options[a].t : "that";
+  if(a>=0) return `You typed ${yours}. ${q.options[a].f} The law is ${right.t}.`;
+  return `You typed ${yours}; the law is ${right.t}. ${why}`;
+}
+function nullRecord(){
+  if(!sess.nullv || sess.nullv.banked) return;
+  sess.nullv.banked = true;
+  const first=sess.answers.slice(0, sessN()), n=first.length;
+  if(!n) return;
+  let all={}; try{ all=JSON.parse(localStorage.getItem(NULLSTATS)||"{}")||{}; }catch(e){}
+  const c=all[C.id]=all[C.id]||{}, v=c[sess.nullv.ver]=c[sess.nullv.ver]||{d:0, r:0, n:0};
+  v.d++; v.r+=first.filter(x=>x.ok).length; v.n+=n;
+  try{ localStorage.setItem(NULLSTATS, JSON.stringify(all)); }catch(e){}
+}
+function nullStats(){ try{ const o=JSON.parse(localStorage.getItem(NULLSTATS)||"{}"); return o && typeof o==="object" ? (o[C.id]||{}) : {}; }catch(e){ return {}; } }
+function nullCard(){
+  if(!sess.nullv || sess.exam) return "";
+  nullRecord();
+  const c=nullStats(), part=(v, name)=>{ const x=c[v]; return x && x.n ? `${name}: ${Math.round(100*x.r/x.n)}% over ${x.d} drill${x.d===1?"":"s"}` : `${name}: not tried yet`; };
+  return `<div class="card" id="nullab"><b>Two ways to drill the laws</b>
+    <p class="src" id="nullabread">${part("a", "Laws shown")} · ${part("b", "Typed")}</p>
+    <p class="src">Typed is harder by design: a df you compute is the one you will have in the exam.</p>
+    <div class="rowbtns"><button id="nullswap">${sess.nullv.ver==="b" ? "Try it with the laws shown" : "Try it typed"}</button></div></div>`;
 }
 function startChoose(ver, quick){
   if(!C.mixed.length) return false;
@@ -5430,6 +5538,7 @@ function setCover(on){
   render();
 }
 function coveredNow(q){
+  if(typedNow(q)) return false;
   return !!(q && q.kind==="mcq" && sess && !sess.exam && coverOn() && sess.shownAt!==sess.i);
 }
 function coverRow(){
@@ -7275,7 +7384,9 @@ function answerSecond(q,a){
   sess.second.push({q, a, ok});
   sess.struck={i:sess.i, on:[], done:true, t:{}};
   let f;
-  if(q.kind==="mcq"){
+  if(typedNow(q)){
+    f=lawFb(q, a, sess.lawTyped && sess.lawTyped.i===sess.i ? sess.lawTyped.key : null);
+  } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
       if(n===q.correct) b.classList.add("right"); else if(n===a) b.classList.add("wrong"); });
@@ -7307,6 +7418,9 @@ function sessionView(){
   } else if(covered){
     body=`<div class="covered" id="covered"><p class="src">Answer it in your head first, then compare.</p>
             <button class="primary" id="uncover">Show the options</button></div>`;
+  } else if(typedNow(q)){
+    if(sess.lawAt!==sess.i){ sess.lawAt=sess.i; sess.lawFam=""; }
+    body=lawHtml();
   } else if(q.kind==="mcq"){
     const st=struckNow();
     body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`; }).join("");
@@ -7340,8 +7454,8 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${stemHtml(q)}</div>
       ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${unitSaidLine(q)}${body}
-      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
-      ${q.kind==="mcq"&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
+      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind==="mcq"&&!typedNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -7358,6 +7472,7 @@ function sessionView(){
   el.querySelectorAll("#unitopts .opt[data-ud]").forEach(b=>b.onclick=()=>unitPick(q, b.dataset.ud));
   const uc=document.getElementById("uncover");
   if(uc) uc.onclick=()=>{ sess.shownAt=sess.i; render(); };
+  if(typedNow(q)) wireLaw(q);
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
     b.onclick=()=>{ if(b.__held){ b.__held=false; return; } answer(q,+b.dataset.n); };
     b.addEventListener("contextmenu",e=>{ e.preventDefault(); strikeToggle(+b.dataset.n); });
@@ -7449,6 +7564,10 @@ function sessionKey(ev){
   if(uc){ if(ev.key==="Enter" || ev.key===" "){ ev.preventDefault(); uc.click(); } return; }
   /* Shift+digit crosses out. Read from ev.code: with Shift held ev.key is "!" or "@" (and
      differs by keyboard layout), so the plain-digit test below never sees these. */
+  const lf=el.querySelectorAll("#lawfam .lawf");
+  if(lf.length){ if(/^[1-9]$/.test(ev.key) && lf[+ev.key-1] && !lf[+ev.key-1].disabled){ ev.preventDefault(); lf[+ev.key-1].click(); }
+    else if(ev.key==="Enter"){ const g=document.getElementById("lawgo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
+    return; }
   if(ev.shiftKey && q.kind==="mcq" && /^Digit[1-9]$/.test(ev.code||"")){
     ev.preventDefault(); strikeToggle(optAt(q, +ev.code.slice(5)-1)); return;
   }
@@ -7788,6 +7907,7 @@ function answer(q,a){
   const entry={q,a,ok, before, xpBefore, after: ok ? snap(S.items[q.id]) : null,
                xpFull: (S.items[q.id]||{}).xpLast, guessed:false};
   entry.ms = qSpent(q);
+  if(typedNow(q) && sess.lawTyped && sess.lawTyped.i===sess.i) entry.typed=sess.lawTyped.key;
   entry.why = sess.whyAt===sess.i ? (sess.whyText||"") : null;     // session only, never S
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
@@ -7804,7 +7924,7 @@ function answer(q,a){
      and deleting it by analogy with the exam fix reintroduces the undefined-field crash
      for anyone with existing progress. */
   let missN=0;                     // how many times THIS wrong answer is now on record
-  if(!ok && q.kind==="mcq" && Number.isInteger(a)){
+  if(!ok && q.kind==="mcq" && Number.isInteger(a) && a>=0){
     const it=S.items[q.id]; it.miss = it.miss || {};
     it.miss[a] = (it.miss[a]||0) + 1; missN=it.miss[a]; save();
   }
@@ -7865,7 +7985,9 @@ function answer(q,a){
   // Feedback keyed to the OPTION CHOSEN, which is the whole point of the distractors.
   let f="";
   let fhtml=null;
-  if(q.kind==="mcq"){
+  if(typedNow(q)){
+    f=lawFb(q, a, entry.typed);
+  } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{
       const n=+b.dataset.n; b.disabled=true;
@@ -8959,7 +9081,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${pairsHeldCard()}
+   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${pairsHeldCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
@@ -8972,7 +9094,7 @@ function resultsView(){
      <div class="card">
        <div class="stem" style="font-size:15px">${stemHtml(x.q)}</div>
        <div class="fb ${x.ok?"right":"wrong"}">${x.ok?"<b>Right.</b> ":"<b>Missed.</b> "}${
-         tex(x.q.kind==="mcq" ? x.q.options[x.a].f
+         tex(x.q.kind==="mcq" ? (x.typed!==undefined || x.a<0 ? lawFb(x.q, x.a, x.typed) : x.q.options[x.a].f)
             : x.q.kind==="num"||x.q.kind==="expr" ? (x.ok?"":`The answer is ${ansShow(x.q)}. ${slipLine(x.q, x.a)}`)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        ${x.ok?"":againLine(x.missN)}
@@ -9000,6 +9122,8 @@ function resultsView(){
     sess.pairSide={[p]: m}; });
   const pg=document.getElementById("pairgo");
   if(pg) pg.onclick=()=>{ stopClock(); startPairs(); };
+  const nsw=document.getElementById("nullswap");
+  if(nsw && sess.nullv){ const v=sess.nullv.ver==="b"?"a":"b"; nsw.onclick=()=>{ stopClock(); startNulls(v); }; }
   const csw=document.getElementById("chooseswap");
   if(csw && sess.choose){ const v=sess.choose.ver==="b"?"a":"b"; csw.onclick=()=>{ stopClock(); startChoose(v, sess.choose.quick); }; }
   const kg=document.getElementById("kindgo");
