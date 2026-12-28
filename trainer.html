@@ -12700,7 +12700,114 @@ const EMBEDDED={
          },
          "steps": 2
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A standardises under the alternative and reads power off for a given $n$. This version runs it backwards: name the $\\alpha$ AND the power you want, and solve for the $n$ that delivers both."
+         },
+         {
+          "say": "The cutoff $c$ must do two jobs. It sits $z_{1-\\alpha}$ standard errors above $\\theta_0$, so the null rejects only $\\alpha$ of the time, and $z_{1-\\beta}$ below $\\theta_1$, so the alternative rejects $1-\\beta$ of the time.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "c = θ₀ + z₁₋α · σ/√n",
+            "c = θ₁ − z₁₋β · σ/√n",
+            "Δ = θ₁ − θ₀ = (z₁₋α + z₁₋β) · σ/√n"
+           ],
+           "caption": "the gap is two quantiles long"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Solve for $n$. With $\\sigma=1$, a gap of $0.5$, one-sided $\\alpha=0.05$ and 80% power: $z$'s of $1.645$ and $0.842$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "n = ((z₁₋α + z₁₋β) · σ / Δ)²",
+            "  = (2.487 / 0.5)² = 24.7",
+            "round up: n = 25, power 0.804"
+           ],
+           "caption": "the sample-size formula"
+          },
+          "ask": {
+           "q": "Same gap, same α. Asking for 90% power instead of 80% multiplies n by about:",
+           "opts": [
+            "1.4",
+            "2",
+            "1.1"
+           ],
+           "correct": 0,
+           "why": "z₀.₉ = 1.282 replaces 0.842, so n scales by (2.926 / 2.487)² = 1.39. The last few points of power are the expensive ones."
+          },
+          "steps": 3
+         },
+         {
+          "say": "The price of certainty climbs steeply. Coin-flip power needs 11; each further step costs more than the one before, and 99% needs 64.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            11,
+            25,
+            35,
+            44,
+            64
+           ],
+           "labels": [
+            "50%",
+            "80%",
+            "90%",
+            "95%",
+            "99%"
+           ],
+           "caption": "n for gap 0.5σ, one-sided α = 0.05"
+          }
+         },
+         {
+          "say": "Two-sided, replace $z_{1-\\alpha}$ by $z_{1-\\alpha/2}=1.96$ and ignore the far tail, which rejects on the wrong side with probability under $10^{-6}$ here.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "n = ((1.96 + 0.842) / 0.5)² = 31.4",
+            "n = 32: power 0.807",
+            "far tail adds 0.0000008"
+           ],
+           "caption": "the two-sided version"
+          },
+          "steps": 3
+         },
+         {
+          "say": "For a proportion the two quantiles are measured in two different units: the null's SE at $p_0$, the alternative's at $p_1$. $0.5$ against $0.6$ needs $153$; an exact binomial test there has power only $0.76$, because discreteness holds its size to $0.037$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "√n · Δ = z₁₋α √(p₀q₀) + z₁₋β √(p₁q₁)",
+            "√n = (0.822 + 0.412) / 0.1 = 12.35",
+            "n = 152.5  →  153"
+           ],
+           "caption": "A's trap, as a sample-size formula"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A fixes $n$ and asks what power it buys. This version fixes the power and asks what $n$ it costs. It is the same standardisation, read from the other end.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: n → δ → 1 − Φ(z₁₋α − δ)",
+            "B: α, power → Δ = two quantiles → n",
+            "same line, opposite direction"
+           ],
+           "caption": "two roads to one calculation"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the alternative's z",
+         "via the sample size"
+        ]
+       }
       },
       {
        "id": "glrt",
