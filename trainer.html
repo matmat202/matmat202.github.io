@@ -5718,9 +5718,8 @@ function home(){
          <p>${esc(u.blurb)}</p>
          ${u.weight.startsWith("heavy")?`<p style="margin-top:5px"><span class="tagline">${esc(u.weight)}</span></p>`:""}
          <div class="rowbtns">${u.lessons.map(l=>
-            `<button data-u="${u.id}" data-l="${l.id}">${
-               (l.teach&&l.teach.length) ? ((S.read||{})[deckKey(`${C.id}:${u.id}:${l.id}`)]
-                 ? "\u25a4 " : "\u25b8 ") : (l.read?"\u25a4 ":"")
+            `<button data-u="${u.id}" data-l="${l.id}"${deckTitle(C, u, l)}>${
+               deckMark(C, u, l)
              }${tex(l.name)} · ${Math.round(lessonMastery(l)*100)}% · ~${lessonMinutes(l, lessonDeckFor(C, u, l))} min${
                lessonLast(l) ? ` · ${agoText(lessonLast(l))}` : ""}</button>`).join("")}</div>
          ${u.lessons.length>1?`<p class="src" style="margin-top:6px"><button class="link" data-rc="${u.id}">Write what you remember</button></p>${recallLine(C, u)}`:""}
@@ -6608,6 +6607,44 @@ let sess=null;
    merged as a union by sync.py and its allowlist keeps any string key, so this
    syncs across devices for free, where a new top-level field would be stripped. */
 function deckKey(k){ return k ? k + "#deck" : ""; }
+/* ...and ONE KEY PER VERSION beside it, for the same reason and in the same map, so
+   sync.py's union carries them too. Until 2026-12-28 S.read held a single flag per
+   lesson, so reading version A marked version B read as well -- harmless while two
+   decks were rare, wrong now that all 38 Stats 200 lessons have one. */
+function deckVerKey(k, v){ return k ? `${k}#deck:${v}` : ""; }
+/* Has THIS version been read?
+   MIGRATION, and the reason it is not just a lookup: a save made before the
+   per-version keys existed carries only the lesson-level flag, and the deck it
+   recorded was version A -- that is what the app shows by default and, before the B
+   decks shipped, the only deck there was. So the legacy flag answers for A and never
+   for B. Once EITHER version key exists the version keys are authoritative, which
+   stops the legacy flag claiming A was read by someone who has only ever opened B. */
+function deckSeen(key, ver){
+  const r = S.read || {};
+  if(r[deckVerKey(key, "a")] || r[deckVerKey(key, "b")]) return !!r[deckVerKey(key, ver)];
+  return ver === "a" && !!r[deckKey(key)];
+}
+/* THE MARKER ON A HOME LESSON BUTTON. \u25a4 read, \u25b8 unread. A lesson that ships
+   TWO decks gets TWO glyphs, one per version: until 2026-12-28 nothing on this screen
+   said a second version existed at all, and the switch that reaches it lives inside
+   the deck, so a reader who never opened one never learned there was a second way in.
+   "\u25a4\u25b8" is "you have read the first way in, not the second".
+   unseenDecks() is deliberately NOT changed: it means "a lesson you have never read",
+   and making an unread B count as unseen would re-offer all 38 lessons on the home
+   "Read a lesson" button the day this lands. */
+function deckMark(c, u, l){
+  if(!(l.teach && l.teach.length)) return l.read ? "\u25a4 " : "";
+  const key = `${c.id}:${u.id}:${l.id}`, g = v => deckSeen(key, v) ? "\u25a4" : "\u25b8";
+  return (l.alt && l.alt.deck && l.alt.deck.length ? g("a") + g("b") : g("a")) + " ";
+}
+/* The glyphs are a tooltip's worth of meaning in two characters, so say it in words
+   too. Only for a two-version lesson: a title on all 38 would be noise. */
+function deckTitle(c, u, l){
+  if(!(l.teach && l.teach.length && l.alt && l.alt.deck && l.alt.deck.length)) return "";
+  const key = `${c.id}:${u.id}:${l.id}`, n = (l.alt.names || []);
+  const say = (v, j) => `${n[j] || "version " + v.toUpperCase()}: ${deckSeen(key, v) ? "read" : "not read yet"}`;
+  return ` title="Two ways in — ${esc(say("a", 0))}; ${esc(say("b", 1))}"`;
+}
 /* FRESH NUMBERS ON REVIEW. A numeric item that returns on the ladder with the same givens
    is answered from memory of "0.1333" by its third sighting, and the ladder then certifies a
    number, not a method. An item may carry `alt`: the same question on other givens, each
@@ -8349,7 +8386,15 @@ function teachView(){
     if(k < steps - 1){ tfStop(); view = {name: "read", s: i, k: k + 1}; render(); return; }
     if(last){
       tfStop();
+      /* MIGRATE FIRST: a legacy lesson-level flag with no version key meant "A was read"
+         (deckSeen). Writing only B's key below would make the version keys authoritative
+         and silently flip that A back to unread, so carry the legacy flag over to A. */
+      if(S.read[deckKey(sess.key)] && !S.read[deckVerKey(sess.key, "a")] && !S.read[deckVerKey(sess.key, "b")])
+        S.read[deckVerKey(sess.key, "a")] = true;
       S.read[deckKey(sess.key)] = true; S.read[sess.key] = true;
+      /* ...and which of the two was the one just finished. The lesson-level key
+         above stays: unseenDecks(), the plan rows and readView all read it. */
+      S.read[deckVerKey(sess.key, sess.ver || "a")] = true;
       delete S.at[sess.key];            /* finished: there is no place left to resume to */
       save();
       if(sess.back) return missBack();
