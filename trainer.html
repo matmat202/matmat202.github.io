@@ -16934,6 +16934,34 @@ const EMBEDDED={
          "correct": 0
         },
         {
+         "id": "an-bonf-exact",
+         "kind": "num",
+         "stem": "Not on the sheet: $m=6$ INDEPENDENT tests, all six nulls true, each run by Bonferroni at $\\alpha/m$ with $\\alpha=0.05$. What is the EXACT familywise error rate (4 dp)?",
+         "answer": 0.04896983531023591,
+         "tol": 5e-05,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "Under independence no false rejection happens with probability $(1-\\alpha/m)^m$, so $\\text{FWER}=1-(1-0.05/6)^6=0.0490$ (part2.tex:52). Bonferroni's proof (part2.tex:55) is a UNION bound, $P(\\cup A_j)\\le\\sum P(A_j)=\\alpha$, which holds under ANY dependence and is therefore only an upper bound: here it is slack by $0.001$, and Tukey's range argument is exact where this is not. Answering $0.0500$ treats the union bound as an equality. Answering $0.2649$ is $1-0.95^6$, the UNADJUSTED rate the correction exists to fix. Answering $0.9510$ is the chance of NO false rejection, the complement.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.05,
+           "what": "the union bound taken as an equality",
+           "why": "Bonferroni's sum bounds the FWER from above; under independence it is 1 - (1 - alpha/m)^m."
+          },
+          {
+           "v": 0.264908,
+           "what": "the unadjusted rate 1 - 0.95^6",
+           "why": "Each test runs at alpha/m = 0.05/6, not at 0.05."
+          },
+          {
+           "v": 0.95103,
+           "what": "the complement, P(no false rejection)",
+           "why": "FWER is P(at least one), one minus this."
+          }
+         ]
+        },
+        {
          "id": "an-rcbd-df",
          "kind": "num",
          "stem": "A randomised complete block design with $a=4$ treatments and $b=5$ blocks. What are the ERROR degrees of freedom?",
@@ -24005,7 +24033,8 @@ const EMBEDDED={
       "why": "The intervals are printed; WHY one bound covers every pair (the max of the studentised differences) and why Holm's steps hold the rate are arguments you produce.",
       "ids": [
        "an-holm-why",
-       "an-tukey-why"
+       "an-tukey-why",
+       "an-bonf-exact"
       ]
      },
      {
@@ -24054,7 +24083,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 175,
+   "item_count": 176,
    "authored_items": 21,
    "builds_on": [
     {
