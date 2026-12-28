@@ -17054,6 +17054,29 @@ const EMBEDDED={
            "why": "F = T_paired^2 for a = 2."
           }
          ]
+        },
+        {
+         "id": "an-interaction-df",
+         "kind": "num",
+         "stem": "A two-way layout with $a=3$ treatments, $b=4$ blocks and $r=2$ replicates in every cell, fitted with an interaction term. How many degrees of freedom does the pure-error sum of squares have?",
+         "answer": 12,
+         "tol": 0.5,
+         "src": "anova/blocking",
+         "tag": "compute",
+         "f": "Each of the $ab=12$ cells has $r=2$ observations, so each contributes $r-1=1$ df of within-cell spread: pure error has $ab(r-1)=12$ df (part2.tex:105). The total $abr-1=23$ splits as treatments $2$ + blocks $3$ + interaction $(a-1)(b-1)=6$ + error $12$, and $F_{int}=MS_{int}/MSE$ is then testable. Answering $6$ is the $r=1$ error df: with one observation per cell that residual IS the interaction, so the analysis can only assume additivity, never test it. Answering $23$ is the total df.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 6.0,
+           "what": "the interaction df (a − 1)(b − 1), the r = 1 residual",
+           "why": "With replicates the error is the within-cell spread: ab(r − 1)."
+          },
+          {
+           "v": 23.0,
+           "what": "the TOTAL df, abr − 1",
+           "why": "Treatments, blocks and interaction take 11 of the 23."
+          }
+         ]
         }
        ],
        "read": "Two separate problems live here. **Multiple comparisons**: with $k$ groups\nthere are $k(k-1)/2$ pairs, and testing each at $\\alpha$ inflates the familywise error.\nTukey fixes it with the studentised range, using the SE of ONE mean, $\\sqrt{MSW/r}$ — the\n$\\sqrt2$ for a difference is already inside $q$. Holm dominates plain Bonferroni: it walks\nthe sorted $p$-values against $\\alpha/m,\\ \\alpha/(m-1),\\dots$, rejecting everything\nBonferroni does and sometimes more.\n\n**Blocking** is about the denominator, not the estimate. Worked, from the review: Brier\nscores for three models across three weeks give $SS_{mod}=26$, $SS_{week}=24$, $SSE=4$ on\n$4$ df, so $F=13$ against $F_{2,4;.95}=6.94$ — reject. Ignore the weeks and that $24$ goes\nback into the residual: $28$ on $6$ df, $MSE\\approx4.67$, $F\\approx2.79$, not significant.\nThe model means never changed. Blocking moved a known nuisance out of the error term, and\nthat is all it did.",
@@ -24106,7 +24129,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 177,
+   "item_count": 178,
    "authored_items": 21,
    "builds_on": [
     {
