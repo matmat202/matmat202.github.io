@@ -16125,7 +16125,115 @@ const EMBEDDED={
         {
          "say": "That is how a study is sized. Fix the smallest difference worth detecting, compute $\\lambda$ for a candidate $n$, and raise $n$ until power reaches $0.8$. Here that takes $21$ per group for a $1\\sigma$ spread — and the ems lecture's one-bar-climbs picture is the reason $n$ can buy it at all."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A derives the noncentral $F$ and writes power as a Poisson mixture. This version never names a distribution: it runs the study many times and counts how often the test rejects."
+         },
+         {
+          "say": "The recipe. Three groups of ten, $\\sigma=1$, means spread evenly over a chosen width. Each run is one whole study; the share of runs past the cutoff IS the power.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "draw 10 per group from N(μᵢ, 1)",
+            "compute F = MSB / MSW",
+            "reject if F > 3.35, the 5% cutoff",
+            "repeat 100,000 times; power = share rejected"
+           ],
+           "caption": "no density anywhere in the recipe"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Run it at five spreads. With no spread the share is the level, $0.05$; at $1\\sigma$ it is $0.46$, at $2\\sigma$ almost every study rejects.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.05,
+            0.143,
+            0.456,
+            0.817,
+            0.974
+           ],
+           "labels": [
+            "0",
+            "0.5σ",
+            "1σ",
+            "1.5σ",
+            "2σ"
+           ],
+           "caption": "share of 100,000 simulated studies that reject"
+          },
+          "ask": {
+           "q": "Keep the spread at 1σ but add 0.3σ to every mean. The share that rejects:",
+           "opts": [
+            "stays at about 0.46",
+            "rises",
+            "falls"
+           ],
+           "correct": 0,
+           "why": "F compares group means with each other, so a common shift cancels out of MSB and never touches MSW. The simulation gives 0.459 against 0.456 — the same number up to Monte Carlo noise."
+          }
+         },
+         {
+          "say": "The simulation also shows what power depends on. Means $(0,0,0.87)$ look nothing like $(-0.5,0,0.5)$, yet both have $\\sum n_i(\\mu_i-\\bar\\mu)^2=5$ — and both reject $0.46$ of the time.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "(−0.5, 0, 0.5):  λ = 10 × 0.5  = 5   power 0.456",
+            "(0, 0, 0.87):    λ = 10 × 0.5  = 5   power 0.455",
+            "(+0.3 to all):   λ unchanged      power 0.459"
+           ],
+           "caption": "power sees the means only through λ"
+          },
+          "steps": 3
+         },
+         {
+          "say": "A simulated power is itself an estimate: a binomial share. Its standard error is $\\sqrt{p(1-p)/R}$, so two SEs are about $\\pm0.03$ at a thousand runs and $\\pm0.003$ at a hundred thousand.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "SE = √( p (1 − p) / R )",
+            "R = 1,000:    SE = 0.016",
+            "R = 10,000:   SE = 0.005"
+           ],
+           "caption": "enough runs to trust the second digit"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Sizing a study is the same loop with $n$ on the outside. At a $1\\sigma$ spread, 20 per group rejects $0.793$ of the time and 21 per group $0.813$: the first $n$ past $0.8$ is $21$, the number Version A gets from the formula.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "n = 20:  0.793",
+            "n = 21:  0.813   ← first past 0.8",
+            "the cutoff falls too: 3.35 → 3.15"
+           ],
+           "caption": "40,000 studies at each n"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A computes power from a distribution. This version estimates it by brute force — and the brute force rediscovers what A proves: only $\\lambda$ matters, and 21 per group is enough.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: a noncentral F tail area",
+            "B: a share of simulated studies",
+            "same 0.46, same 21, one test"
+           ],
+           "caption": "two roads to one number"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the noncentral F",
+         "via simulated studies"
+        ]
+       }
       }
      ]
     },
