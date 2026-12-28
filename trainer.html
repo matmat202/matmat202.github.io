@@ -19303,7 +19303,122 @@ const EMBEDDED={
         {
          "say": "Hold on to the picture. Every lecture that follows asks one of three things about it: what $\\hat Y$ estimates, how big the residual is expected to be, or how two nested column spaces compare."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A draws the geometry and asserts that the fit is the foot of the perpendicular. This version writes one three-point regression out in full — the hat matrix as nine numbers — and checks every claim by arithmetic, including the one Version A only asserts."
+         },
+         {
+          "say": "Three points, an intercept and one predictor. Everything below is exact: the determinant is 6, so the inverse has no rounding in it anywhere.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "y = (1, 2, 6),   x = (0, 1, 2),   plus a column of ones",
+            "XᵀX = [3 3 ; 3 5],   det 6,   inverse = (1/6)[5 −3 ; −3 3]",
+            "XᵀY = (9, 14)",
+            "β̂ = (1/6)(3, 15):   intercept 0.5, slope 2.5",
+            "fitted 0.5, 3, 5.5   and residuals 0.5, -1, 0.5"
+           ],
+           "caption": "one regression, done by hand"
+          },
+          "steps": 5
+         },
+         {
+          "say": "No other coefficient pair beats that fit. Try two neighbours: each one's residual sum of squares is larger, and larger by exactly the squared length of the gap between the two fitted vectors.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            1.5,
+            2.0,
+            2.75
+           ],
+           "labels": [
+            "least squares",
+            "b = (1, 2)",
+            "b = (0.5, 2)"
+           ],
+           "caption": "residual sum of squares for three candidate fits"
+          },
+          "ask": {
+           "q": "Nothing can get below 1.5. Which fact makes that true?",
+           "opts": [
+            "the extra is a squared length, never negative",
+            "b has to be computed from the data",
+            "the residuals already add to zero"
+           ],
+           "correct": 0,
+           "why": "Because the residual is perpendicular to both columns, the sum of squares at any b splits as 1.5 plus the squared length of X(β̂ − b). At b = (1, 2) that gap vector is (−0.5, 0, 0.5), of squared length 0.5, and 1.5 + 0.5 = 2 is exactly the middle bar. The residuals add to zero here too, but that is only the intercept column."
+          }
+         },
+         {
+          "say": "Now the hat matrix itself. For three points it is nine numbers, all sixths, and multiplying $Y$ by them reproduces the fitted values with no line formula anywhere in sight.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "H = X(XᵀX)⁻¹Xᵀ,   written as 6H:",
+            "row 1 = (5, 2, −1)",
+            "row 2 = (2, 2, 2)",
+            "row 3 = (−1, 2, 5)",
+            "HY row 1 = (5·1 + 2·2 − 1·6)/6 = 0.5",
+            "HY = (0.5, 3, 5.5),   trace H = 12/6 = 2 = p"
+           ],
+           "caption": "the projection, as nine integers over 6"
+          },
+          "steps": 6
+         },
+         {
+          "say": "Version A lists three properties of $H$. Here they are arithmetic rather than claims: each row of $6H$ adds to 6, so $H$ returns both columns unchanged, and squaring it reproduces itself.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "5 + 2 − 1 = 2 + 2 + 2 = −1 + 2 + 5 = 6",
+            "H(1, 1, 1) = (1, 1, 1)   and   H(0, 1, 2) = (0, 1, 2)",
+            "so (I − H)X = 0: H is blind to its own columns",
+            "36H² row 1 = (25 + 4 + 1, 10 + 4 − 2, −5 + 4 − 5)",
+            "= (30, 12, −6)/36 = (5, 2, −1)/6, which is row 1 of H"
+           ],
+           "caption": "idempotent and symmetric, checked"
+          },
+          "steps": 5
+         },
+         {
+          "say": "The right angle then does the bookkeeping, and the leftover dimension is visible rather than counted: with $n-p=1$ the residual has exactly one direction available to it, and every residual here is a multiple of that direction.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "SSTO = 4 + 1 + 9 = 14",
+            "SSR = 6.25 + 0 + 6.25 = 12.5",
+            "SSE = 0.25 + 1 + 0.25 = 1.5,   and 12.5 + 1.5 = 14",
+            "e = 0.5 · (1, -2, 1), the only direction perpendicular to both columns"
+           ],
+           "caption": "SSTO = SSR + SSE, on three numbers"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Nine numbers carry the whole lecture: the projection, its two properties, the right angle, and the one dimension left over. Version A's picture is this statement at any $n$ and $p$ — this is what it says when you can count it.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            27.0,
+            12.5,
+            1.5
+           ],
+           "labels": [
+            "n ȳ²",
+            "SSR",
+            "SSE"
+           ],
+           "caption": "the squared length of y, 41, split across the three dimensions"
+          }
+         }
+        ],
+        "names": [
+         "via the perpendicular",
+         "via nine numbers"
+        ]
+       }
       },
       {
        "id": "sse",
