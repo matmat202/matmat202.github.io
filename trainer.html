@@ -1068,7 +1068,7 @@ function pairsHeldCard(){
   const lis=[];
   for(const [a,b] of pairs){ if(ok[a.id]===true && ok[b.id]===true) continue;
     const sl=[a,b].filter(q=>ok[q.id]!==true);
-    lis.push(`<li data-slip="${sl.map(q=>esc(q.id)).join(" ")}">${sl.length===2?"Both sides slipped":"Slipped"}: ${sl.map(key).join(" and ")}${sl.length===1?` <span class="src">· its pair: ${key(sl[0]===a?b:a)}</span>`:""}</li>`); }
+    lis.push(`<li data-slip="${sl.map(q=>esc(q.id)).join(" ")}">${sl.length===2?"Both sides slipped":"Slipped"}: ${sl.map(key).join(" and ")}${sl.length===1?` <span class="src">· its pair: ${key(sl[0]===a?b:a)}</span>`:""} <button class="link" data-redo="${esc(a.id)} ${esc(b.id)}">Redo this pair</button></li>`); }
   for(const q of singles) lis.push(`<li data-single="${esc(q.id)}">Single: ${key(q)} <span class="src">· ${ok[q.id]===true?"right":ok[q.id]===false?"missed":"not reached"}</span></li>`);
   return `<div class="card" id="pairsheld"><b>Pairs held: ${held} of ${pairs.length}</b>${lis.length?`<ul class="revisit">${lis.join("")}</ul>`:""}</div>`;
 }
@@ -8635,6 +8635,12 @@ function resultsView(){
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
   const chw=document.getElementById("choosehow");
   if(chw && sess.choose) chw.onclick=()=>{ view={name:"choosehow", miss: chooseMissIds()}; render(); };
+  /* REDO THIS PAIR: the two questions of one broken pair, swap first, still side by side. */
+  el.querySelectorAll("button[data-redo]").forEach(b=>b.onclick=()=>{
+    const [m, p]=b.dataset.redo.split(" "), its=[m, p].map(id=>C.mixed.find(q=>q.id===id)).filter(Boolean);
+    if(its.length!==2) return;
+    stopClock(); startSession(its, "Confusable pairs", "One pair again: the question you missed, then its other side.", false);
+    sess.pairSide={[p]: m}; });
   const pg=document.getElementById("pairgo");
   if(pg) pg.onclick=()=>{ stopClock(); startPairs(); };
   const csw=document.getElementById("chooseswap");
