@@ -908,6 +908,7 @@ function chooseMissIds(){
 }
 function chooseHowView(){
   const miss=new Set(view.miss||[]), its=C.mixed.filter(q=>q.cue);
+  const toRes=view.from!=="home" && !!(sess&&sess.choose);
   const groups=C.units.map(u=>({u, qs: its.filter(q=>(q.needs||[])[0]===u.id)})).filter(g=>g.qs.length);
   const loose=its.filter(q=>!C.units.some(u=>u.id===(q.needs||[])[0]));
   if(loose.length) groups.push({u:{id:"", name:"Across units"}, qs:loose});
@@ -915,8 +916,8 @@ function chooseHowView(){
     <p class="sub">What in the question decides the method, for each of the ${its.length} "Which analysis?" questions, grouped by the unit the tool comes from.${miss.size?` Marked: the ${miss.size} you missed this drill.`:""}</p>
     ${groups.map(g=>`<div class="card howgrp" data-u="${esc(g.u.id)}"><b>${tex(g.u.name)}</b><ul class="revisit">${
       g.qs.map(q=>`<li class="howcue${miss.has(q.id)?" howmiss":""}" data-q="${esc(q.id)}">${tex(q.cue)}${miss.has(q.id)?` <span class="src">· missed</span>`:""}</li>`).join("")}</ul></div>`).join("")}
-    <div class="rowbtns"><button class="primary" id="howback">${sess&&sess.choose?"Back to results":"Back to units"}</button></div>`;
-  document.getElementById("howback").onclick=()=>{ view = sess&&sess.choose ? {name:"session"} : {name:"home"}; render(); };
+    <div class="rowbtns"><button class="primary" id="howback">${toRes?"Back to results":"Back to units"}</button></div>`;
+  document.getElementById("howback").onclick=()=>{ view = toRes ? {name:"session"} : {name:"home"}; render(); };
 }
 /* THE A/B READOUT. Two versions are only worth having if the user can see which one
    works for them, so every finished drill banks {drills, right, n} under its version --
@@ -5873,6 +5874,7 @@ function home(){
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
      ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})${chooseVer()==="b"?" · unit first":""}</button>`:""}
+     ${C.mixed.length>=3&&C.mixed.some(q=>q.cue)?`<button id="go-choosehow" title="What in each question decides the method, all on one sheet">How to choose</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
@@ -5936,6 +5938,7 @@ function home(){
   document.getElementById("go-mixed").onclick=()=>startMixed();
   { const gw=document.getElementById("go-weak"); if(gw) gw.onclick=()=>startWeak(); }
   { const gch=document.getElementById("go-choose"); if(gch) gch.onclick=()=>startChoose(); }
+  { const gh=document.getElementById("go-choosehow"); if(gh) gh.onclick=()=>{ view={name:"choosehow", miss:[], from:"home"}; render(); }; }
   { const gf=document.getElementById("go-fcast"); if(gf) gf.onclick=()=>startForecast(); }
   /* The unit that slipped most since the trend's baseline: its weakest items first, the
      same order "By unit" on exam results uses (unitItems). */
@@ -29733,7 +29736,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "multivar"
-     ]
+     ],
+     "cue": "maximise on a constraint curve ($x^2+y^2=1$) → Lagrange multipliers"
     },
     {
      "id": "m51-mx-choose-2",
@@ -29763,7 +29767,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "eigen"
-     ]
+     ],
+     "cue": "a high power of a matrix with distinct eigenvalues → diagonalize, then power the diagonal"
     },
     {
      "id": "m51-mx-choose-3",
@@ -29793,7 +29798,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "linmaps"
-     ]
+     ],
+     "cue": "square matrix, basis or not → one determinant decides it"
     },
     {
      "id": "m51-mx-choose-4",
@@ -29823,7 +29829,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "apps"
-     ]
+     ],
+     "cue": "long-run shares under fixed transition rates → the eigenvector for $\\lambda=1$"
     },
     {
      "id": "m51-mx-choose-5",
@@ -29853,7 +29860,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "vectors"
-     ]
+     ],
+     "cue": "closest point on a line → orthogonal projection onto it"
     },
     {
      "id": "m51-mx-choose-6",
@@ -29883,7 +29891,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "linmaps"
-     ]
+     ],
+     "cue": "sizes and rank known, nothing to solve → rank–nullity"
     }
    ],
    "exams": [
@@ -32284,7 +32293,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "first"
-     ]
+     ],
+     "cue": "first order, linear, constant coefficient → integrating factor"
     },
     {
      "id": "m53-mx-2",
@@ -32314,7 +32324,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "laplace"
-     ]
+     ],
+     "cue": "a forcing that switches on at a time → Laplace transforms with step functions"
     },
     {
      "id": "m53-mx-3",
@@ -32344,7 +32355,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "second"
-     ]
+     ],
+     "cue": "a forcing like $\\tan t$ that undetermined coefficients cannot guess → variation of parameters"
     }
    ],
    "exams": [
@@ -34767,7 +34779,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "discrete"
-     ]
+     ],
+     "cue": "independent events at a known average rate per interval → Poisson"
     },
     {
      "id": "c109-cx-choose-2",
@@ -34797,7 +34810,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "conditional"
-     ]
+     ],
+     "cue": "the reverse conditional plus base rates → Bayes' rule, total probability below"
     },
     {
      "id": "c109-cx-choose-3",
@@ -34827,7 +34841,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "discrete"
-     ]
+     ],
+     "cue": "expected count of things that each may or may not happen → indicators and linearity of expectation"
     }
    ],
    "exams": [
@@ -37588,7 +37603,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "generalisation"
-     ]
+     ],
+     "cue": "most features irrelevant, a size budget → Lasso zeroes the irrelevant ones"
     },
     {
      "id": "c229-cx-choose-2",
@@ -37618,7 +37634,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "unsupervised"
-     ]
+     ],
+     "cue": "groups without labels, soft membership → a Gaussian mixture fitted by EM"
     },
     {
      "id": "c229-cx-choose-3",
@@ -37648,7 +37665,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "classification"
-     ]
+     ],
+     "cue": "few examples, Gaussian classes with shared spread → Gaussian discriminant analysis"
     },
     {
      "id": "c229-cx-choose-4",
@@ -37678,7 +37696,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "classification"
-     ]
+     ],
+     "cue": "a calibrated probability is the output → logistic regression"
     },
     {
      "id": "c229-cx-choose-5",
@@ -37708,7 +37727,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "regression"
-     ]
+     ],
+     "cue": "many rows, few features → normal equations (a $10\\times10$ solve)"
     }
    ],
    "exams": [
@@ -41167,7 +41187,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "graphs"
-     ]
+     ],
+     "cue": "negative edges but no negative cycle → Bellman-Ford"
     },
     {
      "id": "c161-cx-choose-2",
@@ -41197,7 +41218,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "sorting"
-     ]
+     ],
+     "cue": "integer keys in a small range → counting sort"
     },
     {
      "id": "c161-cx-choose-3",
@@ -41227,7 +41249,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "dp"
-     ]
+     ],
+     "cue": "arbitrary coin set, fewest coins → dynamic programming (greedy can fail)"
     },
     {
      "id": "c161-cx-choose-4",
@@ -41257,7 +41280,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "divide"
-     ]
+     ],
+     "cue": "one order statistic in expected linear time → randomized selection"
     },
     {
      "id": "c161-cx-choose-5",
@@ -41287,7 +41311,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "asymptotics"
-     ]
+     ],
+     "cue": "a recurrence $aT(n/b)+f(n)$ → the master theorem"
     }
    ],
    "exams": [
@@ -44587,7 +44612,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "search"
-     ]
+     ],
+     "cue": "known map and costs, one best route → A* or UCS search"
     },
     {
      "id": "c221-mx-choose-2",
@@ -44617,7 +44643,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "search"
-     ]
+     ],
+     "cue": "deterministic game, adversarial opponent → minimax with alpha-beta"
     },
     {
      "id": "c221-mx-choose-3",
@@ -44647,7 +44674,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "mdp"
-     ]
+     ],
+     "cue": "unknown dynamics, learn by acting → Q-learning, with exploration"
     },
     {
      "id": "c221-mx-choose-4",
@@ -44677,7 +44705,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "bayes"
-     ]
+     ],
+     "cue": "noisy observations of a hidden state, right now → HMM filtering (forward)"
     },
     {
      "id": "c221-mx-choose-5",
@@ -44707,7 +44736,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "csp"
-     ]
+     ],
+     "cue": "assignments under hard constraints → a CSP, backtracking with MRV"
     }
    ],
    "exams": [
@@ -47438,7 +47468,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "similar"
-     ]
+     ],
+     "cue": "near-duplicate pairs among millions → shingles, minhash signatures, LSH"
     },
     {
      "id": "c246-mx-choose-2",
@@ -47468,7 +47499,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "itemsets"
-     ]
+     ],
+     "cue": "items bought together → frequent itemsets (A-priori), then lift"
     },
     {
      "id": "c246-mx-choose-3",
@@ -47498,7 +47530,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "links"
-     ]
+     ],
+     "cue": "influence from a link graph → PageRank with teleporting"
     }
    ],
    "exams": [
@@ -50939,7 +50972,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "inference"
-     ]
+     ],
+     "cue": "an exact query, a narrow elimination order → variable elimination"
     },
     {
      "id": "c228-mx-choose-2",
@@ -50969,7 +51003,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "inference"
-     ]
+     ],
+     "cue": "belief now, given everything so far → the filtered marginal, forward recursion only"
     },
     {
      "id": "c228-mx-choose-3",
@@ -50999,7 +51034,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "learning"
-     ]
+     ],
+     "cue": "empty parent configurations in the counts → Dirichlet smoothing, or fewer parents"
     },
     {
      "id": "c228-mx-choose-4",
@@ -51029,7 +51065,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "markov"
-     ]
+     ],
+     "cue": "symmetric dependence between neighbouring sites, no cause → an undirected model"
     },
     {
      "id": "c228-mx-choose-5",
@@ -51059,7 +51096,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "bayesnets"
-     ]
+     ],
+     "cue": "independence for every distribution on a DAG → d-separation"
     }
    ],
    "exams": [
@@ -53930,7 +53968,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "vectors"
-     ]
+     ],
+     "cue": "rank documents against a query → TF-IDF and cosine similarity"
     },
     {
      "id": "c124-mx-choose-2",
@@ -53960,7 +53999,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "classify"
-     ]
+     ],
+     "cue": "a misspelling and a fixed dictionary → minimum edit distance to the dictionary"
     },
     {
      "id": "c124-mx-choose-3",
@@ -53990,7 +54030,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "classify"
-     ]
+     ],
+     "cue": "labels for text, a labelled set → multinomial naive Bayes, smoothed"
     },
     {
      "id": "c124-mx-choose-4",
@@ -54020,7 +54061,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "tagging"
-     ]
+     ],
+     "cue": "a label per word that depends on its neighbours → an HMM tagger, decoded by Viterbi"
     },
     {
      "id": "c124-mx-choose-5",
@@ -54050,7 +54092,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "parsing"
-     ]
+     ],
+     "cue": "attachment ambiguity under a weighted grammar → probabilistic CKY"
     },
     {
      "id": "c124-mx-choose-6",
@@ -54080,7 +54123,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "ngrams"
-     ]
+     ],
+     "cue": "which language model predicts better → perplexity on held-out text"
     },
     {
      "id": "c124-mx-choose-7",
@@ -54110,7 +54154,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "ngrams"
-     ]
+     ],
+     "cue": "a zero from an unseen bigram → smooth, or interpolate with unigrams"
     }
    ],
    "exams": [
@@ -57046,7 +57091,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "sql"
-     ]
+     ],
+     "cue": "a count per row, rows with no match included → Customers LEFT JOIN, COUNT a non-null column"
     },
     {
      "id": "c145-mx-choose-2",
@@ -57076,7 +57122,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "design"
-     ]
+     ],
+     "cue": "a fact repeated per row and updated inconsistently → decompose on instructor → office (BCNF)"
     },
     {
      "id": "c145-mx-choose-3",
@@ -57106,7 +57153,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "relalg"
-     ]
+     ],
+     "cue": "join a key against a non-null foreign key → exactly one match per referencing row"
     },
     {
      "id": "c145-mx-choose-4",
@@ -57136,7 +57184,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "storage"
-     ]
+     ],
+     "cue": "unclustered index, a large fraction matching → ignore the index and scan"
     },
     {
      "id": "c145-mx-choose-5",
@@ -57166,7 +57215,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "storage"
-     ]
+     ],
+     "cue": "big equi-join, no indexes, buffer enough to partition → Grace hash join"
     },
     {
      "id": "c145-mx-choose-6",
@@ -57196,7 +57246,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "txn"
-     ]
+     ],
+     "cue": "serializable and no dirty reads → strict two-phase locking"
     },
     {
      "id": "c145-mx-choose-7",
@@ -57226,7 +57277,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "txn"
-     ]
+     ],
+     "cue": "steal and no-force → undo/redo log records, written ahead"
     }
    ],
    "exams": [
@@ -60378,7 +60430,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "lp"
-     ]
+     ],
+     "cue": "continuous quantities, linear resource limits → an LP, one constraint per resource"
     },
     {
      "id": "m211-mx-choose-2",
@@ -60408,7 +60461,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "simplex"
-     ]
+     ],
+     "cue": "entering column with no positive entry → unbounded"
     },
     {
      "id": "m211-mx-choose-3",
@@ -60438,7 +60492,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "duality"
-     ]
+     ],
+     "cue": "worth of one more unit of a resource (machine-time) → its shadow price, within range"
     },
     {
      "id": "m211-mx-choose-4",
@@ -60468,7 +60523,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "network"
-     ]
+     ],
+     "cue": "one-to-one assignment from listed options → bipartite matching as max flow"
     },
     {
      "id": "m211-mx-choose-5",
@@ -60498,7 +60554,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "network"
-     ]
+     ],
+     "cue": "integer supplies and demands, least shipping cost → a transportation LP (integer vertices)"
     },
     {
      "id": "m211-mx-choose-6",
@@ -60528,7 +60585,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "ip"
-     ]
+     ],
+     "cue": "yes/no opening decisions with fixed costs → a mixed-integer program"
     },
     {
      "id": "m211-mx-choose-7",
@@ -60558,7 +60616,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "ip"
-     ]
+     ],
+     "cue": "integer objective, bound 96 over incumbent 95 → the incumbent is within 1; only a 96 could beat it"
     }
    ],
    "exams": [
@@ -62990,7 +63049,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "ls"
-     ]
+     ],
+     "cue": "more measurements than parameters, linear in them → least squares (QR)"
     },
     {
      "id": "e263-mx-choose-2",
@@ -63020,7 +63080,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "svd"
-     ]
+     ],
+     "cue": "few numbers to store about a matrix → truncated SVD, the best low-rank approximation"
     },
     {
      "id": "e263-mx-choose-3",
@@ -63050,7 +63111,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "dyn"
-     ]
+     ],
+     "cue": "discrete-time decay → every eigenvalue magnitude below 1"
     },
     {
      "id": "e263-mx-choose-4",
@@ -63080,7 +63142,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "ctrl"
-     ]
+     ],
+     "cue": "can one input reach every state → rank of the controllability matrix"
     },
     {
      "id": "e263-mx-choose-5",
@@ -63110,7 +63173,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "obs"
-     ]
+     ],
+     "cue": "recover an unmeasured state from outputs → observability"
     },
     {
      "id": "e263-mx-choose-6",
@@ -63141,7 +63205,8 @@ const EMBEDDED={
      "needs": [
       "ctrl",
       "svd"
-     ]
+     ],
+     "cue": "more steps than needed to reach a target → least-norm, minimum-energy input"
     },
     {
      "id": "e263-mx-choose-7",
@@ -63172,7 +63237,8 @@ const EMBEDDED={
      "needs": [
       "obs",
       "ls"
-     ]
+     ],
+     "cue": "ill-conditioned least squares → regularise, or truncate small singular values"
     }
    ],
    "exams": [
@@ -66061,7 +66127,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "logic"
-     ]
+     ],
+     "cue": "an implication whose conclusion is hard to grip → prove the contrapositive"
     },
     {
      "id": "cs103-mx-choose-2",
@@ -66091,7 +66158,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "proof"
-     ]
+     ],
+     "cue": "a one-step recurrence and a guessed closed form → induction, built on the hypothesis"
     },
     {
      "id": "cs103-mx-choose-3",
@@ -66121,7 +66189,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "comb"
-     ]
+     ],
+     "cue": "more objects than categories → pigeonhole"
     },
     {
      "id": "cs103-mx-choose-4",
@@ -66151,7 +66220,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "auto"
-     ]
+     ],
+     "cue": "detect a pattern with constant memory → a DFA tracking how much pattern is matched"
     },
     {
      "id": "cs103-mx-choose-5",
@@ -66181,7 +66251,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "comp"
-     ]
+     ],
+     "cue": "a claimed decider for any program's behaviour → reduce HALT to the reporter"
     },
     {
      "id": "cs103-mx-choose-6",
@@ -66212,7 +66283,8 @@ const EMBEDDED={
      "needs": [
       "proof",
       "comb"
-     ]
+     ],
+     "cue": "a bound for every $n$ on graphs → induction on $n$, removing a vertex"
     },
     {
      "id": "cs103-mx-choose-7",
@@ -66243,7 +66315,8 @@ const EMBEDDED={
      "needs": [
       "auto",
       "comp"
-     ]
+     ],
+     "cue": "is a balanced language regular → pumping lemma on a long accepted string"
     }
    ],
    "exams": [
@@ -68787,7 +68860,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "bits"
-     ]
+     ],
+     "cue": "a countdown loop on $\\ge 0$ never ends → unsigned wraparound"
     },
     {
      "id": "cs107-mx-choose-2",
@@ -68817,7 +68891,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "mem"
-     ]
+     ],
+     "cue": "structs bigger than their fields → padding; check sizeof, consider reordering"
     },
     {
      "id": "cs107-mx-choose-3",
@@ -68847,7 +68922,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "runtime"
-     ]
+     ],
+     "cue": "crash only on big inputs, deep in recursion → stack overflow from recursion depth"
     },
     {
      "id": "cs107-mx-choose-4",
@@ -68877,7 +68953,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "asm"
-     ]
+     ],
+     "cue": "lea with a scale, then an add → arithmetic without touching memory"
     },
     {
      "id": "cs107-mx-choose-5",
@@ -68907,7 +68984,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "cache"
-     ]
+     ],
+     "cue": "matrices bigger than cache → tile the loops, reuse before eviction"
     },
     {
      "id": "cs107-mx-choose-6",
@@ -68938,7 +69016,8 @@ const EMBEDDED={
      "needs": [
       "bits",
       "mem"
-     ]
+     ],
+     "cue": "read a float's bits → memcpy into a uint32_t, then shift and mask"
     },
     {
      "id": "cs107-mx-choose-7",
@@ -68969,7 +69048,8 @@ const EMBEDDED={
      "needs": [
       "runtime",
       "asm"
-     ]
+     ],
+     "cue": "unchecked copy, then a return the input chose → overflow; return address overwritten"
     }
    ],
    "exams": [
