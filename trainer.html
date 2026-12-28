@@ -9794,7 +9794,127 @@ const EMBEDDED={
         {
          "say": "Divide each squared length by its dimension and take the ratio: $\\sigma^2$ cancels and an $F$ is left. One-way ANOVA, the regression $F$ and the nested $F$ are all this drawing with different labels — you will meet it again in each."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A proves the theorem with projection matrices in $n$ dimensions. This version takes $n=2$, where the projection is a turn of the axes by 45°, and where you can see exactly what normality is doing."
+         },
+         {
+          "say": "With two observations, the mean and the sample variance are a sum and a difference. Nothing else enters.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "S = X₁ + X₂,   D = X₁ − X₂",
+            "X̄ = S/2,   s² = D²/2",
+            "data (3, 7):  X̄ = 5,  D = −4,  s² = 16/2 = 8"
+           ],
+           "caption": "n = 2: the mean is the sum, s² is the difference"
+          },
+          "steps": 3
+         },
+         {
+          "say": "$S/\\sqrt2$ and $D/\\sqrt2$ are just $X$ in axes turned by 45°. A normal pair is a round cloud, and a round cloud looks the same after any turn — so the new coordinates are independent normals too.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "(X₁, X₂) iid N(μ, σ²):  the cloud is round",
+            "turn 45°:  S/√2 and D/√2 are independent normals",
+            "D/(σ√2) ~ N(0, 1)   ⇒   s²/σ² = (D/(σ√2))² ~ χ² on 1 df",
+            "X̄ uses only S, s² uses only D   ⇒   independent"
+           ],
+           "caption": "the whole theorem at n = 2"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Simulate pairs from three distributions and correlate $\\bar X$ with $s^2$. For the exponential they are plainly linked. The uniform shows no correlation at all.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0,
+            0.0,
+            0.64
+           ],
+           "labels": [
+            "normal",
+            "uniform",
+            "exponential"
+           ],
+           "caption": "corr(X̄, s²) for pairs: 0, 0 and 0.64"
+          },
+          "ask": {
+           "q": "Uniform pairs: corr(X̄, s²) = 0. Are X̄ and s² independent?",
+           "opts": [
+            "No — zero correlation does not rule out dependence",
+            "Yes, uncorrelated means independent",
+            "Yes, because the uniform is symmetric"
+           ],
+           "correct": 0,
+           "why": "Uncorrelated implies independent only for jointly normal variables. The next slide shows the uniform pair's dependence directly."
+          }
+         },
+         {
+          "say": "Uniform pairs live in a square. Turn a square by 45° and you get a diamond, not a circle: when the sum is near 0, both points are near 0, so the difference is forced to be small.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0033,
+            0.15
+           ],
+           "labels": [
+            "sum below 0.2",
+            "sum near 1"
+           ],
+           "caption": "average s² given the sum, uniform pairs"
+          }
+         },
+         {
+          "say": "So it is the roundness, not the symmetry, that gives independence. And roundness is rare: for iid $X,Y$, the sum being independent of the difference characterises the normal (Kac and Bernstein).",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "normal: round cloud, S and D independent",
+            "uniform: diamond, S and D uncorrelated but dependent",
+            "exponential: skewed, corr(X̄, s²) = 0.64",
+            "iid X, Y with X + Y independent of X − Y  ⇒  normal"
+           ],
+           "caption": "independence needs the round cloud"
+          },
+          "steps": 4
+         },
+         {
+          "say": "And the law is exact at $n=2$, not a limit. Simulated normal pairs cross the $\\chi^2_1$ cutoff exactly as often as the table says.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "P(s² > 3.84σ²):  simulated 0.0500,  χ² on 1 df 0.0500",
+            "mean of s²/σ²:  1.000,  χ² on 1 df mean 1",
+            "n − 1 = 1:  one direction left after the mean"
+           ],
+           "caption": "χ² on n − 1 df, checked at n = 2"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A runs the same argument with $P_0$ and $I-P_0$ in any dimension; here the two projections are the sum and the difference. Both rest on one fact: a spherical Gaussian stays spherical when you turn it.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: P₀ and I − P₀, orthogonal, of one Gaussian",
+            "B: S and D, a 45° turn of a round cloud",
+            "both: turned normal noise is still independent normal noise"
+           ],
+           "caption": "two roads to s² being χ²"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the projection matrices",
+         "via a sample of two"
+        ]
+       }
       }
      ]
     },
