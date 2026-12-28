@@ -935,6 +935,8 @@ const BACKLAW={
   pooled: (n, m)=>["t", n+m-2],
   onesample: n=>["t", n-1],
   expon: n=>["chi", 2*n],
+  svar: n=>["chi", n-1],
+  muvar: n=>["chi", n],
 };
 function backLawKey(L){ return L[0]==="F" ? `F ${L[1]},${L[2]}` : `${L[0]} ${L[1]}`; }
 function backTypedNow(q){
@@ -30485,6 +30487,484 @@ const EMBEDDED={
          "F",
          2,
          6
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "bk-f114",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{1,14}$. Which design gives EXACTLY that law?",
+     "src": "anova/null law, part1.tex:48",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "One-way ANOVA: $2$ groups, $N=16$ in all",
+       "f": "Correct. One-way ANOVA: $2$ groups, $N=16$ in all gives $F_{1,14}$: $k-1=1$ and $N-k=16-2=14$; this $F$ is $T_p^2$ and $t_{14}^2=F_{1,14}$."
+      },
+      {
+       "t": "Pooled two-sample $t$: $n=7$, $m=9$",
+       "f": "That design gives $t_{14}$, not $F_{1,14}$. Same test, different statistic: the pooled $T_p$ follows $t_{14}$, and it is its SQUARE, the ANOVA $F$, that follows $F_{1,14}$."
+      },
+      {
+       "t": "One-way ANOVA: $2$ groups, $N=14$ in all",
+       "f": "That design gives $F_{1,12}$, not $F_{1,14}$. $14$ is the error df $N-k$, so $N=14+2=16$."
+      },
+      {
+       "t": "One-way ANOVA: $3$ groups, $N=16$ in all",
+       "f": "That design gives $F_{2,13}$, not $F_{1,14}$. A numerator df of $1$ is $k-1$: two groups, not three."
+      }
+     ],
+     "correct": 0,
+     "typed": {
+      "fam": "oneway",
+      "name": "One-way ANOVA",
+      "params": [
+       {
+        "p": "k",
+        "what": "groups",
+        "min": 2
+       },
+       {
+        "p": "N",
+        "what": "observations in all",
+        "min": 3
+       }
+      ],
+      "given": {},
+      "target": [
+       "F",
+       1,
+       14
+      ],
+      "tpl": "One-way ANOVA: $@k@$ groups, $N=@N@$ in all",
+      "designs": [
+       {
+        "fam": "oneway",
+        "args": [
+         2,
+         16
+        ],
+        "law": [
+         "F",
+         1,
+         14
+        ]
+       },
+       {
+        "fam": "pooled",
+        "args": [
+         7,
+         9
+        ],
+        "law": [
+         "t",
+         14
+        ]
+       },
+       {
+        "fam": "oneway",
+        "args": [
+         2,
+         14
+        ],
+        "law": [
+         "F",
+         1,
+         12
+        ]
+       },
+       {
+        "fam": "oneway",
+        "args": [
+         3,
+         16
+        ],
+        "law": [
+         "F",
+         2,
+         13
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "bk-f19",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{1,9}$. Which design gives EXACTLY that law?",
+     "src": "anova/null law, part1.tex:48",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "RCBD: $a=2$ treatments in $b=10$ blocks, one per cell",
+       "f": "Correct. RCBD: $a=2$ treatments in $b=10$ blocks, one per cell gives $F_{1,9}$: $a-1=1$ and $(a-1)(b-1)=1\\cdot9=9$; $F_{trt}=T_{paired}^2$ and $t_9^2=F_{1,9}$."
+      },
+      {
+       "t": "Paired $t$: $10$ pairs",
+       "f": "That design gives $t_{9}$, not $F_{1,9}$. Same test, different statistic: the paired $t$ follows $t_9$, and $F_{trt}$, its SQUARE, follows $F_{1,9}$."
+      },
+      {
+       "t": "RCBD: $a=2$ treatments in $b=9$ blocks, one per cell",
+       "f": "That design gives $F_{1,8}$, not $F_{1,9}$. With $a=2$ the error df $(a-1)(b-1)$ is $b-1$, so $b-1=9$ gives $b=10$."
+      },
+      {
+       "t": "One-way ANOVA: $2$ groups, $N=10$ in all",
+       "f": "That design gives $F_{1,8}$, not $F_{1,9}$. Ignoring the blocks: a one-way fit of the same $10$ cells leaves $N-k=8$, and the block effect sits in the error."
+      }
+     ],
+     "correct": 0,
+     "typed": {
+      "fam": "rcbd",
+      "name": "RCBD, one observation per cell",
+      "params": [
+       {
+        "p": "a",
+        "what": "treatments",
+        "min": 2
+       },
+       {
+        "p": "b",
+        "what": "blocks",
+        "min": 2
+       }
+      ],
+      "given": {},
+      "target": [
+       "F",
+       1,
+       9
+      ],
+      "tpl": "RCBD: $a=@a@$ treatments in $b=@b@$ blocks, one per cell",
+      "designs": [
+       {
+        "fam": "rcbd",
+        "args": [
+         2,
+         10
+        ],
+        "law": [
+         "F",
+         1,
+         9
+        ]
+       },
+       {
+        "fam": "paired",
+        "args": [
+         10
+        ],
+        "law": [
+         "t",
+         9
+        ]
+       },
+       {
+        "fam": "rcbd",
+        "args": [
+         2,
+         9
+        ],
+        "law": [
+         "F",
+         1,
+         8
+        ]
+       },
+       {
+        "fam": "oneway",
+        "args": [
+         2,
+         10
+        ],
+        "law": [
+         "F",
+         1,
+         8
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "bk-f134",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{1,34}$. Which design gives EXACTLY that law?",
+     "src": "regression/null law, part1.tex:48",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=40$, testing $1$ of them $=0$",
+       "f": "Correct. Regression: intercept $+\\,5$ predictors, $n=40$, testing $1$ of them $=0$ gives $F_{1,34}$: $q=1$ and $n-p=40-6=34$; the partial $F$ is $t^2$ and $t_{34}^2=F_{1,34}$."
+      },
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=40$ ($t$ for one coefficient)",
+       "f": "That design gives $t_{34}$, not $F_{1,34}$. Same test, different statistic: the coefficient's $t$ follows $t_{34}$, and the partial $F$ for that ONE coefficient is its square, $F_{1,34}$."
+      },
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=40$, testing $5$ of them $=0$",
+       "f": "That design gives $F_{5,34}$, not $F_{1,34}$. The numerator df is $q$, the number of coefficients TESTED, not the number fitted."
+      },
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=35$, testing $1$ of them $=0$",
+       "f": "That design gives $F_{1,29}$, not $F_{1,34}$. $34$ is $n-p$ with $p=6$ columns: $n=40$, not $35$."
+      }
+     ],
+     "correct": 0,
+     "typed": {
+      "fam": "partial",
+      "name": "Regression, F for a subset of coefficients",
+      "params": [
+       {
+        "p": "n",
+        "what": "observations",
+        "min": 2
+       },
+       {
+        "p": "p",
+        "what": "predictors besides the intercept",
+        "min": 1
+       },
+       {
+        "p": "q",
+        "what": "coefficients tested",
+        "min": 1
+       }
+      ],
+      "given": {
+       "p": 5
+      },
+      "target": [
+       "F",
+       1,
+       34
+      ],
+      "tpl": "Regression: intercept $+\\,5$ predictors, $n=@n@$, testing $@q@$ of them $=0$",
+      "designs": [
+       {
+        "fam": "partial",
+        "args": [
+         40,
+         5,
+         1
+        ],
+        "law": [
+         "F",
+         1,
+         34
+        ]
+       },
+       {
+        "fam": "coef",
+        "args": [
+         40,
+         5
+        ],
+        "law": [
+         "t",
+         34
+        ]
+       },
+       {
+        "fam": "partial",
+        "args": [
+         40,
+         5,
+         5
+        ],
+        "law": [
+         "F",
+         5,
+         34
+        ]
+       },
+       {
+        "fam": "partial",
+        "args": [
+         35,
+         5,
+         1
+        ],
+        "law": [
+         "F",
+         1,
+         29
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "bk-s2",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $\\chi^2_{11}$. Which design gives EXACTLY that law?",
+     "src": "toolkit/null law, part1.tex:49",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$(n-1)S^2/\\sigma_0^2$ from $n=12$ iid normals, $\\mu$ unknown",
+       "f": "Correct. $(n-1)S^2/\\sigma_0^2$ from $n=12$ iid normals, $\\mu$ unknown gives $\\chi^2_{11}$: the normal sampling theorem, $(n-1)S^2/\\sigma^2\\sim\\chi^2_{n-1}$ with $n=12$."
+      },
+      {
+       "t": "$\\sum(X_i-\\mu_0)^2/\\sigma_0^2$ from $n=12$ iid normals, $\\mu=\\mu_0$ known",
+       "f": "That design gives $\\chi^2_{12}$, not $\\chi^2_{11}$. About a KNOWN $\\mu_0$ nothing is estimated, so all $12$ df remain. $\\bar X$ is what costs one."
+      },
+      {
+       "t": "$(n-1)S^2/\\sigma_0^2$ from $n=11$ iid normals, $\\mu$ unknown",
+       "f": "That design gives $\\chi^2_{10}$, not $\\chi^2_{11}$. The df is $n-1$, so $11$ df needs $n=12$."
+      },
+      {
+       "t": "One-sample $t$: $n=12$",
+       "f": "That design gives $t_{11}$, not $\\chi^2_{11}$. Right df, wrong law: the $t$ is a normal over $\\sqrt{\\chi^2_{11}/11}$. The scaled sum of squares alone is the $\\chi^2$."
+      }
+     ],
+     "correct": 0,
+     "typed": {
+      "fam": "svar",
+      "name": "(n−1)S²/σ₀² from iid normals, μ unknown",
+      "params": [
+       {
+        "p": "n",
+        "what": "observations",
+        "min": 2
+       }
+      ],
+      "given": {},
+      "target": [
+       "chi",
+       11
+      ],
+      "tpl": "$(n-1)S^2/\\sigma_0^2$ from $n=@n@$ iid normals, $\\mu$ unknown",
+      "designs": [
+       {
+        "fam": "svar",
+        "args": [
+         12
+        ],
+        "law": [
+         "chi",
+         11
+        ]
+       },
+       {
+        "fam": "muvar",
+        "args": [
+         12
+        ],
+        "law": [
+         "chi",
+         12
+        ]
+       },
+       {
+        "fam": "svar",
+        "args": [
+         11
+        ],
+        "law": [
+         "chi",
+         10
+        ]
+       },
+       {
+        "fam": "onesample",
+        "args": [
+         12
+        ],
+        "law": [
+         "t",
+         11
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "bk-s2mu",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $\\chi^2_{12}$. Which design gives EXACTLY that law?",
+     "src": "toolkit/null law, part1.tex:49",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\sum(X_i-\\mu_0)^2/\\sigma_0^2$ from $n=12$ iid normals, $\\mu=\\mu_0$ known",
+       "f": "Correct. $\\sum(X_i-\\mu_0)^2/\\sigma_0^2$ from $n=12$ iid normals, $\\mu=\\mu_0$ known gives $\\chi^2_{12}$: each $(X_i-\\mu_0)/\\sigma_0$ is $N(0,1)$, and a sum of $12$ squared iid standard normals is $\\chi^2_{12}$."
+      },
+      {
+       "t": "$(n-1)S^2/\\sigma_0^2$ from $n=12$ iid normals, $\\mu$ unknown",
+       "f": "That design gives $\\chi^2_{11}$, not $\\chi^2_{12}$. Centring at $\\bar X$ projects out one dimension: $\\chi^2_{11}$. Only about the KNOWN mean do all $12$ remain."
+      },
+      {
+       "t": "$\\sum(X_i-\\mu_0)^2/\\sigma_0^2$ from $n=11$ iid normals, $\\mu=\\mu_0$ known",
+       "f": "That design gives $\\chi^2_{11}$, not $\\chi^2_{12}$. About a known mean all $n$ df remain, so $12$ df needs $n=12$, not $11$."
+      },
+      {
+       "t": "$2\\lambda_0\\sum X_i$ from $n=12$ iid Exponentials, exactly",
+       "f": "That design gives $\\chi^2_{24}$, not $\\chi^2_{12}$. Each $2\\lambda_0X_i$ is $\\chi^2_2$, so $12$ exponentials give $\\chi^2_{24}$."
+      }
+     ],
+     "correct": 0,
+     "typed": {
+      "fam": "muvar",
+      "name": "Σ(Xᵢ−μ₀)²/σ₀² from iid normals, μ known",
+      "params": [
+       {
+        "p": "n",
+        "what": "observations",
+        "min": 1
+       }
+      ],
+      "given": {},
+      "target": [
+       "chi",
+       12
+      ],
+      "tpl": "$\\sum(X_i-\\mu_0)^2/\\sigma_0^2$ from $n=@n@$ iid normals, $\\mu=\\mu_0$ known",
+      "designs": [
+       {
+        "fam": "muvar",
+        "args": [
+         12
+        ],
+        "law": [
+         "chi",
+         12
+        ]
+       },
+       {
+        "fam": "svar",
+        "args": [
+         12
+        ],
+        "law": [
+         "chi",
+         11
+        ]
+       },
+       {
+        "fam": "muvar",
+        "args": [
+         11
+        ],
+        "law": [
+         "chi",
+         11
+        ]
+       },
+       {
+        "fam": "expon",
+        "args": [
+         12
+        ],
+        "law": [
+         "chi",
+         24
         ]
        }
       ]
