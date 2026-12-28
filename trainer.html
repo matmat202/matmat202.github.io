@@ -9124,7 +9124,125 @@ const EMBEDDED={
           "caption": "the same band at μ = 16"
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A watches simulated piles of means turn bell-shaped. This version simulates nothing: for one skewed population the distribution of $\\bar X_n$ is known exactly, so we can measure how far from normal it is at every $n$."
+         },
+         {
+          "say": "Take exponential data. A sum of $n$ exponentials is a gamma, so the sample mean has an exact distribution — and an exact skewness, which falls with $n$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "X ~ Exponential(1):  μ = 1,  σ = 1,  skewness 2",
+            "X̄ₙ ~ Gamma(n, rate n), exactly",
+            "Var X̄ₙ = 1/n,   skewness of X̄ₙ = 2/√n",
+            "n = 1, 5, 40:  skewness 2, 0.89, 0.32"
+           ],
+           "caption": "the sampling distribution, in closed form"
+          },
+          "steps": 4
+         },
+         {
+          "say": "The skewness of the mean, plotted. It never reaches zero, but it falls at a fixed rate, and that rate is the whole quantitative content of the CLT here.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            2.0,
+            0.894,
+            0.316
+           ],
+           "labels": [
+            "n = 1",
+            "n = 5",
+            "n = 40"
+           ],
+           "caption": "skewness of X̄ₙ = 2/√n"
+          },
+          "ask": {
+           "q": "To halve the skewness of the sample mean you need:",
+           "opts": [
+            "four times the sample size",
+            "twice the sample size",
+            "the same n, with a larger σ"
+           ],
+           "correct": 0,
+           "why": "Skewness is 2/√n, so halving it doubles √n, which takes four times the data. The approach to normality runs at the same √n rate as the error itself."
+          }
+         },
+         {
+          "say": "A normal limit puts half its mass below $\\mu$. The exact gamma puts more there, and the excess, multiplied by $\\sqrt n$, is the same at every $n$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "n = 1:   P(X̄ ≤ μ) = 0.632",
+            "n = 5:   P(X̄ ≤ μ) = 0.560",
+            "n = 40:  P(X̄ ≤ μ) = 0.521",
+            "(P − 0.5) × √n = 0.132, 0.133, 0.133"
+           ],
+           "caption": "the CLT's 0.5, approached at rate 1/√n"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Even at $n=40$, with $\\sigma$ known, the two tails of the 95% band are not 2.5% each. The total is right; the split is not, because the mean is still skewed.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "upper:  P(X̄ > 1 + 1.96/√40) = 0.033",
+            "lower:  P(X̄ < 1 − 1.96/√40) = 0.016",
+            "total 0.049 ≈ 0.05, split unevenly"
+           ],
+           "caption": "the CLT gets the sum before the shape"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Slutsky says replacing $\\sigma$ by $S_n$ changes nothing IN THE LIMIT. One simulation of a million samples shows what it costs before the limit: for skewed data $S_n$ moves with $\\bar X_n$, and the $t$ interval falls short.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "n = 5:   the t interval covers 88.3%",
+            "n = 40:  it covers 93.2%",
+            "misses lopsided: 11.3% vs 0.4% at n = 5"
+           ],
+           "caption": "nominal 95%, exponential data, 10⁶ samples"
+          },
+          "steps": 3
+         },
+         {
+          "say": "The delta method can be checked exactly too. For $g(x)=\\sqrt x$ the true variance of $\\sqrt{\\bar X_n}$ has a closed form; the tangent's $1/(4n)$ is already within 3% at $n=5$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "n = 1:   exact 0.215  vs  delta 0.25",
+            "n = 5:   exact 0.0487  vs  delta 0.05",
+            "n = 40:  exact 0.00623  vs  delta 0.00625"
+           ],
+           "caption": "Var √X̄ₙ, exact against the tangent"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A shows the limits as pictures. This version measures the distance to them, and every distance shrinks the same way.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: watch simulated means pile up",
+            "B: the exact gamma, measured",
+            "every gap shrinks like 1/√n"
+           ],
+           "caption": "two roads to the limit theorems"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the pile of means",
+         "via the exact gamma"
+        ]
+       }
       },
       {
        "id": "mvdelta",
