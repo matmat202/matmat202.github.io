@@ -12375,6 +12375,81 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "es-pois-zero-expr",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. Poisson$(\\lambda)$, $n$ observations, $T=\\sum X_i$. $\\delta=1\\{X_1=0\\}$ is unbiased for $e^{-\\lambda}$. Given $T=t$, each of the $t$ counts lands on observation 1 with probability $1/n$. Write $E[\\delta\\mid T=t]$, the UMVUE of $e^{-\\lambda}$, in terms of $t$ and $n$.",
+         "answer": "(1-1/n)^t",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "Given $T=t$ the counts split multinomially over the $n$ observations, so $X_1\\mid T=t\\sim\\text{Bin}(t,1/n)$ and $P(X_1=0\\mid t)=(1-\\frac1n)^t$. $T$ is complete and sufficient, so Lehmann–Scheffé makes it the UMVUE. $e^{-t/n}=e^{-\\bar X}$ is the plug-in MLE, which is biased; $1-\\frac1n$ is the chance that ONE count misses observation 1, and all $t$ have to.",
+         "vars": [
+          {
+           "n": "t",
+           "tex": "t",
+           "lo": 2,
+           "hi": 15
+          },
+          {
+           "n": "n",
+           "tex": "n",
+           "lo": 2,
+           "hi": 20
+          }
+         ],
+         "traps": [
+          {
+           "v": "exp(-t/n)",
+           "what": "the plug-in MLE $e^{-\\bar X}$",
+           "why": "$E\\,e^{-\\bar X}\\neq e^{-\\lambda}$: a function of an unbiased estimator is not unbiased for the function."
+          },
+          {
+           "v": "1-1/n",
+           "what": "one count missing observation 1",
+           "why": "All $t$ counts must miss it, independently given $T$: raise it to the power $t$."
+          },
+          {
+           "v": "t/n",
+           "what": "$E[X_1\\mid T]$, the UMVUE of $\\lambda$",
+           "why": "The target is $P(X_1=0)$, not the mean of $X_1$."
+          }
+         ]
+        },
+        {
+         "id": "es-pois-lam2-expr",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. Poisson$(\\lambda)$, $n$ observations, $T=\\sum X_i$. $X_1X_2$ is unbiased for $\\lambda^2$. Write $E[X_1X_2\\mid T=t]$, the UMVUE of $\\lambda^2$, in terms of $t$ and $n$.",
+         "answer": "t*(t-1)/n^2",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "Given $T=t$, $(X_1,X_2)$ are multinomial cell counts with $p=1/n$ each, so $E X_1=\\frac tn$ and $\\operatorname{Cov}(X_1,X_2)=-\\frac{t}{n^2}$; then $E[X_1X_2\\mid t]=\\operatorname{Cov}+EX_1\\,EX_2=-\\frac t{n^2}+\\frac{t^2}{n^2}=\\frac{t(t-1)}{n^2}$ (Checkpoint 3). $t^2/n^2=\\bar X^2$ is the plug-in, biased up by $\\lambda/n$; $\\frac{t(t-1)}{n(n-1)}$ is the BERNOULLI answer, which counts without replacement — a Poisson observation can hold many of the counts.",
+         "vars": [
+          {
+           "n": "t",
+           "tex": "t",
+           "lo": 2,
+           "hi": 20
+          },
+          {
+           "n": "n",
+           "tex": "n",
+           "lo": 3,
+           "hi": 30
+          }
+         ],
+         "traps": [
+          {
+           "v": "t^2/n^2",
+           "what": "the plug-in $\\bar X^2$",
+           "why": "$E\\bar X^2=\\lambda^2+\\lambda/n$: the multinomial covariance $-t/n^2$ is what removes the excess."
+          },
+          {
+           "v": "t*(t-1)/(n*(n-1))",
+           "what": "the Bernoulli answer",
+           "why": "Bernoulli positions hold at most one success each; Poisson counts can pile up on one observation, so they split WITH replacement."
+          }
+         ]
+        },
+        {
          "id": "es-pois-lam2",
          "kind": "mcq",
          "stem": "Poisson$(\\lambda)$, $T=\\sum X_i$. Given $E[X_1X_2\\mid T]=T(T-1)/n^2$, what is the UMVUE of $\\lambda^2$?",
@@ -20455,6 +20530,58 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "re-fit-norm-expr",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. $Y=X\\beta+\\varepsilon$, $\\operatorname{Cov}\\varepsilon=\\sigma^2I$, $X$ an $n\\times p$ matrix of full rank. Call $M=\\|X\\beta\\|^2$. Using $E[Y^\\top AY]=\\operatorname{tr}(A\\Sigma)+\\mu^\\top A\\mu$ with $A=H$, write $E\\,\\|HY\\|^2=E\\,\\|\\hat Y\\|^2$ in terms of $n$, $p$, $\\sigma$ and $M$.",
+         "answer": "p*sigma^2+M",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "$\\|HY\\|^2=Y^\\top HY$ since $H$ is a symmetric projection. $\\operatorname{tr}(H\\sigma^2I)=\\sigma^2\\operatorname{tr}H=p\\sigma^2$, and $\\mu^\\top H\\mu=\\|X\\beta\\|^2=M$ because $H$ leaves Col($X$) alone. So the fitted values are on average LONGER than the truth by $p\\sigma^2$ — the noise the fit absorbed. $p\\sigma^2$ alone drops the $\\mu^\\top A\\mu$ term; $n\\sigma^2+M$ is $E\\|Y\\|^2$, the trace of $I$; $(n-p)\\sigma^2+M$ uses the residual projection's trace.",
+         "vars": [
+          {
+           "n": "sigma",
+           "tex": "\\sigma",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "n",
+           "tex": "n",
+           "lo": 20,
+           "hi": 60
+          },
+          {
+           "n": "p",
+           "tex": "p",
+           "lo": 2,
+           "hi": 8
+          },
+          {
+           "n": "M",
+           "tex": "M",
+           "lo": 0.5,
+           "hi": 40
+          }
+         ],
+         "traps": [
+          {
+           "v": "p*sigma^2",
+           "what": "the mean term dropped",
+           "why": "$\\mu=X\\beta\\neq0$, and $H\\mu=\\mu$, so $\\mu^\\top H\\mu=M$ stays."
+          },
+          {
+           "v": "n*sigma^2+M",
+           "what": "$E\\|Y\\|^2$, before projecting",
+           "why": "$\\operatorname{tr}H=p$, not $n$: $H$ keeps only $p$ directions of the noise."
+          },
+          {
+           "v": "(n-p)*sigma^2+M",
+           "what": "the residual projection's trace",
+           "why": "$\\operatorname{tr}(I-H)=n-p$ belongs to $SSE$; $H$ has trace $p$."
+          }
+         ]
+        },
+        {
          "id": "re-sse-omitted",
          "kind": "expr",
          "stem": "Not on the sheet: TYPE the formula. The truth is $\\mu=X\\beta+Z\\gamma$, but you fit $X$ alone ($n\\times p$, full rank); $\\operatorname{Cov}\\varepsilon=\\sigma^2I$. Call $D=\\|(I-H)Z\\gamma\\|^2$. Write $E[SSE]$ for this fit in terms of $n$, $p$, $\\sigma$ and $D$ — the review's question is which part of $\\mu$ SURVIVES $I-H$.",
@@ -23483,7 +23610,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 160,
+   "item_count": 163,
    "authored_items": 21,
    "builds_on": [
     {
