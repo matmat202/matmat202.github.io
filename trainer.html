@@ -849,7 +849,10 @@ function setChooseVer(v){ try{ if(v==="b") localStorage.setItem(CHOOSEKEY,"b"); 
    start is the ordinary drill: A/B version, results, sheet, banking per question. */
 const QUICKN=10;
 function mixedMisses(q){
-  const m=(S.items[q.id]||{}).miss||{}; let t=0;
+  /* a miss since put right (isCorrected: the same retirement the mistakes count uses) no
+     longer pulls an item in, or ten old misses would make every Quick 10 the same ten */
+  const it=S.items[q.id]; if(!it || isCorrected(it)) return 0;
+  const m=it.miss||{}; let t=0;
   for(const key of Object.keys(m)){ const a=+key;
     if(String(a)===key && Number.isInteger(a) && q.options[a] && a!==q.correct) t+=m[key]; }
   return t;
