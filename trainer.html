@@ -26699,6 +26699,152 @@ const EMBEDDED={
       ]
      },
      "cue": "$k\\ge3$ independent groups, near-normal, similar spreads → one-way ANOVA $F$"
+    },
+    {
+     "id": "mx-choose-28",
+     "kind": "mcq",
+     "stem": "Two INDEPENDENT random samples of 400 voters, one per city, are asked a yes/no question; the table gives the yes counts. Is the yes rate the same in both cities?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The two-proportion $z$ test, pooling $\\hat p$ under $H_0$",
+       "f": "Correct. Two independent binomials, every expected count above 100. $\\hat p_1=0.300$, $\\hat p_2=0.225$, pooled $\\hat p=210/800=0.2625$, $\\operatorname{SE}=\\sqrt{0.2625\\cdot0.7375\\cdot(2/400)}=0.0311$, $z=0.075/0.0311=2.41$, $p\\approx0.016$."
+      },
+      {
+       "t": "McNemar's test",
+       "f": "McNemar is for the SAME people answering twice, where only the discordant pairs carry information. These are 800 different voters in two separate samples."
+      },
+      {
+       "t": "Fisher's exact test",
+       "f": "Valid, but exactness buys nothing when the smallest expected count is 105: the normal approximation is already excellent, and Fisher's conditioning makes it slightly conservative ($p=0.020$ here)."
+      },
+      {
+       "t": "A one-sample $z$ of city 1's 0.300 against 0.225",
+       "f": "That treats city 2's rate as a known constant, but it is itself an estimate from 400 voters; the SE ignores half the sampling error and comes out too small."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "categorical"
+     ],
+     "table": {
+      "head": [
+       "city",
+       "$n$",
+       "yes"
+      ],
+      "rows": [
+       [
+        "1",
+        "400",
+        "120"
+       ],
+       [
+        "2",
+        "400",
+        "90"
+       ]
+      ]
+     },
+     "cue": "two independent samples, a yes/no outcome, every count large → the two-proportion $z$ test"
+    },
+    {
+     "id": "mx-choose-29",
+     "kind": "mcq",
+     "stem": "For 25 students you have hours studied $x$ and exam score $y$, and fit $y=\\beta_0+\\beta_1x+\\varepsilon$. The table gives the sums the fit needs. Is study time related to score?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The regression $t$ test of $\\beta_1=0$ on 23 df",
+       "f": "Correct. One slope, one test: $\\hat\\beta_1=S_{xy}/S_{xx}=210/250=0.84$, $s^2=\\text{SSE}/(n-2)=552/23=24.0$, $\\operatorname{SE}=\\sqrt{24/250}=0.310$, $t=2.71$ on 23 df, $p\\approx0.012$. The extra-sum-of-squares $F$ is the tool for SEVERAL slopes at once; with one it is just $t^2$, and the $t$ also gives the sign."
+      },
+      {
+       "t": "A two-sample $t$ comparing the mean of $x$ with the mean of $y$",
+       "f": "Hours and points are different quantities in different units; whether their means differ says nothing about whether one moves with the other."
+      },
+      {
+       "t": "The paired $t$ test on the 25 $(x,y)$ pairs",
+       "f": "Pairing subtracts $x$ from $y$, which only makes sense for the same quantity measured twice. Here the question is a slope, not a difference."
+      },
+      {
+       "t": "Pearson's $\\chi^2$ on $x$ and $y$ split at their medians",
+       "f": "It can detect association, but cutting two continuous variables into halves throws most of the information away, and the normal linear model gives an exact test."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "regression"
+     ],
+     "table": {
+      "head": [
+       "",
+       "$n$",
+       "$S_{xx}$",
+       "$S_{xy}$",
+       "SSE"
+      ],
+      "rows": [
+       [
+        "sums",
+        "25",
+        "250",
+        "210",
+        "552"
+       ]
+      ]
+     },
+     "cue": "one continuous predictor, is $x$ related to $y$ → the regression $t$ test of the slope"
+    },
+    {
+     "id": "mx-choose-30",
+     "kind": "mcq",
+     "stem": "Fifty rainfall totals are modelled as Gamma with shape $\\alpha$ and scale $\\theta$, both unknown. You will fit the MLE by Newton's method, which needs a quick, consistent starting value; the table gives the sample mean and variance. Which estimator?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The method of moments: $\\hat\\alpha=\\bar x^2/\\hat\\sigma^2$, $\\hat\\theta=\\hat\\sigma^2/\\bar x$",
+       "f": "Correct. Gamma has mean $\\alpha\\theta$ and variance $\\alpha\\theta^2$; set them to $4.0$ and $8.0$ and solve: $\\hat\\theta=8/4=2.0$, $\\hat\\alpha=16/8=2.0$. Consistent by the LLN and the continuous mapping theorem, and one line of arithmetic — exactly what a starting value needs."
+      },
+      {
+       "t": "The MLE, solved in closed form",
+       "f": "There is no closed form: the shape's likelihood equation is $\\log\\alpha-\\psi(\\alpha)=\\log\\bar x$ minus the mean of $\\log x_i$, with the digamma $\\psi$. That is why Newton needs a starting value at all."
+      },
+      {
+       "t": "The UMVUE from Rao–Blackwell",
+       "f": "With the shape unknown no simple unbiased estimator of $\\alpha$ is to hand to condition on, and unbiasedness is not what a starting value needs; consistency and speed are."
+      },
+      {
+       "t": "The bootstrap",
+       "f": "The bootstrap estimates the SAMPLING VARIABILITY of an estimator you already have; it does not produce the estimate."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "estimation"
+     ],
+     "table": {
+      "head": [
+       "",
+       "$n$",
+       "$\\bar x$",
+       "$\\hat\\sigma^2$"
+      ],
+      "rows": [
+       [
+        "sample",
+        "50",
+        "4.0",
+        "8.0"
+       ]
+      ]
+     },
+     "cue": "a quick consistent starting value when the MLE has no closed form → the method of moments"
     }
    ],
    "exams": [
@@ -26738,7 +26884,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 58,
+     "questions": 61,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -27101,7 +27247,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 204,
+   "item_count": 207,
    "authored_items": 21,
    "builds_on": [
     {
