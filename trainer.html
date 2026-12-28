@@ -5607,7 +5607,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {}, keepPapers = S.papers || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {}, keepPapers = S.papers || {}, keepSaid = S.said || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5623,6 +5623,7 @@ function adoptMerged(merged){
   /* LOCAL ONLY like S.pairs: sync.py drops it, so the device's own marks must survive. */
   S.marks = reportMerge(merged.marks || {}, keepMarks);
   S.papers = recallMerge(merged.papers || {}, keepPapers);   // local only too: the printed paper lives on this device
+  S.said = recallMerge(merged.said || {}, keepSaid);          // local only: say-back marks (never the text)
   save();
 }
 
@@ -6049,6 +6050,7 @@ function home(){
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
+     ${saidRows(C).length?`<button id="go-said">Say back the points you missed (${saidRows(C).length})</button>`:""}
      ${markRows(C).length?`<button id="go-marks">Slides to come back to (${markRows(C).length})</button>`:""}
      ${noteRows().length?`<button id="go-notes">Your notes (${noteRows().length})</button>`:""}
      ${reportRows().length?`<button id="go-reports">Questions you reported (${reportRows().length})</button>`:""}
@@ -6074,7 +6076,8 @@ function home(){
             `<button data-u="${u.id}" data-l="${l.id}"${deckTitle(C, u, l)}>${
                deckMark(C, u, l)
              }${tex(l.name)} · ${Math.round(lessonMastery(l)*100)}% · ~${lessonMinutes(l, lessonDeckFor(C, u, l))} min${
-               lessonLast(l) ? ` · ${agoText(lessonLast(l))}` : ""}</button>`).join("")}</div>
+               lessonLast(l) ? ` · ${agoText(lessonLast(l))}` : ""}${
+               saidMissed(`${C.id}:${u.id}:${l.id}`) ? ` · <span class="said-miss">point missed</span>` : ""}</button>`).join("")}</div>
          ${u.lessons.length>1?`<p class="src" style="margin-top:6px"><button class="link" data-rc="${u.id}">Write what you remember</button></p>${recallLine(C, u)}`:""}
        </div>
        ${ring(unitMastery(u))}
@@ -6133,6 +6136,8 @@ function home(){
   if(gm) gm.onclick=()=>{view={name:"misses"};render();};
   const gmk=document.getElementById("go-marks");
   if(gmk) gmk.onclick=()=>{view={name:"marks"};render();};
+  const gsd=document.getElementById("go-said");
+  if(gsd) gsd.onclick=()=>{view=saidStart();render();};
   const gno=document.getElementById("go-notes");
   if(gno) gno.onclick=()=>{view={name:"notes"};render();};
   const grp=document.getElementById("go-reports");
@@ -9224,10 +9229,67 @@ function wireSayBack(){
   const on = (id, f) => { const b = document.getElementById(id); if(b) b.onclick = keep(f); };
   on("tf-say", () => { sb.open = true; });
   on("tf-say-check", () => { if((sb.text || "").trim()) sb.shown = true; });
-  on("tf-say-had", () => { sb.mark = sb.mark === true ? undefined : true; });
-  on("tf-say-miss", () => { sb.mark = sb.mark === false ? undefined : false; });
+  on("tf-say-had", () => { sb.mark = sb.mark === true ? undefined : true; saidSet(sess.key, sb.mark); });
+  on("tf-say-miss", () => { sb.mark = sb.mark === false ? undefined : false; saidSet(sess.key, sb.mark); });
   const ta = document.getElementById("tf-say-text"), ck = document.getElementById("tf-say-check");
   if(ta) ta.oninput = () => { sb.text = ta.value; if(ck) ck.disabled = !ta.value.trim(); };
+}
+/* POINTS YOU COULD NOT SAY BACK (2026-12-28). "Missed it" on a deck's say-back used to
+   vanish with the session. Now the MARK (never the text) is kept per lesson in S.said,
+   by the lesson's own key "<course>:<unit>:<lesson>": {ts, had} with had true/false, or
+   null once unmarked (a tombstone, newest ts wins). LOCAL ONLY like S.marks: sync.py keeps
+   named keys only, so adoptMerged carries it. A missed point shows on the lesson's button,
+   and home's "Say back the points you missed" drills just those ideas -- type, compare,
+   judge -- without the whole deck; "I had it" takes a lesson off the list. */
+function saidSet(key, had){ if(!lessonForKey(C, key)) return; (S.said = S.said || {})[key] = {ts: Date.now(), had: had === undefined ? null : had}; save(); }
+function saidMissed(key){ const r = (S.said || {})[key]; return !!(r && r.had === false); }
+function saidRows(c){
+  const out = [];
+  if(!c) return out;
+  for(const u of c.units) for(const l of u.lessons){
+    const key = `${c.id}:${u.id}:${l.id}`;
+    if(l.idea && saidMissed(key)) out.push({key, u, l, ts: S.said[key].ts});
+  }
+  return out;
+}
+function saidStart(){ return {name: "saidback", keys: saidRows(C).map(r => r.key), st: {}}; }
+function saidView(){
+  const rows = view.keys.map(k => lessonForKey(C, k) && Object.assign({key: k}, lessonForKey(C, k))).filter(Boolean);
+  const card = (r, n) => {
+    const st = view.st[r.key] = view.st[r.key] || {};
+    const head = `<div class="src">${tex(r.u.name)} — ${tex(r.l.name)}${(S.said[r.key] || {}).ts ? ` · missed ${esc(recallAgo(S.said[r.key].ts))}` : ""}</div>`;
+    if(!st.shown) return `<div class="card saidrow" data-k="${esc(r.key)}">${head}
+      <label for="sd-t${n}" class="src">This lesson's point, in your own words.</label>
+      <textarea id="sd-t${n}" data-sdt="${n}" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin-top:6px">${esc(st.text || "")}</textarea>
+      <div class="rowbtns"><button data-sdc="${n}"${(st.text || "").trim() ? "" : " disabled"}>Compare with the lesson's own</button><button data-sdo="${n}">Open the lesson</button></div></div>`;
+    const m = st.mark;
+    return `<div class="card saidrow" data-k="${esc(r.key)}">${head}
+      <p class="src">Yours</p><div class="sd-mine" style="white-space:pre-wrap">${esc(st.text)}</div>
+      <p class="src" style="margin-top:8px">The lesson's</p><div class="sd-idea">${tex(r.l.idea)}</div>
+      <div class="rowbtns"><button class="opt${m === true ? " right" : ""}" data-sdh="${n}" aria-pressed="${m === true}">I had it</button><button class="opt${m === false ? " wrong" : ""}" data-sdm="${n}" aria-pressed="${m === false}">Still missed it</button><button data-sdo="${n}">Open the lesson</button></div>
+      ${m === true ? `<p class="src sd-fb">Off the list.</p>` : m === false ? `<p class="src sd-fb">Kept on the list. Opening the lesson re-reads the slides that build it.</p>` : ""}</div>`;
+  };
+  const left = saidRows(C).length;
+  el.innerHTML = `
+   <h1>Say back the points you missed</h1>
+   <p class="sub">Lessons whose point you could not say back at the end of the deck. Write
+     each one again before you see it; “I had it” takes it off the list. Nothing you type is saved.</p>
+   ${rows.length ? rows.map(card).join("") : `<div class="card">Nothing here. At the end of any
+     lesson's slides, “Say the point back first” and then “Missed it” puts the lesson here.</div>`}
+   <p class="src" id="sd-left">${left ? `${left} still on the list.` : rows.length ? "All of them said back." : ""}</p>
+   <div class="rowbtns"><button id="sd-back">Back</button></div>`;
+  const keep = f => () => { f(); const y = scrollY; render(); scrollTo(0, y); };
+  const at = (b, a) => rows[+b.dataset[a]];
+  el.querySelectorAll("textarea[data-sdt]").forEach(t => t.oninput = () => {
+    const r = at(t, "sdt"); view.st[r.key].text = t.value;
+    const c = el.querySelector(`button[data-sdc="${t.dataset.sdt}"]`); if(c) c.disabled = !t.value.trim(); });
+  el.querySelectorAll("button[data-sdc]").forEach(b => b.onclick = keep(() => { const st = view.st[at(b, "sdc").key]; if((st.text || "").trim()) st.shown = true; }));
+  el.querySelectorAll("button[data-sdh]").forEach(b => b.onclick = keep(() => { const r = at(b, "sdh"), st = view.st[r.key];
+    st.mark = st.mark === true ? undefined : true; saidSet(r.key, st.mark === true ? true : false); }));
+  el.querySelectorAll("button[data-sdm]").forEach(b => b.onclick = keep(() => { const r = at(b, "sdm"), st = view.st[r.key];
+    st.mark = st.mark === false ? undefined : false; saidSet(r.key, false); }));
+  el.querySelectorAll("button[data-sdo]").forEach(b => b.onclick = () => { const r = at(b, "sdo"); openLesson(r.u.id, r.l.id); });
+  document.getElementById("sd-back").onclick = () => { view = {name: "home"}; render(); };
 }
 /* ==== /TEACHVIEW ==== */
 
@@ -9807,6 +9869,7 @@ function renderView(){
   if(view.name==="reports") return reportsView();
   if(view.name==="notes") return notesView();
   if(view.name==="marks") return marksView();
+  if(view.name==="saidback") return saidView();
   if(view.name==="calib") return calibView();
   if(view.name==="which") return whichView();
   if(view.name==="exams") return examsView();
