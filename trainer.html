@@ -926,7 +926,7 @@ function chooseMissCard(){
   return `<div class="card" id="choosemiss"><b>Method choices</b>${unitLine}${rows.length
     ? `<ul class="revisit">${rows.join("")}</ul>` : `<p class="src">Every method chosen right.</p>`}
     ${swapsLine()}${abLine()}
-    <div class="rowbtns"><button id="chooseswap">${other}</button>${C.mixed.some(q=>q.cue)?`<button id="choosehow">How to choose</button>`:""}</div></div>`;
+    <div class="rowbtns"><button id="chooseswap">${other}</button>${topSwaps(C, 1).length?`<button id="pairgo">Drill these pairs</button>`:""}${C.mixed.some(q=>q.cue)?`<button id="choosehow">How to choose</button>`:""}</div></div>`;
 }
 /* HOW TO CHOOSE. The drill trains the decision one question at a time; nothing showed the
    decisions side by side, which is how a cue is LEARNED -- "paired + wild value" next to
@@ -1008,6 +1008,47 @@ function swapsLine(){
   const t=topSwaps(C, 2);
   return t.length ? `<p class="src" id="swaps">Swaps you keep making: ${t.map(x=>
     `${tex(x.q.options[x.a].t)} for ${tex(x.q.options[x.q.correct].t)} (${x.n}×)`).join(" · ")}</p>` : "";
+}
+/* CONFUSABLE PAIRS (2026-12-28). A swap is two methods confused, but the drill only ever
+   showed the question where the reached-for method was WRONG. Its other side is the mixed
+   item whose keyed answer IS that method: seeing both, back to back, is the contrast that
+   teaches the cue. The option texts are worded freely ("Paired $t$ test" / "The paired $t$
+   test"), so methods match on content words with TeX, articles and filler dropped: the
+   partner's key words are a subset of the distractor's or the reverse, best overlap wins,
+   ties in course order. Measured on Stats 200: 53 distractors across the 36 items find one. */
+const PAIRK=4, PAIRSTOP=new Set("the a an test on of to with and in df by at for this its".split(" "));
+function methodToks(t){
+  const s=String(t).replace(/\$[^$]*\$/g," ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/['\u2019]s\b/g,"");
+  return new Set((s.match(/[a-z]+/g)||[]).filter(w=>w.length>1 && !PAIRSTOP.has(w)));
+}
+function pairPartner(c, q, a){
+  const d=methodToks(q.options[a].t); if(!d.size) return null;
+  let best=null, bs=0;
+  for(const p of c.mixed){ if(p===q || !p.options[p.correct]) continue;
+    const k=methodToks(p.options[p.correct].t); if(!k.size) continue;
+    const sub=(x,y)=>[...x].every(w=>y.has(w));
+    if(!sub(k,d) && !sub(d,k)) continue;
+    const inter=[...k].filter(w=>d.has(w)).length, sc=inter/(k.size+d.size-inter);
+    if(sc>bs){ bs=sc; best=p; } }
+  return best;
+}
+/* `side` maps a partner's id to the swap it answers, so its feedback can set the two cues
+   side by side: the second item of a pair is the moment both are fresh. */
+function pairItems(c){
+  const out=[], side={}, seen=new Set(), add=q=>{ if(q && !seen.has(q.id)){ seen.add(q.id); out.push(q); return true; } return false; };
+  for(const x of topSwaps(c, PAIRK)){ add(x.q); const p=pairPartner(c, x.q, x.a); if(add(p)) side[p.id]=x.q.id; }
+  return {items: out, side};
+}
+function startPairs(){
+  const pr=pairItems(C); if(!pr.items.length) return false;
+  startSession(pr.items, "Confusable pairs", "Each question you keep missing, then the one where the method you reached for IS the answer: both sides of the swap, back to back.", false);
+  sess.pairSide=pr.side;
+  return true;
+}
+function pairSideHtml(q){
+  const of=sess && sess.pairSide && sess.pairSide[q.id], o=of && C.mixed.find(x=>x.id===of);
+  if(!o || !o.cue || !q.cue) return "";
+  return `<div class="card" id="pairside"><b>Side by side</b><ul class="revisit"><li>That one: ${tex(o.cue)}</li><li>This one: ${tex(q.cue)}</li></ul></div>`;
 }
 function startWeak(){
   const ws=weakLessons(C), its=weakItems(C, revLen());
@@ -7640,7 +7681,7 @@ function answer(q,a){
   document.getElementById("fb").innerHTML=
     `${cocky}${again}${entry.why?`<p class="src" id="whysaid">You said: “${esc(entry.why)}”</p>`:""}<div class="live"><div class="fb ${ok?"right":"wrong"}">${ok?"<b>Right.</b> ":"<b>Not this one.</b> "}${fhtml===null?tex(f):fhtml}</div></div>
      ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${tex(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
-     ${returnLine(q.id)}
+     ${pairSideHtml(q)}${returnLine(q.id)}
      <div class="src">source: ${esc(q.src)}</div>
      ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
      ${extra?`<p class="missread"><button class="link" id="extraq">Try another from ${tex(extra.l.name)}</button></p>`:""}
@@ -8571,6 +8612,8 @@ function resultsView(){
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
   const chw=document.getElementById("choosehow");
   if(chw && sess.choose) chw.onclick=()=>{ view={name:"choosehow", miss: chooseMissIds()}; render(); };
+  const pg=document.getElementById("pairgo");
+  if(pg) pg.onclick=()=>{ stopClock(); startPairs(); };
   const csw=document.getElementById("chooseswap");
   if(csw && sess.choose){ const v=sess.choose.ver==="b"?"a":"b"; csw.onclick=()=>{ stopClock(); startChoose(v, sess.choose.quick); }; }
   const kg=document.getElementById("kindgo");
