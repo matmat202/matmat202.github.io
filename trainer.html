@@ -893,20 +893,127 @@ function nullDeal(c){
 /* BACK TO THE DESIGN (2026-12-28): the reverse of Under the null. The LAW is given and the
    learner picks the design whose sizes produce it; each wrong design is a df formula read
    backwards (the df taken as the sizes, N-1 for N-k...). Options are designs, not laws, so
-   this drill is never typed and never joins the A/B bank. Dealt like Under the null. */
+   Under the null's typed LAW box never applies here; this drill has its own typed version B
+   (below), where the sizes are typed. Dealt like Under the null. */
 function backItems(c){ return (c && c.backs) || []; }
 function backMissedLast(c){ return backItems(c).filter(q=>{ const it=S.items[q.id]; return !!it && it.seen>0 && it.lvl===0; }); }
 function backDeal(c){
   const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
   return [0,1,2].flatMap(t=>shuffle(backItems(c).filter(q=>tier(q)===t)));
 }
-function startBacks(){
+function startBacks(ver){
   const its=backDeal(C);
   if(!its.length) return false;
-  startSession(its, "Back to the design",
-    "The law is given: pick the design whose sizes produce it under H₀. Work the df formula backwards — the df are never the sizes themselves.", false);
+  const v = ver==="a"||ver==="b" ? ver : backVer();
+  setBackVer(v);
+  startSession(its, v==="b" ? "Back to the design — typed" : "Back to the design",
+    v==="b" ? "The law and the kind of design are given: TYPE the sizes that produce it under H₀. Any sizes whose df land on the law are right."
+            : "The law is given: pick the design whose sizes produce it under H₀. Work the df formula backwards — the df are never the sizes themselves.", false);
+  sess.backv = {ver: v, banked: false};
   if(view.name==="session") render();
   return true;
+}
+/* BACK TO THE DESIGN, TYPED (A/B, 2026-12-28). A shows four designs and the learner picks one;
+   B gives the family and the learner TYPES its sizes. The page recomputes the law from what was
+   typed (BACKLAW, a port of FAM's law formulas in courses/stats200_backs.py; test/backlaw_test.mjs
+   holds it to the laws Python stored on every option), so ANY design that gives the law is right:
+   a 4x3 table answers chi^2_6 as well as the keyed 3x4, which four options cannot express. A typed
+   design that IS one of the listed wrong ones gets that option's authored slip and its miss
+   counter; one no option lists is graded a = -1 with the law it does give. */
+const BACKKEY="trainer.backver", BACKSTATS="trainer.backstats";
+function backVer(){ try{ return localStorage.getItem(BACKKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
+function setBackVer(v){ try{ if(v==="b") localStorage.setItem(BACKKEY,"b"); else localStorage.removeItem(BACKKEY); }catch(e){} }
+const BACKLAW={
+  oneway: (k, N)=>["F", k-1, N-k],
+  rcbd: (a, b)=>["F", a-1, (a-1)*(b-1)],
+  twoway: (a, b, r)=>["F", (a-1)*(b-1), a*b*(r-1)],
+  coef: (n, p)=>["t", n-p-1],
+  partial: (n, p, q)=>["F", q, n-p-1],
+  gof: (k, d)=>["chi", k-1-d],
+  rxc: (r, c)=>["chi", (r-1)*(c-1)],
+  paired: n=>["t", n-1],
+  pooled: (n, m)=>["t", n+m-2],
+  onesample: n=>["t", n-1],
+  expon: n=>["chi", 2*n],
+};
+function backLawKey(L){ return L[0]==="F" ? `F ${L[1]},${L[2]}` : `${L[0]} ${L[1]}`; }
+function backTypedNow(q){
+  return !!(sess && sess.backv && sess.backv.ver==="b" && q && q.kind==="mcq" && q.typed && BACKLAW[q.typed.fam]
+            && backItems(C).some(x=>x.id===q.id));
+}
+/* the design the boxes describe now: {args, text} or {why} */
+function backRead(q){
+  const T=q.typed, args=[];
+  for(const P of T.params){
+    if(P.p in T.given){ args.push(T.given[P.p]); continue; }
+    const v=String((document.getElementById("bt-"+P.p)||{}).value||"").trim();
+    if(!/^[0-9]{1,4}$/.test(v)) return {why: `type ${P.p}, the number of ${P.what}`};
+    if(+v<P.min) return {why: `${P.p} counts ${P.what}: at least ${P.min}`};
+    args.push(+v);
+  }
+  return {args, text: backText(T, args)};
+}
+function backText(T, args){
+  let s=T.tpl; T.params.forEach((P, n)=>{ s=s.split(`@${P.p}@`).join(String(args[n])); }); return s;
+}
+function backHtml(q){
+  const T=q.typed, asked=T.params.filter(P=>!(P.p in T.given));
+  return `<div id="backbox"><p class="src">${esc(T.name)}: type the sizes that give exactly that law.</p>
+    <div id="backin">${asked.map(P=>`<label>${esc(P.what)} <i>${esc(P.p)}</i> <input type="text" id="bt-${P.p}" inputmode="numeric" autocomplete="off" size="4" aria-label="${esc(P.p)}, ${esc(P.what)}"></label>`).join(" ")}</div>
+    <p class="src" id="backsee" aria-live="polite">${tex(T.tpl.replace(/@[A-Za-z]+@/g, "?"))}</p>
+    <div class="rowbtns"><button class="primary" id="backgo">Check</button></div></div>`;
+}
+function wireBack(q){
+  const see=document.getElementById("backsee"), go=document.getElementById("backgo");
+  const ins=[...el.querySelectorAll("#backin input")];
+  /* the preview says what design was typed, never the law it gives: that would let the
+     boxes be searched until the law matched */
+  const upd=()=>{ const r=backRead(q); see.innerHTML = r.args ? `Reads as: ${tex(r.text)}` : esc(r.why[0].toUpperCase()+r.why.slice(1))+"."; };
+  const check=()=>{ if(sess.backDone===sess.i) return;
+    const r=backRead(q);
+    if(!r.args){ see.innerHTML=`<b>Not read yet:</b> ${esc(r.why)}.`; return; }
+    const L=BACKLAW[q.typed.fam](...r.args), hit=backLawKey(L)===backLawKey(q.typed.target);
+    const j=q.typed.designs.findIndex(d=>d.fam===q.typed.fam && d.args.join(",")===r.args.join(","));
+    sess.backTyped={i: sess.i, args: r.args, law: L};
+    sess.backDone=sess.i;
+    el.querySelectorAll("#backbox button, #backbox input").forEach(x=>x.disabled=true);
+    answer(q, j>=0 ? j : hit ? q.correct : -1); };
+  ins.forEach((i, n)=>{ i.addEventListener("input", upd);
+    i.addEventListener("keydown", e=>{ if(e.key!=="Enter") return; e.preventDefault(); e.stopPropagation();
+      const empty=ins.find(x=>!x.value.trim()); if(empty && n<ins.length-1) empty.focus(); else check(); }); });
+  if(go) go.onclick=check;
+  if(ins[0]) ins[0].focus();
+}
+/* what was typed, the law it gives, then the slip (an option's own authored text) or why */
+function backFb(q, a, rec){
+  const right=q.options[q.correct], T=q.typed, tgt=lawTeX(backLawKey(T.target));
+  if(!rec) return a>=0 ? q.options[a].f : right.f;
+  const yours=backText(T, rec.args), gives=lawTeX(backLawKey(rec.law));
+  const keyed=T.designs[0].args.join(",")===rec.args.join(",");
+  if(a===q.correct) return keyed ? right.f
+    : `Correct. ${yours} gives ${gives} too: any design whose df formula lands on the law is right. The listed answer was ${right.t}.`;
+  if(a>=0) return `You typed ${yours}. ${q.options[a].f}`;
+  return `You typed ${yours}: that gives ${gives}, not ${tgt}. ${String(right.f).replace(/^Correct\.\s*/, "One design that does: ")}`;
+}
+function backRecord(){
+  if(!sess.backv || sess.backv.banked) return;
+  sess.backv.banked=true;
+  const first=sess.answers.slice(0, sessN()), n=first.length;
+  if(!n) return;
+  let all={}; try{ all=JSON.parse(localStorage.getItem(BACKSTATS)||"{}")||{}; }catch(e){}
+  const c=all[C.id]=all[C.id]||{}, v=c[sess.backv.ver]=c[sess.backv.ver]||{d:0, r:0, n:0};
+  v.d++; v.r+=first.filter(x=>x.ok).length; v.n+=n;
+  try{ localStorage.setItem(BACKSTATS, JSON.stringify(all)); }catch(e){}
+}
+function backStats(){ try{ const o=JSON.parse(localStorage.getItem(BACKSTATS)||"{}"); return o && typeof o==="object" ? (o[C.id]||{}) : {}; }catch(e){ return {}; } }
+function backCard(){
+  if(!sess.backv || sess.exam) return "";
+  backRecord();
+  const c=backStats(), part=(v, name)=>{ const x=c[v]; return x && x.n ? `${name}: ${Math.round(100*x.r/x.n)}% over ${x.d} drill${x.d===1?"":"s"}` : `${name}: not tried yet`; };
+  return `<div class="card" id="backab"><b>Two ways to work back to the design</b>
+    <p class="src" id="backabread">${part("a", "Designs shown")} · ${part("b", "Typed")}</p>
+    <p class="src">Typed is harder by design: nothing to eliminate, and any sizes whose df land on the law count.</p>
+    <div class="rowbtns"><button id="backswap">${sess.backv.ver==="b" ? "Try it with the designs shown" : "Try it typed"}</button></div></div>`;
 }
 function startNulls(ver, only){
   const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
@@ -5579,7 +5686,7 @@ function setCover(on){
   render();
 }
 function coveredNow(q){
-  if(typedNow(q)) return false;
+  if(typedNow(q) || backTypedNow(q)) return false;
   return !!(q && q.kind==="mcq" && sess && !sess.exam && coverOn() && sess.shownAt!==sess.i);
 }
 function coverRow(){
@@ -7429,6 +7536,8 @@ function answerSecond(q,a){
   let f;
   if(typedNow(q)){
     f=lawFb(q, a, sess.lawTyped && sess.lawTyped.i===sess.i ? sess.lawTyped.key : null);
+  } else if(backTypedNow(q)){
+    f=backFb(q, a, sess.backTyped && sess.backTyped.i===sess.i ? sess.backTyped : null);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
@@ -7464,6 +7573,8 @@ function sessionView(){
   } else if(typedNow(q)){
     if(sess.lawAt!==sess.i){ sess.lawAt=sess.i; sess.lawFam=""; }
     body=lawHtml();
+  } else if(backTypedNow(q)){
+    body=backHtml(q);
   } else if(q.kind==="mcq"){
     const st=struckNow();
     body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`; }).join("");
@@ -7497,8 +7608,8 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${stemHtml(q)}</div>
       ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${unitSaidLine(q)}${body}
-      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
-      ${q.kind==="mcq"&&!typedNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
+      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:backTypedNow(q)?`<p class="kbd" id="kbdhint">Keys: Enter moves to the next box, then checks</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -7516,6 +7627,7 @@ function sessionView(){
   const uc=document.getElementById("uncover");
   if(uc) uc.onclick=()=>{ sess.shownAt=sess.i; render(); };
   if(typedNow(q)) wireLaw(q);
+  if(backTypedNow(q)) wireBack(q);
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
     b.onclick=()=>{ if(b.__held){ b.__held=false; return; } answer(q,+b.dataset.n); };
     b.addEventListener("contextmenu",e=>{ e.preventDefault(); strikeToggle(+b.dataset.n); });
@@ -7951,6 +8063,7 @@ function answer(q,a){
                xpFull: (S.items[q.id]||{}).xpLast, guessed:false};
   entry.ms = qSpent(q);
   if(typedNow(q) && sess.lawTyped && sess.lawTyped.i===sess.i) entry.typed=sess.lawTyped.key;
+  if(backTypedNow(q) && sess.backTyped && sess.backTyped.i===sess.i) entry.typedDesign={args: sess.backTyped.args, law: sess.backTyped.law};
   entry.why = sess.whyAt===sess.i ? (sess.whyText||"") : null;     // session only, never S
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
@@ -8030,6 +8143,8 @@ function answer(q,a){
   let fhtml=null;
   if(typedNow(q)){
     f=lawFb(q, a, entry.typed);
+  } else if(backTypedNow(q)){
+    f=backFb(q, a, entry.typedDesign);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{
@@ -9138,7 +9253,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${pairsHeldCard()}
+   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${backCard()}${pairsHeldCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
@@ -9151,7 +9266,7 @@ function resultsView(){
      <div class="card">
        <div class="stem" style="font-size:15px">${stemHtml(x.q)}</div>
        <div class="fb ${x.ok?"right":"wrong"}">${x.ok?"<b>Right.</b> ":"<b>Missed.</b> "}${
-         tex(x.q.kind==="mcq" ? (x.typed!==undefined || x.a<0 ? lawFb(x.q, x.a, x.typed) : x.q.options[x.a].f)
+         tex(x.q.kind==="mcq" ? (x.typedDesign ? backFb(x.q, x.a, x.typedDesign) : x.typed!==undefined || x.a<0 ? lawFb(x.q, x.a, x.typed) : x.q.options[x.a].f)
             : x.q.kind==="num"||x.q.kind==="expr" ? (x.ok?"":`The answer is ${ansShow(x.q)}. ${slipLine(x.q, x.a)}`)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        ${x.ok?"":againLine(x.missN)}
@@ -9181,6 +9296,8 @@ function resultsView(){
   if(pg) pg.onclick=()=>{ stopClock(); startPairs(); };
   const nsw=document.getElementById("nullswap");
   if(nsw && sess.nullv){ const v=sess.nullv.ver==="b"?"a":"b"; nsw.onclick=()=>{ stopClock(); startNulls(v); }; }
+  const bsw=document.getElementById("backswap");
+  if(bsw && sess.backv){ const v=sess.backv.ver==="b"?"a":"b"; bsw.onclick=()=>{ stopClock(); startBacks(v); }; }
   const ofg=document.getElementById("offgo");
   if(ofg && sess.nullv){ const its=offList().map(o=>o.q); ofg.onclick=()=>{ stopClock(); startNulls("b", its); }; }
   const csw=document.getElementById("chooseswap");
@@ -28985,6 +29102,195 @@ const EMBEDDED={
       }
      ],
      "correct": 0
+    },
+    {
+     "id": "nl-zsq",
+     "kind": "mcq",
+     "stem": "Two categories ($k=2$), $n=200$ trials. Pearson's $X^2$ for a fully specified $p_0$ equals $Z^2$, where $Z=(\\hat p-p_0)/\\sqrt{p_0(1-p_0)/n}$. $X^2$ follows, approximately",
+     "src": "categorical/null law, part2.tex:121",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_1$",
+       "f": "Correct. $Z$ is approximately $N(0,1)$ and $\\chi^2_1$ is the law of one squared standard normal, so $X^2=Z^2$ is approximately $\\chi^2_1=\\chi^2_{k-1}$."
+      },
+      {
+       "t": "$N(0,1)$",
+       "f": "That is $Z$ itself. Squaring a standard normal gives $\\chi^2_1$: the square cannot be negative."
+      },
+      {
+       "t": "$\\chi^2_2$",
+       "f": "The df is $k-1$, not $k$: two counts adding to $n$ leave one free."
+      },
+      {
+       "t": "$\\chi^2_{199}$",
+       "f": "The df counts CELLS, not trials: $n$ only has to be large for the approximation."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-tdef",
+     "kind": "mcq",
+     "stem": "$Z\\sim N(0,1)$ and $Q\\sim\\chi^2_9$, independent. $Z/\\sqrt{Q/9}$ follows",
+     "src": "toolkit/null law, part1.tex:47",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$t_{9}$",
+       "f": "Correct. $t_r=Z/\\sqrt{Q/r}$ with $Q\\sim\\chi^2_r$ independent of $Z$, so $t_9$."
+      },
+      {
+       "t": "$N(0,1)$",
+       "f": "$Q/9$ is only NEAR $1$ for a large df. With $9$ it adds real spread: a $t$."
+      },
+      {
+       "t": "$t_{8}$",
+       "f": "Nothing is estimated here, so no df is lost: the $t$'s df is the chi-square's, $9$."
+      },
+      {
+       "t": "$F_{1,9}$",
+       "f": "That is the law of its SQUARE, $Z^2/(Q/9)$. The ratio itself can be negative."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-fdef",
+     "kind": "mcq",
+     "stem": "$U\\sim\\chi^2_4$ and $V\\sim\\chi^2_7$, independent. $\\dfrac{U/4}{V/7}$ follows",
+     "src": "toolkit/null law, part1.tex:48",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{4,7}$",
+       "f": "Correct. $F_{a,b}=\\frac{U/a}{V/b}$ for independent $U\\sim\\chi^2_a$, $V\\sim\\chi^2_b$: here $F_{4,7}$."
+      },
+      {
+       "t": "$F_{7,4}$",
+       "f": "Numerator and denominator swapped: the numerator df is the TOP chi-square's, $4$."
+      },
+      {
+       "t": "$F_{3,6}$",
+       "f": "Nothing is estimated, so no df is subtracted: the $F$ keeps each chi-square's df."
+      },
+      {
+       "t": "$\\chi^2_{11}$",
+       "f": "That is the law of the SUM $U+V$. A ratio of scaled chi-squares is an $F$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-chisum",
+     "kind": "mcq",
+     "stem": "$U\\sim\\chi^2_4$ and $V\\sim\\chi^2_7$, independent. $U+V$ follows",
+     "src": "toolkit/null law, part1.tex:46",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_{11}$",
+       "f": "Correct. $\\chi^2_r=\\sum_{i=1}^r Z_i^2$, so $U+V$ is a sum of $4+7=11$ independent squared normals: $\\chi^2_{11}$."
+      },
+      {
+       "t": "$F_{4,7}$",
+       "f": "That is the law of the scaled RATIO $(U/4)/(V/7)$. A sum stays chi-square."
+      },
+      {
+       "t": "$\\chi^2_{28}$",
+       "f": "Independent chi-squares ADD their df, they do not multiply."
+      },
+      {
+       "t": "$\\chi^2_{7}$",
+       "f": "The sum keeps every squared normal in both: $4+7$ of them."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-ttwo",
+     "kind": "mcq",
+     "stem": "One-way ANOVA on $k=2$ groups of sizes $7$ and $9$. Its $F$ equals $T_p^2$, the square of the pooled $t$. Under $H_0$ of equal means, $F$ follows",
+     "src": "anova/null law, part1.tex:48",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{1,14}$",
+       "f": "Correct. $T_p\\sim t_{n+m-2}=t_{14}$ and $t_b^2=F_{1,b}$, so $F\\sim F_{1,14}=F_{k-1,N-k}$ -- one-way ANOVA with two groups IS the two-sided pooled $t$ (part2.tex:47)."
+      },
+      {
+       "t": "$t_{14}$",
+       "f": "That is the law of $T_p$. Its square, $F$, follows $F_{1,14}$: $t_b^2=F_{1,b}$."
+      },
+      {
+       "t": "$F_{2,14}$",
+       "f": "The numerator df is $k-1=1$, not $k$."
+      },
+      {
+       "t": "$F_{1,16}$",
+       "f": "The error df is $N-k=16-2$: each group spends one df on its mean."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-tpair",
+     "kind": "mcq",
+     "stem": "An RCBD with $a=2$ treatments in $b=10$ blocks, one observation per cell. Its $F_{trt}$ equals the square of the paired $t$ on the $10$ differences. Under $H_0$, $F_{trt}$ follows",
+     "src": "anova/null law, part1.tex:48",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{1,9}$",
+       "f": "Correct. $T_{paired}\\sim t_{b-1}=t_9$ and $F_{trt}=T_{paired}^2\\sim F_{1,9}=F_{a-1,(a-1)(b-1)}$ (part2.tex:103)."
+      },
+      {
+       "t": "$t_{9}$",
+       "f": "That is the paired $t$'s law. Its square follows $F_{1,9}$: $t_b^2=F_{1,b}$."
+      },
+      {
+       "t": "$F_{1,18}$",
+       "f": "$18=N-a$ is a one-way error df. The blocks take $b-1$ more: $(a-1)(b-1)=9$."
+      },
+      {
+       "t": "$F_{2,9}$",
+       "f": "The numerator df is $a-1=1$, not $a$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-partial1",
+     "kind": "mcq",
+     "stem": "Full model: intercept plus $5$ predictors, $n=40$. You test ONE coefficient $=0$ with the partial $F$, which equals the square of that coefficient's $t$. Under $H_0$ the partial $F$ follows",
+     "src": "regression/null law, part1.tex:48",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{1,34}$",
+       "f": "Correct. $q=1$ and $n-p=40-6=34$, so $F\\sim F_{1,34}$, the law of $t_{34}^2$ (Checkpoint_Answers.tex:291: partial $F=t^2$)."
+      },
+      {
+       "t": "$t_{34}$",
+       "f": "That is the law of the $t$ statistic. The partial $F$ is its square: $F_{1,34}$."
+      },
+      {
+       "t": "$\\chi^2_1$",
+       "f": "Only with $\\sigma^2$ KNOWN. Estimating it by $s^2$ on $n-p$ df makes the law $F$."
+      },
+      {
+       "t": "$F_{1,39}$",
+       "f": "The denominator df is $n-p$ with $p=6$ columns, intercept included: $34$."
+      }
+     ],
+     "correct": 0
     }
    ],
    "backs": [
@@ -29013,7 +29319,80 @@ const EMBEDDED={
        "f": "That design gives $F_{3,16}$, not $F_{3,20}$. $20$ is $N-k$, the error df. Each of the $4$ groups spent one df on its mean, so $N=24$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "oneway",
+      "name": "One-way ANOVA",
+      "params": [
+       {
+        "p": "k",
+        "what": "groups",
+        "min": 2
+       },
+       {
+        "p": "N",
+        "what": "observations in all",
+        "min": 3
+       }
+      ],
+      "given": {},
+      "target": [
+       "F",
+       3,
+       20
+      ],
+      "tpl": "One-way ANOVA: $@k@$ groups, $N=@N@$ in all",
+      "designs": [
+       {
+        "fam": "oneway",
+        "args": [
+         4,
+         24
+        ],
+        "law": [
+         "F",
+         3,
+         20
+        ]
+       },
+       {
+        "fam": "oneway",
+        "args": [
+         3,
+         20
+        ],
+        "law": [
+         "F",
+         2,
+         17
+        ]
+       },
+       {
+        "fam": "oneway",
+        "args": [
+         4,
+         21
+        ],
+        "law": [
+         "F",
+         3,
+         17
+        ]
+       },
+       {
+        "fam": "oneway",
+        "args": [
+         4,
+         20
+        ],
+        "law": [
+         "F",
+         3,
+         16
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-rcbd",
@@ -29040,7 +29419,80 @@ const EMBEDDED={
        "f": "That design gives $F_{3,9}$, not $F_{3,12}$. $12$ would be the one-way error $N-a$ for $16$ cells; the blocks take $b-1$ more, so the RCBD error is $(a-1)(b-1)$ and $b=5$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "rcbd",
+      "name": "RCBD, one observation per cell",
+      "params": [
+       {
+        "p": "a",
+        "what": "treatments",
+        "min": 2
+       },
+       {
+        "p": "b",
+        "what": "blocks",
+        "min": 2
+       }
+      ],
+      "given": {},
+      "target": [
+       "F",
+       3,
+       12
+      ],
+      "tpl": "RCBD: $a=@a@$ treatments in $b=@b@$ blocks, one per cell",
+      "designs": [
+       {
+        "fam": "rcbd",
+        "args": [
+         4,
+         5
+        ],
+        "law": [
+         "F",
+         3,
+         12
+        ]
+       },
+       {
+        "fam": "rcbd",
+        "args": [
+         3,
+         12
+        ],
+        "law": [
+         "F",
+         2,
+         22
+        ]
+       },
+       {
+        "fam": "rcbd",
+        "args": [
+         5,
+         4
+        ],
+        "law": [
+         "F",
+         4,
+         12
+        ]
+       },
+       {
+        "fam": "rcbd",
+        "args": [
+         4,
+         4
+        ],
+        "law": [
+         "F",
+         3,
+         9
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-interact",
@@ -29067,7 +29519,89 @@ const EMBEDDED={
        "f": "That design gives $F_{6,14}$, not $F_{6,12}$. The numerator matches, $(7-1)(2-1)=6$, but check BOTH df: pure error is $ab(r-1)=14$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "twoway",
+      "name": "Two-way ANOVA with interaction (interaction F)",
+      "params": [
+       {
+        "p": "a",
+        "what": "levels of A",
+        "min": 2
+       },
+       {
+        "p": "b",
+        "what": "levels of B",
+        "min": 2
+       },
+       {
+        "p": "r",
+        "what": "replicates per cell",
+        "min": 2
+       }
+      ],
+      "given": {},
+      "target": [
+       "F",
+       6,
+       12
+      ],
+      "tpl": "Two-way with interaction: $@a@\\times@b@$, $r=@r@$ per cell (interaction $F$)",
+      "designs": [
+       {
+        "fam": "twoway",
+        "args": [
+         3,
+         4,
+         2
+        ],
+        "law": [
+         "F",
+         6,
+         12
+        ]
+       },
+       {
+        "fam": "twoway",
+        "args": [
+         3,
+         5,
+         2
+        ],
+        "law": [
+         "F",
+         8,
+         15
+        ]
+       },
+       {
+        "fam": "twoway",
+        "args": [
+         3,
+         4,
+         3
+        ],
+        "law": [
+         "F",
+         6,
+         24
+        ]
+       },
+       {
+        "fam": "twoway",
+        "args": [
+         7,
+         2,
+         2
+        ],
+        "law": [
+         "F",
+         6,
+         14
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-coef",
@@ -29094,7 +29628,77 @@ const EMBEDDED={
        "f": "That design gives $t_{17}$, not $t_{21}$. The df is not $n$: every fitted column, the intercept included, costs one."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "coef",
+      "name": "Regression, t for one coefficient",
+      "params": [
+       {
+        "p": "n",
+        "what": "observations",
+        "min": 2
+       },
+       {
+        "p": "p",
+        "what": "predictors besides the intercept",
+        "min": 1
+       }
+      ],
+      "given": {
+       "p": 3
+      },
+      "target": [
+       "t",
+       21
+      ],
+      "tpl": "Regression: intercept $+\\,3$ predictors, $n=@n@$ ($t$ for one coefficient)",
+      "designs": [
+       {
+        "fam": "coef",
+        "args": [
+         25,
+         3
+        ],
+        "law": [
+         "t",
+         21
+        ]
+       },
+       {
+        "fam": "coef",
+        "args": [
+         24,
+         3
+        ],
+        "law": [
+         "t",
+         20
+        ]
+       },
+       {
+        "fam": "coef",
+        "args": [
+         22,
+         3
+        ],
+        "law": [
+         "t",
+         18
+        ]
+       },
+       {
+        "fam": "coef",
+        "args": [
+         21,
+         3
+        ],
+        "law": [
+         "t",
+         17
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-partial",
@@ -29121,7 +29725,91 @@ const EMBEDDED={
        "f": "That design gives $F_{3,34}$, not $F_{2,34}$. The numerator df is $q$, the number of coefficients TESTED: $q=2$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "partial",
+      "name": "Regression, F for a subset of coefficients",
+      "params": [
+       {
+        "p": "n",
+        "what": "observations",
+        "min": 2
+       },
+       {
+        "p": "p",
+        "what": "predictors besides the intercept",
+        "min": 1
+       },
+       {
+        "p": "q",
+        "what": "coefficients tested",
+        "min": 1
+       }
+      ],
+      "given": {
+       "p": 5
+      },
+      "target": [
+       "F",
+       2,
+       34
+      ],
+      "tpl": "Regression: intercept $+\\,5$ predictors, $n=@n@$, testing $@q@$ of them $=0$",
+      "designs": [
+       {
+        "fam": "partial",
+        "args": [
+         40,
+         5,
+         2
+        ],
+        "law": [
+         "F",
+         2,
+         34
+        ]
+       },
+       {
+        "fam": "partial",
+        "args": [
+         38,
+         5,
+         2
+        ],
+        "law": [
+         "F",
+         2,
+         32
+        ]
+       },
+       {
+        "fam": "partial",
+        "args": [
+         34,
+         5,
+         2
+        ],
+        "law": [
+         "F",
+         2,
+         28
+        ]
+       },
+       {
+        "fam": "partial",
+        "args": [
+         40,
+         5,
+         3
+        ],
+        "law": [
+         "F",
+         3,
+         34
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-gof",
@@ -29148,7 +29836,77 @@ const EMBEDDED={
        "f": "That design gives $\\chi^2_{4}$, not $\\chi^2_{5}$. A parameter fitted from the data costs one more df: $6-1-1=4$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "gof",
+      "name": "Goodness of fit",
+      "params": [
+       {
+        "p": "k",
+        "what": "categories",
+        "min": 2
+       },
+       {
+        "p": "d",
+        "what": "parameters fitted by MLE",
+        "min": 0
+       }
+      ],
+      "given": {
+       "d": 0
+      },
+      "target": [
+       "chi",
+       5
+      ],
+      "tpl": "Goodness of fit: $@k@$ categories, law fully given",
+      "designs": [
+       {
+        "fam": "gof",
+        "args": [
+         6,
+         0
+        ],
+        "law": [
+         "chi",
+         5
+        ]
+       },
+       {
+        "fam": "gof",
+        "args": [
+         5,
+         0
+        ],
+        "law": [
+         "chi",
+         4
+        ]
+       },
+       {
+        "fam": "gof",
+        "args": [
+         7,
+         0
+        ],
+        "law": [
+         "chi",
+         6
+        ]
+       },
+       {
+        "fam": "gof",
+        "args": [
+         6,
+         1
+        ],
+        "law": [
+         "chi",
+         4
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-gof-fit",
@@ -29175,7 +29933,77 @@ const EMBEDDED={
        "f": "That design gives $\\chi^2_{3}$, not $\\chi^2_{5}$. $5$ is the df that is LEFT, $k-1-d$; the cells must cover it plus the constraint plus two fits."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "gof",
+      "name": "Goodness of fit",
+      "params": [
+       {
+        "p": "k",
+        "what": "categories",
+        "min": 2
+       },
+       {
+        "p": "d",
+        "what": "parameters fitted by MLE",
+        "min": 0
+       }
+      ],
+      "given": {
+       "d": 2
+      },
+      "target": [
+       "chi",
+       5
+      ],
+      "tpl": "Goodness of fit: $@k@$ categories, $2$ parameters fitted by MLE",
+      "designs": [
+       {
+        "fam": "gof",
+        "args": [
+         8,
+         2
+        ],
+        "law": [
+         "chi",
+         5
+        ]
+       },
+       {
+        "fam": "gof",
+        "args": [
+         7,
+         2
+        ],
+        "law": [
+         "chi",
+         4
+        ]
+       },
+       {
+        "fam": "gof",
+        "args": [
+         8,
+         1
+        ],
+        "law": [
+         "chi",
+         6
+        ]
+       },
+       {
+        "fam": "gof",
+        "args": [
+         6,
+         2
+        ],
+        "law": [
+         "chi",
+         3
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-rxc",
@@ -29186,23 +30014,91 @@ const EMBEDDED={
      "note": "",
      "options": [
       {
-       "t": "Independence in an $3\\times4$ table",
-       "f": "Correct. Independence in an $3\\times4$ table gives $\\chi^2_{6}$: $(3-1)(4-1)=6$."
+       "t": "Independence in a $3\\times4$ table",
+       "f": "Correct. Independence in a $3\\times4$ table gives $\\chi^2_{6}$: $(3-1)(4-1)=6$."
       },
       {
-       "t": "Independence in an $2\\times3$ table",
+       "t": "Independence in a $2\\times3$ table",
        "f": "That design gives $\\chi^2_{2}$, not $\\chi^2_{6}$. $6$ is not the number of CELLS: the df is $(r-1)(c-1)$."
       },
       {
-       "t": "Independence in an $4\\times4$ table",
+       "t": "Independence in a $4\\times4$ table",
        "f": "That design gives $\\chi^2_{9}$, not $\\chi^2_{6}$. $6=(r-1)+(c-1)$ counts the fitted margins. The df is what is LEFT, their PRODUCT."
       },
       {
-       "t": "Independence in an $2\\times4$ table",
+       "t": "Independence in a $2\\times4$ table",
        "f": "That design gives $\\chi^2_{3}$, not $\\chi^2_{6}$. $r(c-1)$ fits only the column margin. Both margins are fitted: $(r-1)(c-1)$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "rxc",
+      "name": "Independence in a contingency table",
+      "params": [
+       {
+        "p": "r",
+        "what": "rows",
+        "min": 2
+       },
+       {
+        "p": "c",
+        "what": "columns",
+        "min": 2
+       }
+      ],
+      "given": {},
+      "target": [
+       "chi",
+       6
+      ],
+      "tpl": "Independence in a $@r@\\times@c@$ table",
+      "designs": [
+       {
+        "fam": "rxc",
+        "args": [
+         3,
+         4
+        ],
+        "law": [
+         "chi",
+         6
+        ]
+       },
+       {
+        "fam": "rxc",
+        "args": [
+         2,
+         3
+        ],
+        "law": [
+         "chi",
+         2
+        ]
+       },
+       {
+        "fam": "rxc",
+        "args": [
+         4,
+         4
+        ],
+        "law": [
+         "chi",
+         9
+        ]
+       },
+       {
+        "fam": "rxc",
+        "args": [
+         2,
+         4
+        ],
+        "law": [
+         "chi",
+         3
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-t9",
@@ -29229,7 +30125,68 @@ const EMBEDDED={
        "f": "That design gives $t_{8}$, not $t_{9}$. $9$ is $n-1$, not $n$: the mean is estimated, so $n=10$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "paired",
+      "name": "Paired t",
+      "params": [
+       {
+        "p": "n",
+        "what": "pairs",
+        "min": 2
+       }
+      ],
+      "given": {},
+      "target": [
+       "t",
+       9
+      ],
+      "tpl": "Paired $t$: $@n@$ pairs",
+      "designs": [
+       {
+        "fam": "paired",
+        "args": [
+         10
+        ],
+        "law": [
+         "t",
+         9
+        ]
+       },
+       {
+        "fam": "pooled",
+        "args": [
+         5,
+         5
+        ],
+        "law": [
+         "t",
+         8
+        ]
+       },
+       {
+        "fam": "pooled",
+        "args": [
+         10,
+         10
+        ],
+        "law": [
+         "t",
+         18
+        ]
+       },
+       {
+        "fam": "onesample",
+        "args": [
+         9
+        ],
+        "law": [
+         "t",
+         8
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-pooled",
@@ -29256,7 +30213,74 @@ const EMBEDDED={
        "f": "That design gives $t_{13}$, not $t_{14}$. Only TWO df are spent, one per sample mean: $n+m-2$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "pooled",
+      "name": "Pooled two-sample t",
+      "params": [
+       {
+        "p": "n",
+        "what": "in sample 1",
+        "min": 2
+       },
+       {
+        "p": "m",
+        "what": "in sample 2",
+        "min": 2
+       }
+      ],
+      "given": {},
+      "target": [
+       "t",
+       14
+      ],
+      "tpl": "Pooled two-sample $t$: $n=@n@$, $m=@m@$",
+      "designs": [
+       {
+        "fam": "pooled",
+        "args": [
+         7,
+         9
+        ],
+        "law": [
+         "t",
+         14
+        ]
+       },
+       {
+        "fam": "pooled",
+        "args": [
+         7,
+         7
+        ],
+        "law": [
+         "t",
+         12
+        ]
+       },
+       {
+        "fam": "paired",
+        "args": [
+         14
+        ],
+        "law": [
+         "t",
+         13
+        ]
+       },
+       {
+        "fam": "pooled",
+        "args": [
+         6,
+         9
+        ],
+        "law": [
+         "t",
+         13
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-expon",
@@ -29283,7 +30307,66 @@ const EMBEDDED={
        "f": "That design gives $\\chi^2_{18}$, not $\\chi^2_{16}$. $2(n-1)=16$ subtracts a df that is never lost: $\\lambda_0$ is given, so $2n=16$ and $n=8$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "expon",
+      "name": "2λ₀ΣXᵢ from iid Exponentials",
+      "params": [
+       {
+        "p": "n",
+        "what": "observations",
+        "min": 1
+       }
+      ],
+      "given": {},
+      "target": [
+       "chi",
+       16
+      ],
+      "tpl": "$2\\lambda_0\\sum X_i$ from $n=@n@$ iid Exponentials, exactly",
+      "designs": [
+       {
+        "fam": "expon",
+        "args": [
+         8
+        ],
+        "law": [
+         "chi",
+         16
+        ]
+       },
+       {
+        "fam": "expon",
+        "args": [
+         16
+        ],
+        "law": [
+         "chi",
+         32
+        ]
+       },
+       {
+        "fam": "expon",
+        "args": [
+         17
+        ],
+        "law": [
+         "chi",
+         34
+        ]
+       },
+       {
+        "fam": "expon",
+        "args": [
+         9
+        ],
+        "law": [
+         "chi",
+         18
+        ]
+       }
+      ]
+     }
     },
     {
      "id": "bk-f212",
@@ -29310,7 +30393,81 @@ const EMBEDDED={
        "f": "That design gives $F_{2,6}$, not $F_{2,12}$. With the interaction fitted only pure error is left: $ab(r-1)=6$."
       }
      ],
-     "correct": 0
+     "correct": 0,
+     "typed": {
+      "fam": "oneway",
+      "name": "One-way ANOVA",
+      "params": [
+       {
+        "p": "k",
+        "what": "groups",
+        "min": 2
+       },
+       {
+        "p": "N",
+        "what": "observations in all",
+        "min": 3
+       }
+      ],
+      "given": {},
+      "target": [
+       "F",
+       2,
+       12
+      ],
+      "tpl": "One-way ANOVA: $@k@$ groups, $N=@N@$ in all",
+      "designs": [
+       {
+        "fam": "oneway",
+        "args": [
+         3,
+         15
+        ],
+        "law": [
+         "F",
+         2,
+         12
+        ]
+       },
+       {
+        "fam": "rcbd",
+        "args": [
+         3,
+         6
+        ],
+        "law": [
+         "F",
+         2,
+         10
+        ]
+       },
+       {
+        "fam": "oneway",
+        "args": [
+         3,
+         14
+        ],
+        "law": [
+         "F",
+         2,
+         11
+        ]
+       },
+       {
+        "fam": "twoway",
+        "args": [
+         3,
+         2,
+         2
+        ],
+        "law": [
+         "F",
+         2,
+         6
+        ]
+       }
+      ]
+     }
     }
    ],
    "item_count": 213,
