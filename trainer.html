@@ -906,18 +906,32 @@ function chooseMissCard(){
 function chooseMissIds(){
   return sess && sess.choose ? sess.answers.slice(0, sessN()).filter(x=>!x.ok).map(x=>x.q.id) : [];
 }
+/* COVER MODE turns the sheet into a self-test: each cue's method (the part after its one
+   "→") hides behind a tap. Per device, like the drill version; revealed rows live in the
+   view, so a re-render keeps them and leaving the sheet covers them again. */
+const HOWCOVER="trainer.howcover";
+function howCovered(){ try{ return localStorage.getItem(HOWCOVER)==="1"; }catch(e){ return false; } }
+function cueParts(c){ const i=c.indexOf("→"); return i<0 ? [c, ""] : [c.slice(0, i).trim(), c.slice(i+1).trim()]; }
 function chooseHowView(){
   const miss=new Set(view.miss||[]), its=C.mixed.filter(q=>q.cue);
   const toRes=view.from!=="home" && !!(sess&&sess.choose);
+  const cover=howCovered(), shown=view.shown=view.shown||[];
   const groups=C.units.map(u=>({u, qs: its.filter(q=>(q.needs||[])[0]===u.id)})).filter(g=>g.qs.length);
   const loose=its.filter(q=>!C.units.some(u=>u.id===(q.needs||[])[0]));
   if(loose.length) groups.push({u:{id:"", name:"Across units"}, qs:loose});
+  const row=q=>{ if(!cover || shown.includes(q.id)) return tex(q.cue);
+    const [cue]=cueParts(q.cue);
+    return `${tex(cue)} → <button class="link howhide" data-q="${esc(q.id)}">which method?</button>`; };
+  const nOpen=its.filter(q=>shown.includes(q.id)).length;
   el.innerHTML=`<h1>How to choose</h1>
     <p class="sub">What in the question decides the method, for each of the ${its.length} "Which analysis?" questions, grouped by the unit the tool comes from.${miss.size?` Marked: the ${miss.size} you missed this drill.`:""}</p>
+    <div class="rowbtns"><button id="howcover">${cover?"Show every method":"Cover the methods"}</button>${cover?`<span class="src" id="howcount">Revealed ${nOpen} of ${its.length}: say the method, then tap.</span>`:""}</div>
     ${groups.map(g=>`<div class="card howgrp" data-u="${esc(g.u.id)}"><b>${tex(g.u.name)}</b><ul class="revisit">${
-      g.qs.map(q=>`<li class="howcue${miss.has(q.id)?" howmiss":""}" data-q="${esc(q.id)}">${tex(q.cue)}${miss.has(q.id)?` <span class="src">· missed</span>`:""}</li>`).join("")}</ul></div>`).join("")}
+      g.qs.map(q=>`<li class="howcue${miss.has(q.id)?" howmiss":""}" data-q="${esc(q.id)}">${row(q)}${miss.has(q.id)?` <span class="src">· missed</span>`:""}</li>`).join("")}</ul></div>`).join("")}
     <div class="rowbtns"><button class="primary" id="howback">${toRes?"Back to results":"Back to units"}</button></div>`;
   document.getElementById("howback").onclick=()=>{ view = toRes ? {name:"session"} : {name:"home"}; render(); };
+  document.getElementById("howcover").onclick=()=>{ try{ localStorage.setItem(HOWCOVER, cover?"0":"1"); }catch(e){} view.shown=[]; render(); };
+  el.querySelectorAll(".howhide").forEach(b=>b.onclick=()=>{ shown.push(b.dataset.q); render(); });
 }
 /* THE A/B READOUT. Two versions are only worth having if the user can see which one
    works for them, so every finished drill banks {drills, right, n} under its version --
@@ -51066,7 +51080,7 @@ const EMBEDDED={
      "needs": [
       "markov"
      ],
-     "cue": "symmetric dependence between neighbouring sites, no cause → an undirected model"
+     "cue": "symmetric dependence between neighbouring sites, no cause → an undirected model, a potential per neighbouring pair"
     },
     {
      "id": "c228-mx-choose-5",
@@ -57123,7 +57137,7 @@ const EMBEDDED={
      "needs": [
       "design"
      ],
-     "cue": "a fact repeated per row and updated inconsistently → decompose on instructor → office (BCNF)"
+     "cue": "a fact repeated per row and updated inconsistently → decompose on instructor $\\to$ office (BCNF)"
     },
     {
      "id": "c145-mx-choose-3",
@@ -60493,7 +60507,7 @@ const EMBEDDED={
      "needs": [
       "duality"
      ],
-     "cue": "worth of one more unit of a resource (machine-time) → its shadow price, within range"
+     "cue": "worth of one more unit of a resource → the machine-time constraint's shadow price, within range"
     },
     {
      "id": "m211-mx-choose-4",
