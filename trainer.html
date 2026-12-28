@@ -5652,6 +5652,28 @@ function firstUnseenDeck(){
       return {c:C, u, l};
   return null;
 }
+/* LESSONS READ ONE WAY, NOT THE OTHER: a two-deck lesson whose A you have read and whose B
+   you have not ("▤▸" on its button). Home offers them as "Read it another way", which
+   opens B directly -- before 2026-12-28 the only door to a B deck was the switch inside a
+   deck, and a lesson already read opens to its questions, not its deck, so a reader who
+   had finished A had no way to stumble on B at all. Not counted by unseenDecks(): these
+   are not NEW lessons, and folding them in would re-offer every read lesson as new. */
+function otherWayDecks(){
+  const out = [];
+  for(const u of C.units) for(const l of u.lessons){
+    if(!(l.teach && l.teach.length && l.alt && l.alt.deck && l.alt.deck.length)) continue;
+    const key = `${C.id}:${u.id}:${l.id}`;
+    if(deckSeen(key, "a") && !deckSeen(key, "b")) out.push({u, l, key});
+  }
+  return out;
+}
+function openOtherWay(t){
+  (S.ver = S.ver || {})[deckKey(t.key)] = "b";       /* openLesson reads the version from here */
+  save();
+  openLesson(t.u.id, t.l.id);
+  if(!sess || sess.ver !== "b") return;
+  view = {name: "read", s: 0, k: 0}; render();
+}
 function home(){
   noteMastery(C); save();
   const due = dueItems(allItems()).length;
@@ -5691,6 +5713,7 @@ function home(){
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
      ${unseenDecks()?`<button id="go-lesson">Lessons (${unseenDecks()} new)</button>`:""}
+     ${otherWayDecks().length?`<button id="go-otherway" title="Lessons you have read one way and not the other">Read it another way (${otherWayDecks().length})</button>`:""}
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
      ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})${warrantLastMissed(C).length?` · ${warrantLastMissed(C).length} missed last time`:""}</button>`:""}
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
@@ -5758,6 +5781,8 @@ function home(){
   if(gx) gx.onclick=()=>startCross();
   const gl=document.getElementById("go-lesson");
   if(gl) gl.onclick=()=>{ const t=firstUnseenDeck(); if(t) startPlanRow(t); };
+  const gow=document.getElementById("go-otherway");
+  if(gow) gow.onclick=()=>{ const t=otherWayDecks()[0]; if(t) openOtherWay(t); };
   const gp=document.getElementById("go-plan");
   if(gp) gp.onclick=()=>{view={name:"plan"};render();};
   document.getElementById("go-exams").onclick=()=>{view={name:"exams"};render();};
