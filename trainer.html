@@ -832,11 +832,68 @@ function weakItems(c, n){
    unit the heading has already answered "which tool?" -- so until this they were reachable
    only as a slice of an exam or of the due queue. A drill of just those, shuffled, is the
    exam's first decision practised on its own. */
-function startChoose(){
+/* TWO VERSIONS OF THE DRILL (A/B, 2026-12-28). A shows the options at once, like every
+   other session. B, "unit first", hides them until the learner names WHICH UNIT's tool the
+   question needs -- the decision the drill exists for, committed before the options can
+   cue it. The unit pick is scored per session only (nothing enters S, so sync has nothing
+   new to merge), and it never grades the item: the MCQ after it is what the scheduler sees.
+   Which version runs is per DEVICE, like cover-the-options, and the results page offers
+   the other one. Correct = any unit in the item's `needs` (a two-unit item takes either). */
+const CHOOSEKEY="trainer.choosever";
+function chooseVer(){ try{ return localStorage.getItem(CHOOSEKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
+function setChooseVer(v){ try{ if(v==="b") localStorage.setItem(CHOOSEKEY,"b"); else localStorage.removeItem(CHOOSEKEY); }catch(e){} }
+function startChoose(ver){
   if(!C.mixed.length) return false;
+  const v = ver==="a"||ver==="b" ? ver : chooseVer();
+  setChooseVer(v);
   startSession(shuffle(C.mixed), "Which analysis?",
-    "No unit named: each question's first step is deciding which method applies.", false);
+    v==="b" ? "Unit first: for each question, name the unit whose tool it needs, then pick the method."
+            : "No unit named: each question's first step is deciding which method applies.", false);
+  sess.choose = {ver: v, unit: {}};
+  if(view.name==="session") render();
   return true;
+}
+/* B's gate: an MCQ in a unit-first drill whose unit has not been named yet. */
+function unitFirstNow(q){
+  return !!(q && q.kind==="mcq" && sess && sess.choose && sess.choose.ver==="b"
+            && (q.needs||[]).length && !sess.choose.unit[q.id]);
+}
+function unitPickHtml(){
+  return `<div class="covered" id="unitfirst"><p class="src"><b>First:</b> which unit's tool does this need?</p>
+    <div id="unitopts">${C.units.map((u,k)=>`<button class="opt" data-ud="${esc(u.id)}">${tex(u.name)}</button>`).join("")}</div></div>`;
+}
+function unitPick(q, uid){
+  if(!unitFirstNow(q) || !C.units.some(u=>u.id===uid)) return;
+  sess.choose.unit[q.id] = {pick: uid, ok: (q.needs||[]).includes(uid)};
+  render();
+}
+function unitName(uid){ const u=C.units.find(x=>x.id===uid); return u ? u.name : uid; }
+/* After the pick, above the options: whether the unit was right, and if not which it was. */
+function unitSaidLine(q){
+  const r=sess && sess.choose && sess.choose.unit[q.id];
+  if(!r) return "";
+  return `<p class="src" id="unitsaid">${r.ok ? `Unit: ${tex(unitName(r.pick))} — right. Now the method.`
+    : `You said ${tex(unitName(r.pick))}; the tool is from ${(q.needs||[]).map(n=>tex(unitName(n))).join(" or ")}. Now the method.`}</p>`;
+}
+/* THE RESULTS TEACH THE DECISION. A miss's feedback already says why the chosen option is
+   wrong; what it never said in one line is the SWAP -- "you reached for X when it was Y" --
+   which is the confusion to fix. Every mixed distractor is a named method, so the option
+   texts are the two method names. First-pass misses only, each item once. */
+function chooseMissCard(){
+  if(!sess.choose) return "";
+  const seen=new Set(), rows=[];
+  for(const x of sess.answers.slice(0, sessN())){
+    if(x.ok || x.q.kind!=="mcq" || !Number.isInteger(x.a) || seen.has(x.q.id)) continue;
+    seen.add(x.q.id);
+    rows.push(`<li>You reached for <b>${tex(x.q.options[x.a].t)}</b> when it was <b>${tex(x.q.options[x.q.correct].t)}</b>.</li>`);
+  }
+  const u=Object.values(sess.choose.unit), uk=u.filter(r=>r.ok).length;
+  const unitLine = sess.choose.ver==="b" && u.length
+    ? `<p class="src" id="unittally">Unit named first: ${uk} of ${u.length} right.</p>` : "";
+  const other = sess.choose.ver==="b" ? "Try it with the options shown" : "Try it unit first";
+  return `<div class="card" id="choosemiss"><b>Method choices</b>${unitLine}${rows.length
+    ? `<ul class="revisit">${rows.join("")}</ul>` : `<p class="src">Every method chosen right.</p>`}
+    <div class="rowbtns"><button id="chooseswap">${other}</button></div></div>`;
 }
 function startWeak(){
   const ws=weakLessons(C), its=weakItems(C, revLen());
@@ -5756,7 +5813,7 @@ function home(){
    <div class="rowbtns nav" style="margin-bottom:16px">
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
-     ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})</button>`:""}
+     ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})${chooseVer()==="b"?" · unit first":""}</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
@@ -6844,7 +6901,9 @@ function sessionView(){
   const pct=second ? Math.round(100*(sess.i-nn)/(sess.items.length-nn)) : Math.round(100*sess.i/nn);
   let body="";
   const covered=coveredNow(q);
-  if(covered){
+  if(unitFirstNow(q) && !second){
+    body=unitPickHtml();
+  } else if(covered){
     body=`<div class="covered" id="covered"><p class="src">Answer it in your head first, then compare.</p>
             <button class="primary" id="uncover">Show the options</button></div>`;
   } else if(q.kind==="mcq"){
@@ -6879,9 +6938,9 @@ function sessionView(){
     ${(sess.readText||(sess.teach&&sess.teach.length))?`<div class="rowbtns"><button id="reread">${
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${stemHtml(q)}</div>
-      ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${body}
-      ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
-      ${q.kind==="mcq"&&!covered?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
+      ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${unitSaidLine(q)}${body}
+      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind==="mcq"&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -6895,6 +6954,7 @@ function sessionView(){
   if(rr) rr.onclick=()=>{view={name:"read", s:0};render();};
 
   wirePredict(); wireName();
+  el.querySelectorAll("#unitopts .opt[data-ud]").forEach(b=>b.onclick=()=>unitPick(q, b.dataset.ud));
   const uc=document.getElementById("uncover");
   if(uc) uc.onclick=()=>{ sess.shownAt=sess.i; render(); };
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
@@ -6982,6 +7042,8 @@ function sessionKey(ev){
   if(typing) return;
   const q=sess.items[sess.i]; if(!q) return;
   if((ev.key==="s" || ev.key==="S") && !ev.shiftKey){ if(skipQ()) ev.preventDefault(); return; }
+  const uf=el.querySelectorAll("#unitopts .opt[data-ud]");
+  if(uf.length){ if(/^[1-9]$/.test(ev.key) && uf[+ev.key-1]){ ev.preventDefault(); uf[+ev.key-1].click(); } return; }
   const uc=document.getElementById("uncover");
   if(uc){ if(ev.key==="Enter" || ev.key===" "){ ev.preventDefault(); uc.click(); } return; }
   /* Shift+digit crosses out. Read from ev.code: with Shift held ev.key is "!" or "@" (and
@@ -8358,6 +8420,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
+   ${chooseMissCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
@@ -8388,6 +8451,8 @@ function resultsView(){
   const dm=document.getElementById("drillmiss");
   if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
+  const csw=document.getElementById("chooseswap");
+  if(csw && sess.choose){ const v=sess.choose.ver==="b"?"a":"b"; csw.onclick=()=>{ stopClock(); startChoose(v); }; }
   const kg=document.getElementById("kindgo");
   if(kg) kg.onclick=()=>{ stopClock(); startKind(kg.dataset.tag); };
   const ug=document.getElementById("unitgo");
