@@ -124,6 +124,7 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
 /* PRINT: paper, light, nothing to press. A deck prints its #print-deck (every slide, filled
    on beforeprint); the reference sheet prints its two lists without the drill. */
 #print-deck{display:none}
+#print-marks{display:none}
 .tf-linkurl{width:100%;max-width:100%;box-sizing:border-box;font:16px/1.3 ui-monospace,monospace;margin-top:.4em;padding:.35em .5em}
 @media print{
   :root:not(#x){--ink:#000;--ink-2:#222;--ink-3:#444;--bg:#fff;--card:#fff;--line:#999;--grid:#fff;
@@ -133,6 +134,9 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
   .rowbtns,.tf-body,.tf-dots,.tf-nav,.tf-ver,.tf-resume,.tf-linkurl,.tf-step,.tf-beyond,.sh-drill,.find,.print-hide,.bar,.lvlrow{display:none !important}
   button.link{border:0;background:none;padding:0;color:inherit;text-decoration:none;font:inherit}
   #print-deck{display:block}
+  /* SLIDES TO COME BACK TO on paper: the filled slides, not the on-screen cards. */
+  #print-marks{display:block}
+  .markrow{display:none !important}
   .tf-head:has(~ #print-deck){display:none}
   .pd-key{break-before:page}
   /* HOW TO CHOOSE on paper: no drill buttons; covered, each method prints as a blank to fill. */
@@ -8813,6 +8817,19 @@ function printDeck(title, deck){
    </section>`).join("") + (deck.some(sl => sl.ask) ? `<section class="pd-key"><h2>Answers</h2><ul>${deck.map((sl, j) => sl.ask
      ? `<li>Slide ${j + 1}: (${"abcdefgh"[pdAsk(sl).indexOf(sl.ask.correct | 0)]}) ${tex(sl.ask.opts[sl.ask.correct | 0])}${sl.ask.why ? ` — ${tex(sl.ask.why)}` : ""}</li>` : "").join("")}</ul></section>` : "");
 }
+/* The marked slides on paper, each under where it came from, figure drawn at its final stage
+   and its check's answer in a key at the end -- printDeck's layout, but the label is the
+   lesson and slide, because these come from several decks. */
+function printMarks(rows){
+  const at = r => `${tex(r.u.name)} — ${tex(r.l.name)} · slide ${r.x.s + 1} of ${r.n}${r.ver ? ` · ${esc(r.ver)}` : ""}`;
+  return rows.map(r => { const sl = r.sl; return `
+   <section class="pd-slide"><p class="src">${at(r)}</p>
+     ${sl.fig ? `<div class="pd-fig">${teachfig(sl.fig, 1)}${sl.fig.caption ? `<p class="tf-cap">${esc(sl.fig.caption)}</p>` : ""}</div>` : ""}
+     <p class="tf-say">${tex(sl.say)}</p>
+     ${sl.ask ? `<div class="pd-ask"><p class="tf-q">${tex(sl.ask.q)}</p><ol type="a">${pdAsk(sl).map(j => `<li>${tex(sl.ask.opts[j])}</li>`).join("")}</ol></div>` : ""}
+   </section>`; }).join("") + (rows.some(r => r.sl.ask) ? `<section class="pd-key"><h2>Answers</h2><ul>${rows.map(r => r.sl.ask
+     ? `<li>${at(r)}: (${"abcdefgh"[pdAsk(r.sl).indexOf(r.sl.ask.correct | 0)]}) ${tex(r.sl.ask.opts[r.sl.ask.correct | 0])}${r.sl.ask.why ? ` — ${tex(r.sl.ask.why)}` : ""}</li>` : "").join("")}</ul></section>` : "");
+}
 function printFill(){
   const pd = document.getElementById("print-deck");
   if(pd && view.name === "read" && sess && sess.teach && sess.teach.length) pd.innerHTML = printDeck(sess.title, sess.teach);
@@ -9500,7 +9517,10 @@ function marksView(){
          <button data-moff="${n}">Unmark</button></div>
      </div>`).join("") : `<div class="card">No slides marked. Under any slide of a lesson,
        “Mark this slide to come back to” keeps it here.</div>`}
-   <div class="rowbtns"><button id="marks-back">Back</button></div>`;
+   <div class="rowbtns">${rows.length ? `<button id="marks-print">Print these slides</button>` : ""}<button id="marks-back">Back</button></div>
+   <div id="print-marks"></div>`;
+  const mp = document.getElementById("marks-print");
+  if(mp) mp.onclick = () => { document.getElementById("print-marks").innerHTML = printMarks(rows); window.print(); };
   el.querySelectorAll("button[data-moff]").forEach(b => b.onclick = () => { slideMarkSet(rows[+b.dataset.moff].h, false); render(); });
   el.querySelectorAll("button[data-mo]").forEach(b => b.onclick = () => {
     const x = rows[+b.dataset.mo].x; sess = null; view = {name: "home"}; findOpen(x); if(view.name === "home") render(); });
