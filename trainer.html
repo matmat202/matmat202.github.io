@@ -6689,6 +6689,7 @@ function paperMarkView(){
     el.innerHTML = `<h1>${esc(x.name)} — your paper, marked</h1>
       <p class="sub" id="pm-sum">${esc(p.r.score)}.</p>
       <p class="src">${wrong.length ? `The ${wrong.length === 1 ? "one you got wrong is" : `${wrong.length} you got wrong are`} due again today; the right ones moved up the schedule.` : "Every answered question moved up the schedule."}</p>
+      ${view.named ? `<p class="src" id="pm-named">${view.named === 1 ? "The wrong answer you named is" : `The ${view.named} wrong answers you named are`} on &ldquo;What you keep missing&rdquo;${view.again ? `, and ${view.again === 1 ? "one is a choice you have made before" : `${view.again} are choices you have made before`}` : ""}.</p>` : ""}
       <div class="rowbtns">${wrong.length ? `<button class="primary" id="pm-go">Practise the ${wrong.length} wrong now</button>` : ""}<button id="pm-back">Back to Practice exams</button></div>`;
     const go = document.getElementById("pm-go");
     if(go) go.onclick = () => startSession(wrong, "From your paper", "Each of these you got wrong on the paper you sat by hand. Read the explanation even when you get it right.", false);
@@ -6696,19 +6697,41 @@ function paperMarkView(){
     return;
   }
   const cnt = k => p.items.filter(q => res[q.id] === k).length;
+  const pick = view.pick = view.pick || {};
+  /* WHICH LETTER YOU CIRCLED (2026-12-28). A miss marked here reached the schedule but not
+     S.items[id].miss, so a wrong answer chosen by hand could never join What you keep
+     missing's returned-to beliefs. wsOpts is a fixed hash per id, so the letters below are
+     the paper's own; the key's letter is left out. Optional: an unpicked Wrong is still a
+     miss, just one with no belief attached. */
+  const pmPicker = q => {
+    if(res[q.id] !== "w" || q.kind !== "mcq") return "";
+    const o = wsOpts(q);
+    return `<div class="rowbtns pm-pick" style="margin-top:4px;align-items:center"><span class="src" style="margin:0">Which did you put?</span>${o.map((x, i) => x.n === q.correct ? "" :
+      `<button data-pl="${esc(q.id)}" data-n="${x.n}" aria-pressed="${pick[q.id] === x.n}"${pick[q.id] === x.n ? ' class="primary"' : ""} title="${esc(String(x.o.t).replace(/\$/g, ""))}">(${LET[i]})</button>`).join("")}</div>`;
+  };
   el.innerHTML = `<h1>Mark your paper</h1>
     <p class="sub">${esc(x.name)}, ${N} questions. Tap the ones you got <b>wrong</b> or left <b>blank</b>; the rest count as right. The key is on the paper's last page.</p>
     <p class="src" id="pm-tally">Right ${N - cnt("w") - cnt("b")} · Wrong ${cnt("w")} · Blank ${cnt("b")}</p>
     <div class="card"><ol class="pm-list" style="padding-left:0;list-style:none;margin:0">${p.items.map((q, k) => `<li class="pm-row" data-id="${esc(q.id)}" style="border-top:1px solid var(--line);padding:8px 0">
       <div style="font-size:13px"><b>${k + 1}.</b> ${stemHtml(q)}</div>
-      <div class="rowbtns" style="margin-top:4px"><button data-pw="${esc(q.id)}" aria-pressed="${res[q.id] === "w"}"${res[q.id] === "w" ? ' class="primary"' : ""}>Wrong</button><button data-pb="${esc(q.id)}" aria-pressed="${res[q.id] === "b"}"${res[q.id] === "b" ? ' class="primary"' : ""}>Left blank</button></div></li>`).join("")}</ol></div>
+      <div class="rowbtns" style="margin-top:4px"><button data-pw="${esc(q.id)}" aria-pressed="${res[q.id] === "w"}"${res[q.id] === "w" ? ' class="primary"' : ""}>Wrong</button><button data-pb="${esc(q.id)}" aria-pressed="${res[q.id] === "b"}"${res[q.id] === "b" ? ' class="primary"' : ""}>Left blank</button></div>${pmPicker(q)}</li>`).join("")}</ol></div>
     <div class="rowbtns"><button class="primary" id="pm-save">Save these marks</button><button id="pm-back">Back</button></div>`;
   const tog = (id, k) => { res[id] = res[id] === k ? undefined : k; const y = scrollY; render(); scrollTo(0, y); };
   el.querySelectorAll("button[data-pw]").forEach(b => b.onclick = () => tog(b.dataset.pw, "w"));
   el.querySelectorAll("button[data-pb]").forEach(b => b.onclick = () => tog(b.dataset.pb, "b"));
+  el.querySelectorAll("button[data-pl]").forEach(b => b.onclick = () => { const id = b.dataset.pl, n = +b.dataset.n;
+    pick[id] = pick[id] === n ? undefined : n; const y = scrollY; render(); scrollTo(0, y); });
   document.getElementById("pm-back").onclick = () => { view = {name: "exams"}; render(); };
   document.getElementById("pm-save").onclick = () => {
-    for(const q of p.items){ const m = res[q.id]; if(m !== "b") grade(q.id, m !== "w"); }
+    let named = 0, again = 0;
+    for(const q of p.items){ const m = res[q.id]; if(m === "b") continue;
+      grade(q.id, m !== "w");
+      const n = pick[q.id];
+      if(m === "w" && q.kind === "mcq" && Number.isInteger(n) && n !== q.correct && q.options[n]){
+        const it = S.items[q.id]; it.miss = it.miss || {};
+        it.miss[n] = (it.miss[n] || 0) + 1; named++; if(it.miss[n] >= 2) again++;
+      } }
+    view.named = named; view.again = again;
     const w = cnt("w"), b = cnt("b");
     p.r.done = Date.now(); p.r.ts = p.r.done;
     p.r.score = `${N - w - b} of ${N} right` + (b ? `, ${b} left blank` : "");
@@ -9037,6 +9060,7 @@ function teachView(){
      ${sess.back && !(last && k >= steps - 1) ? `<button id="tf-back">Back to the questions</button>` : ""}
    </div>
    ${last && k >= steps - 1 ? askTallyHtml(deck) : ""}
+   ${last && k >= steps - 1 ? sayBackHtml() : ""}
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
    <p class="src">${esc(provLine(C))} <button class="link print-hide" id="tf-print">Print the whole lesson</button></p>
@@ -9139,8 +9163,10 @@ function teachView(){
   /* Arrow keys, because a slideshow that needs a mouse is a worse slideshow -- and on a
      laptop they are the main way through. Bound to the document and cleared on the next
      render, which replaces el.innerHTML wholesale. */
+  wireSayBack();
   document.onkeydown = ev => {
     if(view.name !== "read") return;
+    if(ev.target && ev.target.tagName === "TEXTAREA") return;     // typing the say-back, not turning slides
     if(ev.key === "ArrowRight"){ ev.preventDefault(); if(nx) nx.onclick(); }
     if(ev.key === "ArrowLeft"){ ev.preventDefault(); if(k > 0 || i > 0) (pv ? pv.onclick() : 0); }
   };
@@ -9170,6 +9196,38 @@ function teachView(){
       else if(pv) pv.onclick();
     }, {passive: true});
   }
+}
+/* SAY THE POINT BACK (2026-12-28). The deck never shows the lesson's one-line `idea` -- it
+   is the session's subtitle, met only once the questions start -- so the end of the last
+   slide is the one moment where it can be RETRIEVED rather than re-read: write the point in
+   your own words, then see the lesson's own beside it and judge. "Write what you remember"
+   does this per UNIT, and only for units of two or more lessons; this is per lesson, inside
+   the deck. Optional, a link until opened; nothing typed is saved, and it lives on `sess`
+   so a re-render (a slider, a version switch) keeps what was typed. */
+function sayBackHtml(){
+  if(!sess || !sess.idea) return "";
+  const sb = sess.say || {};
+  if(!sb.open) return `<p class="src tf-sayback"><button class="link" id="tf-say">Say the point back first</button> &mdash; in a sentence, before you see it.</p>`;
+  if(!sb.shown) return `<div class="card tf-sayback"><label for="tf-say-text" class="src">This lesson's point, in your own words. Nothing you type is saved.</label>
+    <textarea id="tf-say-text" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin-top:6px">${esc(sb.text || "")}</textarea>
+    <div class="rowbtns"><button id="tf-say-check"${(sb.text || "").trim() ? "" : " disabled"}>Compare with the lesson's own</button></div></div>`;
+  const m = sb.mark;
+  return `<div class="card tf-sayback"><p class="src">Yours</p><div class="tf-say-mine" style="white-space:pre-wrap">${esc(sb.text)}</div>
+    <p class="src" style="margin-top:8px">The lesson's</p><div class="tf-say-idea">${tex(sess.idea)}</div>
+    <div class="rowbtns"><button class="opt${m === true ? " right" : ""}" id="tf-say-had" aria-pressed="${m === true}">I had it</button><button class="opt${m === false ? " wrong" : ""}" id="tf-say-miss" aria-pressed="${m === false}">Missed it</button></div>
+    ${m === true ? `<p class="src" id="tf-say-fb">Then the questions should feel like checking, not guessing.</p>`
+      : m === false ? `<p class="src" id="tf-say-fb">Read it once more. A name without the reason counts as a miss; the questions will ask for the reason.</p>` : ""}</div>`;
+}
+function wireSayBack(){
+  const sb = sess && (sess.say = sess.say || {}); if(!sb) return;
+  const keep = f => () => { f(); const y = scrollY; render(); scrollTo(0, y); };
+  const on = (id, f) => { const b = document.getElementById(id); if(b) b.onclick = keep(f); };
+  on("tf-say", () => { sb.open = true; });
+  on("tf-say-check", () => { if((sb.text || "").trim()) sb.shown = true; });
+  on("tf-say-had", () => { sb.mark = sb.mark === true ? undefined : true; });
+  on("tf-say-miss", () => { sb.mark = sb.mark === false ? undefined : false; });
+  const ta = document.getElementById("tf-say-text"), ck = document.getElementById("tf-say-check");
+  if(ta) ta.oninput = () => { sb.text = ta.value; if(ck) ck.disabled = !ta.value.trim(); };
 }
 /* ==== /TEACHVIEW ==== */
 
