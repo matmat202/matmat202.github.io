@@ -318,6 +318,7 @@ input[type=text].exprin{width:calc(100% - 96px);max-width:420px}
 .guess[aria-pressed="true"]{border-style:dashed;border-color:var(--gold);
   background:var(--gold-soft);color:var(--ink);font-weight:600}
 .src{font-family:var(--fm);font-size:11.5px;color:var(--ink-3);margin-top:9px}
+.howshaky .howrec{font-weight:700;color:var(--no)}
 input[type=text]{font:inherit;font-size:16px;padding:9px 12px;border-radius:var(--r);
   border:1px solid var(--ink-3);background:var(--card);color:var(--ink);width:160px;
   font-family:var(--fm)}
@@ -953,11 +954,20 @@ function chooseHowView(){
     const [cue]=cueParts(q.cue);
     return `${tex(cue)} → <button class="link howhide" data-q="${esc(q.id)}">which method?</button>`; };
   const nOpen=its.filter(q=>shown.includes(q.id)).length;
+  /* YOUR RECORD per method: S.items[id].right/seen, every drill and exam that set the item
+     (synced, so across devices). A row is SHAKY at under half right over 2+ answers; one miss
+     alone is noise, the same 2+ rule the swaps line uses. Group headers sum their rows. */
+  const rec=q=>{ const it=S.items[q.id]||{}; return it.seen ? {r:it.right||0, n:it.seen} : null; };
+  const shaky=q=>{ const x=rec(q); return !!x && x.n>=2 && 2*x.r<x.n; };
+  const recHtml=q=>{ const x=rec(q); return x ? ` <span class="src howrec">· ${x.r} of ${x.n}</span>` : ""; };
+  const grec=g=>{ let r=0, n=0; for(const q of g.qs){ const x=rec(q); if(x){ r+=x.r; n+=x.n; } }
+    return n ? ` <span class="src howgrec">· ${r} of ${n} right</span>` : ""; };
+  const nSeen=its.filter(rec).length, nShaky=its.filter(shaky).length;
   el.innerHTML=`<h1>How to choose</h1>
-    <p class="sub">What in the question decides the method, for each of the ${its.length} "Which analysis?" questions, grouped by the unit the tool comes from.${miss.size?` Marked: the ${miss.size} you missed this drill.`:""}</p>
+    <p class="sub">What in the question decides the method, for each of the ${its.length} "Which analysis?" questions, grouped by the unit the tool comes from.${miss.size?` Marked: the ${miss.size} you missed this drill.`:""}${nSeen?` Beside each, your record on it; <span id="howshakyn">${nShaky?`${nShaky} shaky (under half right) in red.`:"none shaky."}</span>`:""}</p>
     <div class="rowbtns"><button id="howcover">${cover?"Show every method":"Cover the methods"}</button>${cover?`<span class="src" id="howcount">Revealed ${nOpen} of ${its.length}: say the method, then tap.</span>`:""}</div>
-    ${groups.map(g=>`<div class="card howgrp" data-u="${esc(g.u.id)}"><b>${tex(g.u.name)}</b><ul class="revisit">${
-      g.qs.map(q=>`<li class="howcue${miss.has(q.id)?" howmiss":""}" data-q="${esc(q.id)}">${row(q)}${miss.has(q.id)?` <span class="src">· missed</span>`:""}</li>`).join("")}</ul></div>`).join("")}
+    ${groups.map(g=>`<div class="card howgrp" data-u="${esc(g.u.id)}"><b>${tex(g.u.name)}</b>${grec(g)}<ul class="revisit">${
+      g.qs.map(q=>`<li class="howcue${miss.has(q.id)?" howmiss":""}${shaky(q)?" howshaky":""}" data-q="${esc(q.id)}">${row(q)}${miss.has(q.id)?` <span class="src">· missed</span>`:""}${recHtml(q)}</li>`).join("")}</ul></div>`).join("")}
     <div class="rowbtns"><button class="primary" id="howback">${toRes?"Back to results":"Back to units"}</button></div>`;
   document.getElementById("howback").onclick=()=>{ view = toRes ? {name:"session"} : {name:"home"}; render(); };
   document.getElementById("howcover").onclick=()=>{ try{ localStorage.setItem(HOWCOVER, cover?"0":"1"); }catch(e){} view.shown=[]; render(); };
