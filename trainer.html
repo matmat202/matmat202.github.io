@@ -8566,7 +8566,7 @@ function teachView(){
       `<button class="tf-verb${(sess.ver === "b") === !!j ? " on" : ""}" data-ver="${
          j ? "b" : "a"}" aria-pressed="${(sess.ver === "b") === !!j}">${esc(sess.verNames[j])
       }</button>`).join("")}</div>` : ""}
-   <div class="tf-body${sl.fig ? "" : " tf-bare"}">
+   <div class="tf-body${sl.fig ? "" : " tf-bare"}" id="tf-body">
      ${sl.fig ? `<div class="tf-figcol">
        <div class="tf-stage"><div id="tf-slot"></div>${
          sl.fig.caption ? `<p class="tf-cap">${esc(sl.fig.caption)}</p>` : ""}</div>
@@ -8697,6 +8697,32 @@ function teachView(){
     if(ev.key === "ArrowRight"){ ev.preventDefault(); if(nx) nx.onclick(); }
     if(ev.key === "ArrowLeft"){ ev.preventDefault(); if(k > 0 || i > 0) (pv ? pv.onclick() : 0); }
   };
+  /* SWIPE, the phone's arrow keys: left = Next, right = Back, on the slide body.
+     TOUCH EVENTS, not pointer events: a horizontal drag on a page that can pan makes the
+     browser claim the gesture and send pointercancel, while touchend still arrives.
+     A swipe must be clearly sideways (|dx| >= 60px and > 2|dy|, under 800 ms), so a
+     vertical scroll through a long slide never turns it. Never from the range control,
+     where dragging sideways IS the input. And it never LEAVES the deck: on the final step,
+     left does nothing (finishing marks the lesson read and opens the questions -- a
+     button's job, not a stray thumb's), and on the first, right does nothing (Leave). */
+  const body = document.getElementById("tf-body");
+  if(body){
+    let t0 = null;
+    body.addEventListener("touchstart", ev => {
+      const p = ev.touches[0];
+      t0 = (ev.touches.length !== 1 || (ev.target.closest && ev.target.closest("input"))) ? null
+         : {x: p.clientX, y: p.clientY, ts: Date.now()};
+    }, {passive: true});
+    body.addEventListener("touchend", ev => {
+      const s = t0; t0 = null;
+      const p = ev.changedTouches[0];
+      if(!s || !p || view.name !== "read") return;
+      const dx = p.clientX - s.x, dy = p.clientY - s.y;
+      if(Date.now() - s.ts > 800 || Math.abs(dx) < 60 || Math.abs(dx) <= 2 * Math.abs(dy)) return;
+      if(dx < 0){ if(nx && !(last && k >= steps - 1)) nx.onclick(); }
+      else if(pv) pv.onclick();
+    }, {passive: true});
+  }
 }
 /* ==== /TEACHVIEW ==== */
 
@@ -14250,6 +14276,29 @@ const EMBEDDED={
          "correct": 0
         },
         {
+         "id": "ht-np-expon",
+         "kind": "num",
+         "stem": "Not on the sheet: $X_1,\\dots,X_5$ iid Exponential(rate $\\lambda$), $H_0:\\lambda=1$ against $\\lambda>1$. The NP/Karlin--Rubin test rejects for small $\\sum X_i$. The total observed is $2.5$. Give the exact one-sided $p$-value (4 dp).",
+         "answer": 0.1088,
+         "tol": 0.0005,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "The log LR is $5\\log(\\lambda/1)-(\\lambda-1)\\sum X_i$, DEcreasing in $\\sum X_i$, so the region is $\\sum X_i<c$ (part1.tex:226-231 run on a family that is not normal). The pivot is $2\\lambda\\sum X_i\\sim\\chi^2_{2n}=\\chi^2_{10}$, so $p=P_{\\lambda=1}(\\sum X_i\\le2.5)=P(\\chi^2_{10}\\le5)=0.1088$. Two routes agree: the even-$df$ series $1-e^{-x/2}\\sum_{k<n}(x/2)^k/k!$, and the Gamma--Poisson duality $P(\\text{Gamma}(5,1)\\le2.5)=P(\\text{Pois}(2.5)\\ge5)$. Answering $0.8912$ takes the UPPER tail — a higher rate means a SMALLER total, so the evidence against $H_0$ sits in the lower one. Answering $0.0091$ drops the $2$ and uses $P(\\chi^2_{10}\\le2.5)$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.891178,
+           "what": "the upper tail",
+           "why": "A HIGHER rate makes the total SMALLER, so reject for small sum X."
+          },
+          {
+           "v": 0.009124,
+           "what": "the 2 dropped from the pivot",
+           "why": "It is 2*lambda*sum X ~ chi2_{2n}, so the argument is 5, not 2.5."
+          }
+         ]
+        },
+        {
          "id": "ht-glrt-t",
          "kind": "mcq",
          "stem": "The GLRT for a normal mean with $\\sigma$ UNKNOWN turns out to be:",
@@ -19549,6 +19598,29 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "ca-fisher-unequal",
+         "kind": "num",
+         "stem": "Not on the sheet: a $2\\times2$ table with UNEQUAL groups — group A has $6$ subjects, group B has $4$, and there are $5$ successes in all. Group A shows $4$ of them. Give Fisher's exact one-sided $p$-value for more successes in A (4 dp).",
+         "answer": 0.2619047619047619,
+         "tol": 0.0005,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "Condition on BOTH margins: $X\\sim\\text{Hypergeometric}$, $P(X=x)=C(6,x)C(4,5-x)/C(10,5)$ with $C(10,5)=252$. The upper tail is $x\\in\\{4,5\\}$: $(15\\cdot4+6\\cdot1)/252=66/252=0.2619$. The group sizes enter as the two TOP numbers $C(6,x)$ and $C(4,5-x)$, which is the only thing unequal margins change — ca-fisher-tail is the $4/4$ case. Answering $0.2381$ keeps only the observed table ($60/252$) instead of the tail. Answering $0.1032$ splits the ten subjects $5/5$ and loses the real margins.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.238095,
+           "what": "only the observed table",
+           "why": "Fisher's p is a TAIL: x=5 is more extreme than x=4 and counts too."
+          },
+          {
+           "v": 0.103175,
+           "what": "the groups split 5/5",
+           "why": "The margins are 6 and 4; that is the whole difference from the equal-size case."
+          }
+         ]
+        },
+        {
          "id": "ca-pois-exact",
          "kind": "num",
          "stem": "Two machines run for equal time and produce $X=12$ and $Y=3$ defects, modelled as independent Poisson counts. Find the exact one-sided $p$-value for $H_0$: equal rates, against machine 1 having the higher rate (4 dp).",
@@ -21879,6 +21951,29 @@ const EMBEDDED={
            "why": "P_Z takes GROUP means: 3 for A, 4 for B."
           }
          ]
+        },
+        {
+         "id": "re-fwl-yresid",
+         "kind": "num",
+         "stem": "Not on the sheet: $Z$ is the two group-indicator columns for $A=\\{1,2,3\\}$ and $B=\\{4,5\\}$, with $x=(2,4,6,1,5)^\\top$ and $Y=(1,4,7,2,8)^\\top$. Compute $\\hat\\beta_x$ in the regression of $Y$ on $[Z\\;x]$.",
+         "answer": 1.5,
+         "tol": 0.01,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "FWL: $\\hat\\beta_x=\\tilde x^\\top Y/\\tilde x^\\top\\tilde x$ with $\\tilde x=M_Zx$ (part3.tex:54-66). $P_Z$ takes group means, so $\\tilde x=(-2,0,2,-2,2)$ and $\\tilde x^\\top\\tilde x=16$; $\\tilde x^\\top Y=24$, giving $24/16=1.5$. The point of the item: residualising $Y$ too gives $\\tilde Y=(-3,0,3,-3,3)$ and $\\tilde x^\\top\\tilde Y=24$ — the SAME numerator, because $M_Z$ is symmetric and idempotent, so $x^\\top M_ZY=x^\\top M_ZM_ZY=\\tilde x^\\top\\tilde Y$. You may residualise one side or both. Answering $1.2439$ residualises NEITHER and reports the marginal slope $x^\\top Y/x^\\top x$. Answering $1.3256$ centres at the GRAND mean $3.6$ instead of the group means $4$ and $3$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.243902,
+           "what": "neither side residualised",
+           "why": "That is the MARGINAL slope; FWL projects Z out first."
+          },
+          {
+           "v": 1.325581,
+           "what": "centred at the grand mean",
+           "why": "P_Z takes GROUP means: 4 for A, 3 for B."
+          }
+         ]
         }
        ],
        "teach": [
@@ -23899,7 +23994,8 @@ const EMBEDDED={
       "why": "The lemma is printed, the workflow is not: write the LR, reduce it to a statistic, find the cut-off at level $\\alpha$, then the power.",
       "ids": [
        "ht-chi2-2-tail",
-       "ht-np-snr"
+       "ht-np-snr",
+       "ht-np-expon"
       ]
      },
      {
@@ -23919,7 +24015,8 @@ const EMBEDDED={
       "why": "The hypergeometric law is printed, but enumerating the tables at least as extreme, and expanding $X^2$ over both cells, is arithmetic you do.",
       "ids": [
        "ca-fisher-tail",
-       "ca-pearson-both"
+       "ca-pearson-both",
+       "ca-fisher-unequal"
       ]
      },
      {
@@ -23929,7 +24026,8 @@ const EMBEDDED={
       "why": "Symmetric and idempotent is the check, and nothing on the sheet does it for you.",
       "ids": [
        "re-hpz",
-       "re-pz-groupmean"
+       "re-pz-groupmean",
+       "re-fwl-yresid"
       ]
      },
      {
@@ -23956,7 +24054,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 172,
+   "item_count": 175,
    "authored_items": 21,
    "builds_on": [
     {
