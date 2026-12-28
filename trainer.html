@@ -1056,6 +1056,16 @@ function pairSideHtml(q){
    sess.pairSide {partnerId: missedId} and the first answers, in session order. */
 function pairsHeldCard(){
   const ps=sess && sess.pairSide; if(!ps) return "";
+  const t=pairsTally(); if(!t) return "";
+  /* THE LAST SITTING, PER COURSE: {ts, held, n} under S.pairs[course], recorded once per
+     session. Same shape and merge as S.slip (newer ts wins); the service does not keep it,
+     so adoptMerged carries the local one across a sync. */
+  if(!sess.pairsRecorded && sess.answers.length){ sess.pairsRecorded=true;
+    S.pairs=S.pairs||{}; S.pairs[C.id]={ts: Date.now(), held: t.held, n: t.pairs.length}; save(); }
+  return t.html;
+}
+function pairsTally(){
+  const ps=sess.pairSide;
   const ok={}; for(const x of sess.answers) if(!(x.q.id in ok)) ok[x.q.id]=!!x.ok;
   const byId=id=>sess.items.find(q=>q.id===id), key=q=>q && q.options && q.options[q.correct] ? tex(q.options[q.correct].t) : "";
   const missed=new Set(Object.values(ps)), pairs=[], singles=[];
@@ -1063,15 +1073,16 @@ function pairsHeldCard(){
   for(const q of sess.items){ if(once.has(q.id)) continue; once.add(q.id);
     if(ps[q.id]){ const m=byId(ps[q.id]); if(m) pairs.push([m, q]); }
     else if(!missed.has(q.id)) singles.push(q); }
-  if(!pairs.length && !singles.length) return "";
+  if(!pairs.length && !singles.length) return null;
   const held=pairs.filter(([a,b])=>ok[a.id]===true && ok[b.id]===true).length;
   const lis=[];
   for(const [a,b] of pairs){ if(ok[a.id]===true && ok[b.id]===true) continue;
     const sl=[a,b].filter(q=>ok[q.id]!==true);
     lis.push(`<li data-slip="${sl.map(q=>esc(q.id)).join(" ")}">${sl.length===2?"Both sides slipped":"Slipped"}: ${sl.map(key).join(" and ")}${sl.length===1?` <span class="src">· its pair: ${key(sl[0]===a?b:a)}</span>`:""} <button class="link" data-redo="${esc(a.id)} ${esc(b.id)}">Redo this pair</button></li>`); }
   for(const q of singles) lis.push(`<li data-single="${esc(q.id)}">Single: ${key(q)} <span class="src">· ${ok[q.id]===true?"right":ok[q.id]===false?"missed":"not reached"}</span></li>`);
-  return `<div class="card" id="pairsheld"><b>Pairs held: ${held} of ${pairs.length}</b>${lis.length?`<ul class="revisit">${lis.join("")}</ul>`:""}</div>`;
+  return {held, pairs, html: `<div class="card" id="pairsheld"><b>Pairs held: ${held} of ${pairs.length}</b>${lis.length?`<ul class="revisit">${lis.join("")}</ul>`:""}</div>`};
 }
+function pairsLast(c){ const p=(S.pairs||{})[c.id]; return p && p.n ? ` · ${p.held} of ${p.n} held last time` : ""; }
 function startWeak(){
   const ws=weakLessons(C), its=weakItems(C, revLen());
   if(!its.length) return false;
@@ -5566,7 +5577,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5578,6 +5589,7 @@ function adoptMerged(merged){
   S.recall = recallMerge(merged.recall || {}, keepRecall);
   S.slip = recallMerge(merged.slip || {}, keepSlip);
   S.wlast = recallMerge(merged.wlast || {}, keepW);
+  S.pairs = recallMerge(merged.pairs || {}, keepPairs);
   save();
 }
 
@@ -5991,7 +6003,7 @@ function home(){
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
      ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})${chooseVer()==="b"?" · unit first":""}</button>`:""}
-     ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}${quickRetryN(C)?` · ${quickRetryN(C)} to retry`:""}</button>`:""}${topSwaps(C, 1).length?`<button id="go-pairs" title="Each swap you keep making, then the question where that method IS right">Confusable pairs (${pairItems(C).items.length})</button>`:""}
+     ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}${quickRetryN(C)?` · ${quickRetryN(C)} to retry`:""}</button>`:""}${topSwaps(C, 1).length?`<button id="go-pairs" title="Each swap you keep making, then the question where that method IS right">Confusable pairs (${pairItems(C).items.length})${pairsLast(C)}</button>`:""}
      ${C.mixed.length>=3&&C.mixed.some(q=>q.cue)?`<button id="go-choosehow" title="What in each question decides the method, all on one sheet">How to choose</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
