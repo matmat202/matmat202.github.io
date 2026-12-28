@@ -8248,8 +8248,15 @@ function diagCard(q, rnd){
 }
 function diagStart(only){
   const keep = only ? new Set(only) : null;
-  return {name: "diag", ids: diagDeal(diagItems(C).map(x => x.q.id).filter(id => !keep || keep.has(id))).slice(0, keep ? undefined : 10), i: 0, picks: {}, cards: {}};
+  return {name: "diag", ids: diagDeal(diagItems(C).map(x => x.q.id).filter(id => !keep || keep.has(id))).slice(0, keep ? undefined : 10), i: 0, picks: {}, cards: {}, fix: {}};
 }
+/* THEN FIX IT (2026-12-28). On a card that shows a trap value, naming the slip is half of what
+   a marker does; the other half is the corrected number. So after the pick the feedback names
+   the slip but WITHHOLDS the right answer, and a box asks for it (graded by isRight, the num
+   items' own check). "Show it" gives up; either way the answer and the worked f then appear.
+   A right-answer card has nothing to fix. view.fix[id] = {a, ok} | {skip: true}. Ungraded like
+   the rest of the drill: S.dlast keeps the DIAGNOSIS only, since that is what the deal orders. */
+function diagNeedsFix(cd){ return cd.show >= 0; }
 function diagView(){
   const all = diagItems(C), by = new Map(all.map(x => [x.q.id, x]));
   const ids = view.ids.filter(id => by.has(id)), n = ids.length;
@@ -8259,8 +8266,9 @@ function diagView(){
     const missIds = ids.filter(id => view.picks[id] !== undefined && !view.cards[id].opts[view.picks[id]].ok);
     const right = ids.filter(id => view.picks[id] !== undefined).length - missIds.length;
     const missedRight = missIds.filter(id => view.cards[id].show < 0).length;
+    const fixIds = ids.filter(id => view.picks[id] !== undefined && diagNeedsFix(view.cards[id])), fixed = fixIds.filter(id => (view.fix[id] || {}).ok).length;
     el.innerHTML = `<h1>Mark this answer</h1>
-      <div class="card dg-sum"><p class="sh-q"><b>${right} of ${n}</b> answers marked right.</p>
+      <div class="card dg-sum"><p class="sh-q"><b>${right} of ${n}</b> answers marked right.${fixIds.length ? ` <span class="dg-fixed">${fixed} of ${fixIds.length} wrong ones fixed.</span>` : ""}</p>
       <p class="src">${missIds.length ? `${missedRight ? `${missedRight === 1 ? "One was" : missedRight + " were"} right and you called a slip: trust a check you can do. ` : ""}Each miss below opens its lesson.` : "Every slip named, and every right answer left alone."}</p>${
       missIds.length ? `<ul class="dg-miss">${slipMissRows(missIds.map(id => by.get(id))).map(r =>
         `<li>${tex(r.where)}${r.n > 1 ? ` (${r.n} answers)` : ""} <button class="link" data-du="${esc(r.u)}" data-dl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>` : ""}</div>
@@ -8276,15 +8284,21 @@ function diagView(){
   const x = by.get(ids[view.i]), q = x.q;
   const cd = view.cards[q.id] || (view.cards[q.id] = diagCard(q));
   const pick = view.picks[q.id], done = pick !== undefined, ok = done && cd.opts[pick].ok;
+  const fx = view.fix[q.id], needFix = done && diagNeedsFix(cd), fixDone = !needFix || !!fx, allDone = done && fixDone;
   const rows = cd.opts.map((o, k) => { const cls = !done ? "" : o.ok ? " right" : k === pick ? " wrong" : "";
     return `<button class="opt dgopt${cls}" data-k="${k}"${done ? " disabled" : ""}><span class="src">${k + 1}</span> ${tex(o.t)}</button>`; }).join("");
   let fb = "";
   if(done){
     const tr = cd.show >= 0 ? q.traps[cd.show] : null;
     fb = `<div class="fb ${ok ? "right" : "wrong"}" style="margin-top:8px">${ok ? "<b>Right.</b> " : "<b>Not that.</b> "}${tr
-        ? `${esc(String(cd.v))} is ${tex(tr.what)}. ${tex(tr.why || "")} The right answer is ${esc(String(q.answer))}.`
-        : `${esc(String(cd.v))} is the right answer.`}<div class="dg-f" style="margin-top:6px">${tex(q.f || "")}</div></div>
-      <div class="rowbtns"><button class="primary" id="dg-next">${view.i + 1 < n ? "Next" : "See how it went"}</button></div>`;
+        ? `${esc(String(cd.v))} is ${tex(tr.what)}. ${tex(tr.why || "")}${fixDone ? ` The right answer is ${esc(String(q.answer))}.` : ""}`
+        : `${esc(String(cd.v))} is the right answer.`}${fixDone ? `<div class="dg-f" style="margin-top:6px">${tex(q.f || "")}</div>` : ""}</div>`;
+    if(needFix && !fx) fb += `<div class="dg-fixbox" style="margin-top:8px"><p><b>Now fix it.</b> What should the answer be?</p>
+        <div><input type="text" id="dg-fixin" inputmode="decimal" autocomplete="off" aria-label="the corrected answer">
+        <button class="primary" id="dg-fixgo">Check</button> <button id="dg-fixskip">Show it</button></div></div>`;
+    else if(needFix) fb += `<p class="dg-fixres ${fx.ok ? "right" : "wrong"}" style="margin-top:6px">${fx.skip ? "Shown, not fixed."
+        : fx.ok ? `<b>Fixed:</b> ${esc(String(fx.a))}.` : `<b>Not yet:</b> you gave ${esc(String(fx.a))}.`}</p>`;
+    if(allDone) fb += `<div class="rowbtns"><button class="primary" id="dg-next">${view.i + 1 < n ? "Next" : "See how it went"}</button></div>`;
   }
   el.innerHTML = `<h1>Mark this answer</h1>
     <p class="sub">${view.i + 1} of ${n} · ${tex(x.where)}${!done && diagLast(q.id) && !diagLast(q.id).ok ? ' · <span class="sl-was">missed last time</span>' : ""}</p>
@@ -8296,6 +8310,12 @@ function diagView(){
   const choose = k => { if(view.picks[q.id] !== undefined) return; view.picks[q.id] = k;
     (S.dlast = S.dlast || {})[q.id] = {ts: Date.now(), ok: !!cd.opts[k].ok}; save(); render(); };
   el.querySelectorAll("#dg-opts .dgopt").forEach(b => b.onclick = () => choose(+b.dataset.k));
+  { const fi = document.getElementById("dg-fixin");
+    if(fi){ const go = () => { const a = parseFloat(fi.value); if(!isFinite(a)) return; view.fix[q.id] = {a, ok: isRight(q, a)}; render(); };
+      document.getElementById("dg-fixgo").onclick = go;
+      document.getElementById("dg-fixskip").onclick = () => { view.fix[q.id] = {skip: true}; render(); };
+      fi.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); go(); } });
+      fi.focus(); } }
   const nx = document.getElementById("dg-next");
   const next = () => { view.i++; render(); };
   if(nx){ nx.onclick = next; nx.focus(); }
@@ -8303,7 +8323,7 @@ function diagView(){
   document.onkeydown = ev => {
     if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if(!done && /^[1-9]$/.test(ev.key) && +ev.key <= cd.opts.length){ ev.preventDefault(); choose(+ev.key - 1); }
-    else if(done && ev.key === "Enter" && document.activeElement !== nx){ ev.preventDefault(); next(); }
+    else if(allDone && ev.key === "Enter" && document.activeElement !== nx){ ev.preventDefault(); next(); }
   };
 }
 /* THE PREDICTION CONTROL. Optional on purpose: a required tap on every question would
