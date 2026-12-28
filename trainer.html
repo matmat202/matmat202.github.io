@@ -1050,6 +1050,28 @@ function pairSideHtml(q){
   if(!o || !o.cue || !q.cue) return "";
   return `<div class="card" id="pairside"><b>Side by side</b><ul class="revisit"><li>That one: ${tex(o.cue)}</li><li>This one: ${tex(q.cue)}</li></ul></div>`;
 }
+/* PAIRS HELD (2026-12-28). The pairs drill's point is the contrast, so its score is per
+   PAIR: held only when BOTH first-pass answers were right. A pair broken on one side says
+   which method still slips; a swap with no partner is listed as a single. Reads only
+   sess.pairSide {partnerId: missedId} and the first answers, in session order. */
+function pairsHeldCard(){
+  const ps=sess && sess.pairSide; if(!ps) return "";
+  const ok={}; for(const x of sess.answers) if(!(x.q.id in ok)) ok[x.q.id]=!!x.ok;
+  const byId=id=>sess.items.find(q=>q.id===id), key=q=>q && q.options && q.options[q.correct] ? tex(q.options[q.correct].t) : "";
+  const missed=new Set(Object.values(ps)), pairs=[], singles=[];
+  const once=new Set();
+  for(const q of sess.items){ if(once.has(q.id)) continue; once.add(q.id);
+    if(ps[q.id]){ const m=byId(ps[q.id]); if(m) pairs.push([m, q]); }
+    else if(!missed.has(q.id)) singles.push(q); }
+  if(!pairs.length && !singles.length) return "";
+  const held=pairs.filter(([a,b])=>ok[a.id]===true && ok[b.id]===true).length;
+  const lis=[];
+  for(const [a,b] of pairs){ if(ok[a.id]===true && ok[b.id]===true) continue;
+    const sl=[a,b].filter(q=>ok[q.id]!==true);
+    lis.push(`<li data-slip="${sl.map(q=>esc(q.id)).join(" ")}">${sl.length===2?"Both sides slipped":"Slipped"}: ${sl.map(key).join(" and ")}${sl.length===1?` <span class="src">· its pair: ${key(sl[0]===a?b:a)}</span>`:""}</li>`); }
+  for(const q of singles) lis.push(`<li data-single="${esc(q.id)}">Single: ${key(q)} <span class="src">· ${ok[q.id]===true?"right":ok[q.id]===false?"missed":"not reached"}</span></li>`);
+  return `<div class="card" id="pairsheld"><b>Pairs held: ${held} of ${pairs.length}</b>${lis.length?`<ul class="revisit">${lis.join("")}</ul>`:""}</div>`;
+}
 function startWeak(){
   const ws=weakLessons(C), its=weakItems(C, revLen());
   if(!its.length) return false;
@@ -8580,7 +8602,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}
+   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${pairsHeldCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
