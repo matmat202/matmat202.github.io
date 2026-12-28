@@ -1138,6 +1138,11 @@ function recallMark(lid, had){
   const u = recallUnit();
   if(!u || view.phase !== "check" || !u.lessons.some(l => l.id === lid)) return;
   view.marks[lid] = !!had;
+  /* A point missed from a blank page is the same miss as one missed at the end of the deck,
+     so it joins "Say back the points you missed" (src "recall"). "I had it" clears a miss
+     only when one stands, so a unit written out cleanly adds nothing to S.said. */
+  const lkey = `${C.id}:${u.id}:${lid}`;
+  if(!had) saidSet(lkey, false, "recall"); else if(saidMissed(lkey)) saidSet(lkey, true, "recall");
   if(u.lessons.every(l => typeof view.marks[l.id] === "boolean")){
     const miss = u.lessons.filter(l => view.marks[l.id] === false).map(l => l.id);
     (S.recall = S.recall || {})[recallKey(C, u)] = {ts: Date.now(), k: u.lessons.length - miss.length, n: u.lessons.length, miss};
@@ -1181,7 +1186,7 @@ function recallView(){
           <button class="opt${m === false ? " wrong" : ""}" data-rcm="${esc(l.id)}" aria-pressed="${m === false}">Missed it</button>
           ${m === false ? `<button class="link" data-rco="${esc(l.id)}">Open the lesson</button>` : ""}</div></li>`; }).join("")}</ul></div>
       ${marked === n ? `<div class="card rc-sum"><p class="sh-q"><b>${n - miss.length} of ${n}</b> key ideas recalled.</p>
-        <p class="src">${miss.length ? "The misses are what a blank page shows and a multiple choice hides." : "Every one, from a blank page."}</p>
+        <p class="src">${miss.length ? "The misses are what a blank page shows and a multiple choice hides. <span class=\"rc-said\">They are on “Say back the points you missed” on the home screen too.</span>" : "Every one, from a blank page."}</p>
         ${its.length ? `<div class="rowbtns"><button class="primary" id="rc-go">Practise the ${miss.length === 1 ? "one" : miss.length} you missed · ${its.length} questions</button></div>` : ""}</div>`
         : `<p class="src">${marked} of ${n} marked.</p>`}`;
   }
@@ -9241,7 +9246,7 @@ function wireSayBack(){
    named keys only, so adoptMerged carries it. A missed point shows on the lesson's button,
    and home's "Say back the points you missed" drills just those ideas -- type, compare,
    judge -- without the whole deck; "I had it" takes a lesson off the list. */
-function saidSet(key, had){ if(!lessonForKey(C, key)) return; (S.said = S.said || {})[key] = {ts: Date.now(), had: had === undefined ? null : had}; save(); }
+function saidSet(key, had, src){ if(!lessonForKey(C, key)) return; const r = {ts: Date.now(), had: had === undefined ? null : had}; if(src) r.src = src; (S.said = S.said || {})[key] = r; save(); }
 function saidMissed(key){ const r = (S.said || {})[key]; return !!(r && r.had === false); }
 function saidRows(c){
   const out = [];
@@ -9257,7 +9262,7 @@ function saidView(){
   const rows = view.keys.map(k => lessonForKey(C, k) && Object.assign({key: k}, lessonForKey(C, k))).filter(Boolean);
   const card = (r, n) => {
     const st = view.st[r.key] = view.st[r.key] || {};
-    const head = `<div class="src">${tex(r.u.name)} — ${tex(r.l.name)}${(S.said[r.key] || {}).ts ? ` · missed ${esc(recallAgo(S.said[r.key].ts))}` : ""}</div>`;
+    const head = `<div class="src">${tex(r.u.name)} — ${tex(r.l.name)}${(S.said[r.key] || {}).ts ? ` · missed ${S.said[r.key].src === "recall" ? "writing the unit out, " : ""}${esc(recallAgo(S.said[r.key].ts))}` : ""}</div>`;
     if(!st.shown) return `<div class="card saidrow" data-k="${esc(r.key)}">${head}
       <label for="sd-t${n}" class="src">This lesson's point, in your own words.</label>
       <textarea id="sd-t${n}" data-sdt="${n}" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin-top:6px">${esc(st.text || "")}</textarea>
@@ -9272,10 +9277,11 @@ function saidView(){
   const left = saidRows(C).length;
   el.innerHTML = `
    <h1>Say back the points you missed</h1>
-   <p class="sub">Lessons whose point you could not say back at the end of the deck. Write
+   <p class="sub">Lessons whose point you could not say back, at the end of the deck or writing the unit out. Write
      each one again before you see it; “I had it” takes it off the list. Nothing you type is saved.</p>
    ${rows.length ? rows.map(card).join("") : `<div class="card">Nothing here. At the end of any
-     lesson's slides, “Say the point back first” and then “Missed it” puts the lesson here.</div>`}
+     lesson's slides, “Say the point back first” and then “Missed it” puts the lesson here; so does
+     “Missed it” in a unit's “Write what you remember”.</div>`}
    <p class="src" id="sd-left">${left ? `${left} still on the list.` : rows.length ? "All of them said back." : ""}</p>
    <div class="rowbtns"><button id="sd-back">Back</button></div>`;
   const keep = f => () => { f(); const y = scrollY; render(); scrollTo(0, y); };
@@ -18663,7 +18669,97 @@ const EMBEDDED={
           "why": "(a − 1)(b − 1) is exactly the r = 1 residual. The interaction and the error are the same subspace, so the additive analysis has to ASSUME no interaction."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A fills in a table from sums it is given. This version builds one from six raw numbers, then reads the same table a second way: as an $R^2$."
+         },
+         {
+          "say": "Three groups of two: $(1,3)$, $(4,6)$, $(7,9)$, grand mean $5$. Every deviation from $5$ splits into the group's offset plus the point's offset inside its group.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Y − Ȳ:     (−4, −2, −1, 1, 2, 4)    SS = 42",
+            "between:  (−3, −3, 0, 0, 3, 3)     SS = 36",
+            "within:   (−1, 1, −1, 1, −1, 1)    SS = 6",
+            "between · within = 3 − 3 + 0 + 0 − 3 + 3 = 0"
+           ],
+           "caption": "two perpendicular pieces, so 36 + 6 = 42"
+          },
+          "steps": 4
+         },
+         {
+          "say": "The df are the free entries in each piece. The between vector is fixed by $3$ group offsets that sum to zero: $2$ df. The within vector has $2$ entries per group summing to zero: $3$ df. Total $5 = 6-1$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "between:  SS 36,  df 2,  MS 18",
+            "within:   SS 6,   df 3,  MS 2",
+            "total:    SS 42,  df 5",
+            "F = 18 / 2 = 9"
+           ],
+           "caption": "the table, from the data"
+          },
+          "steps": 4
+         },
+         {
+          "say": "$F=9$ looks enormous next to A's $F=5$, yet A's was significant ($p=0.026$) and this one is not. With $3$ error df, $MSW$ is itself a noisy estimate, so the cutoff climbs to $F_{2,3;.95}=9.55$, and here $p=0.054$.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            9,
+            9.55
+           ],
+           "labels": [
+            "F here",
+            "5% cutoff"
+           ],
+           "caption": "5% cutoff: 9.55 on 3 error df, 3.89 on A's 12"
+          },
+          "ask": {
+           "q": "F = 9 on (2, 3) df. At the 5% level:",
+           "opts": [
+            "not significant: the cutoff on 3 error df is 9.55",
+            "significant: an F that large always is",
+            "significant: MSB is nine times MSW"
+           ],
+           "correct": 0,
+           "why": "The cutoff depends on the error df. On 3 df MSW is so noisy that a ratio of 9 happens 5.4% of the time with no group effect at all."
+          }
+         },
+         {
+          "say": "Now read the same table as a regression on group indicators. $R^2$ is the share of the total SS the groups explain, and $F$ is that share per df over what is left per df.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "R² = SSB / SST = 36 / 42 = 0.857",
+            "F = (R² / (k − 1)) / ((1 − R²) / (N − k))",
+            "  = (0.857 / 2) / (0.143 / 3) = 9"
+           ],
+           "caption": "the same F, from one number"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So a printout that gives only $R^2$, $k$ and $N$ already holds the whole table: divide both sides of $SST$ by it and every row follows.",
+          "ask": {
+           "q": "A one-way ANOVA has k = 3 groups, N = 15 and R² = 0.5. Its F is:",
+           "opts": [
+            "6",
+            "1",
+            "0.5"
+           ],
+           "correct": 0,
+           "why": "(0.5 / 2) / (0.5 / 12) = 0.25 / 0.0417 = 6. Answering 1 compares the two shares without putting each on its df."
+          }
+         }
+        ],
+        "names": [
+         "via the column rules",
+         "via six numbers"
+        ]
+       }
       },
       {
        "id": "kruskal",
