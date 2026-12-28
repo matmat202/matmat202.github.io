@@ -17193,7 +17193,120 @@ const EMBEDDED={
           "why": "E[SSE] = (n - p)σ², so SSE/n has expectation (n - p)σ²/n < σ². The p directions the fit occupies took their share of the noise with them."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A counted dimensions with a trace. This version never takes one: it turns the axes until the fit and the residual sit in separate coordinates, and then just counts them."
+         },
+         {
+          "say": "Choose orthonormal axes $q_1,\\dots,q_n$ with the first $p$ spanning the columns of $X$ and the other $n-p$ perpendicular to them. Write the noise in those axes, as $z=Q^\\top\\varepsilon$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "z = Qᵀε ,   QᵀQ = I",
+            "E z = Qᵀ E ε = 0",
+            "Var z = Qᵀ (σ² I) Q = σ² QᵀQ = σ² I"
+           ],
+           "caption": "turning the axes leaves round noise round"
+          },
+          "ask": {
+           "q": "Why is every coordinate of z still variance σ², uncorrelated?",
+           "opts": [
+            "σ²I is unchanged by an orthogonal turn, since QᵀQ = I",
+            "because the errors are normal",
+            "because the columns of X are orthogonal"
+           ],
+           "correct": 0,
+           "why": "Var(Qᵀε) = Qᵀ(σ²I)Q = σ²QᵀQ = σ²I. Only the second moments were used, and X's columns can be at any angle: the axes q are what is orthonormal."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now the fit. $H$ projects onto the first $p$ axes, so $I-H$ keeps exactly the other $n-p$ coordinates and drops the rest. The residual IS those coordinates.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "e = (I − H)ε = z₍ₚ₊₁₎ q₍ₚ₊₁₎ + … + zₙ qₙ",
+            "SSE = ‖e‖² = z₍ₚ₊₁₎² + … + zₙ²",
+            "E[SSE] = (n − p) σ²"
+           ],
+           "caption": "n − p coordinates, each worth σ²"
+          },
+          "steps": 3
+         },
+         {
+          "say": "That is the whole proof: $n-p$ terms, each with mean $\\sigma^2$. The $p$ coordinates the fit occupies took their $\\sigma^2$ each into $\\hat Y$, which is why dividing by $n$ comes out low.",
+          "fig": {
+           "kind": "project",
+           "comp": [
+            1.0,
+            1.6,
+            1.8
+           ],
+           "vector": "ε",
+           "labels": [
+            "intercept",
+            "fit",
+            "n−p dims of noise"
+           ],
+           "dims": [
+            "1",
+            "p−1",
+            "n−p"
+           ],
+           "caption": "the residual is the noise's last n − p coordinates"
+          }
+         },
+         {
+          "say": "See it on three numbers, intercept only ($p=1$), $y=(1,2,6)$. Take $q_1=(1,1,1)/\\sqrt3$, $q_2=(1,-1,0)/\\sqrt2$, $q_3=(1,1,-2)/\\sqrt6$ and compute each coordinate.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "z₁ = 9/√3 = 3√3 ,    z₁² = 27   (the fit: n·ȳ²)",
+            "z₂ = −1/√2 ,         z₂² = 0.5",
+            "z₃ = −9/√6 ,         z₃² = 13.5",
+            "Σ(yᵢ − ȳ)² = 4 + 1 + 9 = 14 = z₂² + z₃²"
+           ],
+           "caption": "SSE is the two residual coordinates"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Check the bookkeeping on the same data: the three squared coordinates must add to $\\|y\\|^2=1+4+36=41$.",
+          "ask": {
+           "q": "Here z₁² = 27 and SSE = 14. What does z₁² + SSE equal?",
+           "opts": [
+            "41, the squared length of y",
+            "14, since z₁ is the fit",
+            "27 + 14/2"
+           ],
+           "correct": 0,
+           "why": "A turn keeps lengths, so 27 + 0.5 + 13.5 = 41 = 1 + 4 + 36. The fit holds 27 = 3 · 3², the residual the other 14: Pythagoras on the two pieces."
+          }
+         },
+         {
+          "say": "Here the rotation pays more than the trace did. If $\\varepsilon$ is normal, so is $z$, and uncorrelated normals are INDEPENDENT. So $SSE/\\sigma^2$ is a sum of $n-p$ independent squared standard normals, $\\chi^2_{n-p}$, sharing no coordinate with $\\hat\\beta$: $s^2$ and $\\hat\\beta$ are independent."
+         },
+         {
+          "say": "Keep the two layers apart, because exams test the boundary.",
+          "ask": {
+           "q": "Which of these needs the errors to be normal?",
+           "opts": [
+            "SSE/σ² ~ χ² with n − p df",
+            "E[SSE] = (n − p)σ²",
+            "Var z = σ²I"
+           ],
+           "correct": 0,
+           "why": "The mean and Var z use only Eε = 0 and Var ε = σ²I. Turning uncorrelated coordinates into independent ones needs normality, and that is what makes the sum of n − p squares a χ² and the t ratio exact."
+          }
+         }
+        ],
+        "names": [
+         "via the trace",
+         "via a rotation"
+        ]
+       }
       },
       {
        "id": "gm",
