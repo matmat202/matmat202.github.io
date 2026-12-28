@@ -26970,6 +26970,179 @@ const EMBEDDED={
       ]
      },
      "cue": "unbiased with the smallest variance, a complete sufficient statistic in hand → Rao–Blackwellise an unbiased estimator on it"
+    },
+    {
+     "id": "mx-choose-34",
+     "kind": "mcq",
+     "stem": "A firm has $N=800$ employees, and HR knows their total years of service, $4{,}800$. A simple random sample of five gives each one's years of service and weekly commute minutes, in the table; commute time shows no relation to tenure. Which estimator of the firm's total weekly commute?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The expansion estimator, $N\\bar y$",
+       "f": "Correct. With $y$ unrelated to $x$ (here the sample correlation is exactly 0), the auxiliary total carries no information about $y$: $800\\cdot170=136{,}000$ minutes, unbiased, with variance $N^2(1-n/N)s_y^2/n$."
+      },
+      {
+       "t": "The ratio estimator, $\\tau_x\\,\\bar y/\\bar x$",
+       "f": "It scales by the known tenure total, $4{,}800\\cdot170/5=163{,}200$: 20% higher only because this sample's mean tenure, 5, fell below the firm's 6. A ratio estimator beats $N\\bar y$ only when $\\rho>\\tfrac12 C_x/C_y$; at $\\rho=0$ it imports $x$'s sampling noise into $y$. Contrast a crop roughly proportional to acreage."
+      },
+      {
+       "t": "The sample total, $\\sum y=850$",
+       "f": "That is the five employees' commute, not the firm's: it has to be scaled up by $N/n=160$, which is exactly $N\\bar y$."
+      },
+      {
+       "t": "Post-stratify by tenure, short versus long",
+       "f": "Stratifying helps only if the strata differ in $y$; tenure does not predict commute, and five people split into two cells leave cells of one or two."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "sampling"
+     ],
+     "table": {
+      "head": [
+       "employee",
+       "years $x$",
+       "commute $y$"
+      ],
+      "rows": [
+       [
+        "A",
+        "2",
+        "140"
+       ],
+       [
+        "B",
+        "9",
+        "150"
+       ],
+       [
+        "C",
+        "4",
+        "150"
+       ],
+       [
+        "D",
+        "8",
+        "200"
+       ],
+       [
+        "E",
+        "2",
+        "210"
+       ]
+      ]
+     },
+     "cue": "the only auxiliary $x$ is unrelated to $y$, whatever its known total → the expansion estimator"
+    },
+    {
+     "id": "mx-choose-35",
+     "kind": "mcq",
+     "stem": "Fuel used is regressed on trip distance over twenty trips; the table gives the fit's summaries, and the fitted line predicts $\\hat y_0=24.0$ litres at $x_0=280$ km. You want an interval that will contain the fuel used on your NEXT 280 km trip with probability 0.95. Which?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "A prediction interval, $\\hat y_0\\pm t_{18}\\,s\\sqrt{1+1/n+(x_0-\\bar x)^2/S_{xx}}$",
+       "f": "Correct. One new trip carries its own error $\\varepsilon$ on top of the line's uncertainty, hence the $1+$: $2.101\\cdot2.0\\sqrt{1.15}=4.51$, so $24.0\\pm4.51$, from 19.49 to 28.51 litres. It never shrinks below $\\pm t\\,s$, however many trips you fit."
+      },
+      {
+       "t": "A confidence interval for the mean response, $\\hat y_0\\pm t_{18}\\,s\\sqrt{1/n+(x_0-\\bar x)^2/S_{xx}}$",
+       "f": "That covers the AVERAGE fuel over all 280 km trips: $2.101\\cdot2.0\\sqrt{0.15}=1.63$, so $24.0\\pm1.63$. It shrinks to zero as $n$ grows; a single trip's scatter does not, so nearly half of next trips would fall outside it."
+      },
+      {
+       "t": "$\\hat y_0\\pm1.96\\,s$",
+       "f": "It ignores the uncertainty in the fitted line and uses $z$ where 18 df call for $t$; at $x_0$ away from $\\bar x$ it is too short."
+      },
+      {
+       "t": "A confidence interval for the slope, scaled by 280",
+       "f": "The slope's interval describes how fuel changes per km; it leaves out the intercept's uncertainty and the new trip's own error entirely."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "regression"
+     ],
+     "table": {
+      "head": [
+       "",
+       "$n$",
+       "$\\bar x$",
+       "$S_{xx}$",
+       "$s$"
+      ],
+      "rows": [
+       [
+        "trips",
+        "20",
+        "250",
+        "9000",
+        "2.0"
+       ]
+      ]
+     },
+     "cue": "one NEW response at $x_0$, not the average response → a prediction interval (the extra $1+$ under the root)"
+    },
+    {
+     "id": "mx-choose-36",
+     "kind": "mcq",
+     "stem": "One hundred circuit boards are inspected and the table gives how many had 0, 1, 2, 3 and 4 or more defects. The mean count, from the raw data, is 1.5. Is a Poisson model plausible?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Pearson's $\\chi^2$ goodness of fit on $5-1-1=3$ df",
+       "f": "Correct. Expected counts are $100\\,P(X=k)$ at $\\hat\\lambda=1.5$: 22.31, 33.47, 25.10, 12.55, 6.56, and $X^2=8.31$. Estimating $\\lambda$ from the same counts costs one more df, so 3 df: $p=0.040$, reject at 5%. Too few 3s and too many 4+ — overdispersion."
+      },
+      {
+       "t": "Pearson's $\\chi^2$ goodness of fit on $5-1=4$ df",
+       "f": "Four df is right only when the proportions are fixed in advance, like a fair die. Here $\\hat\\lambda$ was fitted to these counts, which pulls them toward the model: on 4 df, $p=0.081$ would wrongly keep the Poisson."
+      },
+      {
+       "t": "A one-sample $t$ test that the mean is 1.5",
+       "f": "The mean is 1.5 by construction, since $\\hat\\lambda$ is the sample mean; the question is about the SHAPE of the distribution, which a mean cannot see."
+      },
+      {
+       "t": "Pearson's $\\chi^2$ test of independence",
+       "f": "Independence needs two categorical variables cross-classified; here there is one, the defect count, against a fitted model."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "categorical"
+     ],
+     "table": {
+      "head": [
+       "defects",
+       "boards"
+      ],
+      "rows": [
+       [
+        "0",
+        "25"
+       ],
+       [
+        "1",
+        "32"
+       ],
+       [
+        "2",
+        "25"
+       ],
+       [
+        "3",
+        "6"
+       ],
+       [
+        "4+",
+        "12"
+       ]
+      ]
+     },
+     "cue": "fit to a Poisson whose $\\lambda$ is estimated from the same counts → $\\chi^2$ goodness of fit, one df lost per estimated parameter"
     }
    ],
    "exams": [
@@ -27009,7 +27182,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 64,
+     "questions": 67,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -27372,7 +27545,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 210,
+   "item_count": 213,
    "authored_items": 21,
    "builds_on": [
     {
