@@ -26172,6 +26172,177 @@ const EMBEDDED={
       "testing"
      ],
      "cue": "nested composite hypotheses, $n$ large, no exact test → the generalized likelihood ratio test (Wilks)"
+    },
+    {
+     "id": "mx-choose-19",
+     "kind": "mcq",
+     "stem": "Two independent groups, continuous and roughly normal outcome. The small group ($n=6$) has three times the standard deviation of the large one ($n=20$). Which test compares the means?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Welch's two-sample $t$ (unequal variances)",
+       "f": "Correct. Welch estimates each group's variance separately: $\\operatorname{SE}=\\sqrt{36/6+4/20}=2.49$ on about $5.3$ df. Pooling would average the two spreads into one, weighted toward the large, quiet group."
+      },
+      {
+       "t": "The two-sample $t$ with pooled variance",
+       "f": "Pooling assumes one common $\\sigma$. Here it gives $s_p^2=(5\\cdot36+19\\cdot4)/24=10.7$ and $\\operatorname{SE}=1.52$, far below Welch's 2.49, because the noisy group is the SMALL one. In simulation with these $n$ and SDs and equal means it rejected at nominal 5% about 23% of the time."
+      },
+      {
+       "t": "The paired $t$ test",
+       "f": "Nothing pairs a value in one group with a value in the other, and the groups are not even the same size."
+      },
+      {
+       "t": "The Mann–Whitney rank-sum test",
+       "f": "Its null is that the two distributions are the SAME, so a pure difference in spread can make it reject when the means are equal. The data are near normal anyway: the problem is the variances, not the shape."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "testing"
+     ],
+     "table": {
+      "head": [
+       "group",
+       "$n$",
+       "$\\bar y$",
+       "$s$"
+      ],
+      "rows": [
+       [
+        "1",
+        "6",
+        "14.2",
+        "6.0"
+       ],
+       [
+        "2",
+        "20",
+        "10.1",
+        "2.0"
+       ]
+      ]
+     },
+     "cue": "two independent groups, very unequal spreads and sizes → Welch's two-sample $t$"
+    },
+    {
+     "id": "mx-choose-20",
+     "kind": "mcq",
+     "stem": "Four diets, six animals each. BEFORE collecting data, the protocol names the three contrasts in the table, and only those will be tested, as a family at 5%. None is a simple pair. Which procedure gives the narrowest valid intervals?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Bonferroni at $0.05/3$ per contrast",
+       "f": "Correct. The family is three, fixed in advance, so Bonferroni's $t_{20,\\,1-0.05/6}=2.61$ multiplier holds the familywise rate. Scheffé's $\\sqrt{3F_{3,20,0.05}}=3.05$ protects EVERY contrast, which nobody asked for, and is wider."
+      },
+      {
+       "t": "Scheffé's method",
+       "f": "Valid, but it pays for all infinitely many contrasts: multiplier 3.05 against Bonferroni's 2.61 here. Scheffé is the right choice when the contrast is picked AFTER looking at the data, not when three were named beforehand."
+      },
+      {
+       "t": "Tukey's HSD",
+       "f": "Tukey's family is the pairwise differences; none of these three contrasts is a pair, so they fall outside its coverage."
+      },
+      {
+       "t": "Three $t$ intervals at 95% each",
+       "f": "Each covers 95% on its own, but the family misses at least once up to $1-0.95^3\\approx14\\%$ of the time, and the protocol asked for 5% over the family."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "anova"
+     ],
+     "table": {
+      "head": [
+       "diet",
+       "ψ1",
+       "ψ2",
+       "ψ3"
+      ],
+      "rows": [
+       [
+        "A",
+        "½",
+        "1",
+        "⅓"
+       ],
+       [
+        "B",
+        "½",
+        "−½",
+        "⅓"
+       ],
+       [
+        "C",
+        "−½",
+        "−½",
+        "⅓"
+       ],
+       [
+        "D",
+        "−½",
+        "0",
+        "−1"
+       ]
+      ]
+     },
+     "cue": "a small family of contrasts named BEFORE the data → Bonferroni at $\\alpha/m$"
+    },
+    {
+     "id": "mx-choose-21",
+     "kind": "mcq",
+     "stem": "Two independent groups, $n=30$ each. Both histograms look normal and the standard deviations are close. Which test compares the means?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The two-sample $t$ with pooled variance",
+       "f": "Correct. This is the case the textbook default was built for: independent, near-normal, equal spreads. $s_p=\\sqrt{(8.2^2+7.6^2)/2}=7.91$, $t=4.3/(7.91\\sqrt{2/30})=2.11$ on 58 df, $p\\approx0.04$. With equal $n$ Welch gives the same statistic, so nothing is lost either way."
+      },
+      {
+       "t": "The Mann–Whitney rank-sum test",
+       "f": "Valid, but under normality it gives up some power (efficiency 0.955) and answers a question about ranks, not means. Nothing here calls for it."
+      },
+      {
+       "t": "The paired $t$ test",
+       "f": "Equal sizes do not make data paired: no subject appears in both groups."
+      },
+      {
+       "t": "A one-sample $t$ of group 1 against 48.1",
+       "f": "That treats group 2's mean as a known constant, ignoring that it is itself an estimate from 30 noisy values. The SE comes out too small."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "testing"
+     ],
+     "table": {
+      "head": [
+       "group",
+       "$n$",
+       "$\\bar y$",
+       "$s$"
+      ],
+      "rows": [
+       [
+        "1",
+        "30",
+        "52.4",
+        "8.2"
+       ],
+       [
+        "2",
+        "30",
+        "48.1",
+        "7.6"
+       ]
+      ]
+     },
+     "cue": "independent, near-normal, equal spreads → the two-sample $t$ with pooled variance"
     }
    ],
    "exams": [
@@ -26211,7 +26382,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 49,
+     "questions": 52,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -26574,7 +26745,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 195,
+   "item_count": 198,
    "authored_items": 21,
    "builds_on": [
     {
