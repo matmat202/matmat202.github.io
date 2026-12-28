@@ -16722,7 +16722,108 @@ const EMBEDDED={
         {
          "say": "Neither one is exact; they are two approximations to the same limit. When the counts are too small to trust either, the move is the exact test: enumerate the tables and use their real probabilities, which is the next lecture."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A expanded the logarithm for three equal cells. This version shrinks to TWO unequal cells, where both statistics are curves in one number, $\\hat p$, and you can see exactly where they part — and which one then lies."
+         },
+         {
+          "say": "Two cells, null $p_0$, $O$ successes in $n$. Pearson's two terms share a numerator, and they collapse into the score statistic squared. $G^2$ becomes $2n$ times the Kullback–Leibler divergence of $\\hat p$ from $p_0$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "X² = (O−E)²/E + (O−E)²/(n−E)",
+            "   = n(p̂ − p₀)² / (p₀q₀) = z²",
+            "G² = 2n · KL(p̂ ‖ p₀)"
+           ],
+           "caption": "one number p̂, two curves"
+          },
+          "steps": 3
+         },
+         {
+          "say": "At $\\hat p=p_0$ both curves are zero, flat, and bend at the same rate — that is why they share a $\\chi^2_1$ limit. They differ in the cubic term, and with $p_0$ away from one half that term is lopsided.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "both = 0 and flat at p̂ = p₀",
+            "both bend at rate n/(p₀q₀)",
+            "below p₀: G² > X²;  above: G² < X²"
+           ],
+           "caption": "same quadratic, different cubic"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Numbers: $n=20$, $p_0=0.1$, so $E=2$. Zero successes is $2$ below; five is $3$ above. Against the cut-off $3.84$, each statistic rejects one table the other accepts.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            2.222,
+            4.214,
+            5.0,
+            3.693
+           ],
+           "labels": [
+            "X², O = 0",
+            "G², O = 0",
+            "X², O = 5",
+            "G², O = 5"
+           ],
+           "caption": "cut-off 3.84: O = 0 rejected by G² only, O = 5 by X² only"
+          }
+         },
+         {
+          "say": "So which statistic you compute decides the verdict, and the tables involved are not rare: $O=0$ alone has null probability $0.12$.",
+          "ask": {
+           "q": "n = 20, p₀ = 0.1, and you see O = 0. At α = 0.05:",
+           "opts": [
+            "G² rejects and X² does not",
+            "both reject",
+            "neither rejects"
+           ],
+           "correct": 0,
+           "why": "X² = 2.22 sits below 3.84; G² = 4.21 sits above it. An empty cell is far below p₀, where the log term makes G² the larger of the two."
+          }
+         },
+         {
+          "say": "Sum the null probability of every rejected table and you get each test's REAL size. At $n=20$, $G^2$ rejects a true null $13\\%$ of the time — the empty cell alone is enough — while $X^2$ sits near $\\alpha$.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.043,
+            0.133,
+            0.044,
+            0.059
+           ],
+           "labels": [
+            "X², n = 20",
+            "G², n = 20",
+            "X², n = 200",
+            "G², n = 200"
+           ],
+           "caption": "exact sizes under Bin(n, 0.1), nominal 0.05"
+          }
+         },
+         {
+          "say": "That is the reason for the rule that every expected count be at least $5$. Here $E=np_0$, so it asks for $n\\ge50$, and there the sizes are $0.030$ and $0.058$: close, not exact. Below it, use the exact binomial test.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "rule: every E ≥ 5",
+            "E = n p₀ = 2 at n = 20  — fails",
+            "n = 50 (E = 5): sizes 0.030, 0.058"
+           ],
+           "caption": "the rule protects G² more than X²"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the expansion",
+         "via two cells"
+        ]
+       }
       },
       {
        "id": "exact",
