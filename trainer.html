@@ -13654,7 +13654,120 @@ const EMBEDDED={
         {
          "say": "And the signal term has a name. $\\sum_i n_i(\\mu_i-\\bar\\mu)^2/\\sigma^2$ is the noncentrality, and it is exactly what the test's power depends on — which is why this lecture comes before any question about detecting a difference."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A expanded the squares and used $E[X^2]=\\operatorname{Var}X+(EX)^2$ term by term. This version turns the axes instead, until $SSB$ is just $k-1$ coordinates, each carrying one $\\sigma^2$ of noise and its own share of the signal."
+         },
+         {
+          "say": "Only the group means enter $SSB$, so work with them, scaled to equal noise: $u_i=\\sqrt{n_i}\\,\\bar Y_{i\\cdot}$. Different groups use different observations, so the $u_i$ are uncorrelated.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "uᵢ = √nᵢ · Ȳᵢ.",
+            "Var uᵢ = nᵢ · σ²/nᵢ = σ²",
+            "E uᵢ = √nᵢ · μᵢ"
+           ],
+           "caption": "k round coordinates, one per group"
+          },
+          "ask": {
+           "q": "Why does every uᵢ have variance exactly σ², whatever the group sizes?",
+           "opts": [
+            "Var Ȳᵢ. = σ²/nᵢ, and scaling by √nᵢ multiplies it by nᵢ",
+            "because the errors are normal",
+            "because the design is balanced"
+           ],
+           "correct": 0,
+           "why": "A mean of nᵢ uncorrelated draws has variance σ²/nᵢ; multiplying by √nᵢ multiplies the variance by nᵢ. Unequal group sizes are exactly what the √nᵢ is there to absorb."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now let $q_1=(\\sqrt{n_1},\\dots,\\sqrt{n_k})/\\sqrt N$, a unit vector. Its coordinate of $u$ is the grand mean in disguise, and $SSB$ is everything ELSE in $u$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "q₁ᵀu = Σᵢ nᵢȲᵢ. / √N = √N · Ȳ..",
+            "SSB = Σᵢ nᵢȲᵢ.² − N Ȳ..² = ‖u‖² − (q₁ᵀu)²",
+            "     = w₂² + … + wₖ² ,   wⱼ = qⱼᵀu"
+           ],
+           "caption": "complete q₁ to orthonormal axes q₁, …, qₖ"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Each remaining coordinate is a unit-length combination of round noise, so it keeps variance $\\sigma^2$; its mean $m_j$ is the same combination of the $\\sqrt{n_i}\\mu_i$. Add the $k-1$ of them.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Var wⱼ = σ² ,   E wⱼ = mⱼ = qⱼᵀ(√n·μ)",
+            "E wⱼ² = σ² + mⱼ²",
+            "E[SSB] = (k − 1)σ² + Σⱼ₌₂ mⱼ²",
+            "Σⱼ₌₂ mⱼ² = Σᵢ nᵢμᵢ² − N μ̄² = Σᵢ nᵢ(μᵢ − μ̄)²"
+           ],
+           "caption": "the last line is the same split applied to the means"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Worked: $k=3$ groups of $r=4$, $\\sigma=1$, true means $\\mu=(1,2,6)$, so $\\sqrt r\\,\\mu=(2,4,12)$. Take the Helmert axes $q_2=(1,-1,0)/\\sqrt2$, $q_3=(1,1,-2)/\\sqrt6$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "m₂ = (2 − 4)/√2 = −√2 ,          m₂² = 2",
+            "m₃ = (2 + 4 − 24)/√6 = −18/√6 ,   m₃² = 54",
+            "signal = 2 + 54 = 56 = 4 · (4 + 1 + 9)"
+           ],
+           "caption": "each between-group coordinate carries its own share"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So on average each of the two between-group coordinates holds one $\\sigma^2$ of noise plus its piece of the 56.",
+          "ask": {
+           "q": "With these numbers, what is E[SSB]?",
+           "opts": [
+            "2 + 56 = 58",
+            "56, since σ = 1 is negligible",
+            "3 + 56 = 59, one σ² per group"
+           ],
+           "correct": 0,
+           "why": "k − 1 = 2 coordinates survive the removal of q₁, each with σ² = 1 of noise: 2 + 2 + 54 = 58. The third σ² went into the grand mean, which SSB never sees."
+          }
+         },
+         {
+          "say": "Under $H_0$ every $m_j$ is zero and each coordinate is pure noise. If the errors are normal, uncorrelated normals are independent; under $H_1$ the same coordinates are merely shifted, and a shift can only RAISE a square's mean.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "H₀:  SSB/σ² = Σⱼ₌₂ (wⱼ/σ)²  ~  χ²₍ₖ₋₁₎",
+            "H₁:  noncentral χ²₍ₖ₋₁₎ ,   λ = Σⱼ₌₂ mⱼ²/σ²",
+            "E wⱼ² = σ² + mⱼ² ≥ σ²   ⇒   reject only for large F"
+           ],
+           "caption": "the one-sidedness, coordinate by coordinate"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Keep the layers apart, as with $s^2$.",
+          "ask": {
+           "q": "Which of these needs the errors to be normal?",
+           "opts": [
+            "SSB/σ² ~ χ² with k − 1 df under H₀",
+            "E[SSB] = (k − 1)σ² + Σ nᵢ(μᵢ − μ̄)²",
+            "Var wⱼ = σ²"
+           ],
+           "correct": 0,
+           "why": "The expectation and the variances use only means, equal variance and uncorrelated errors. Turning uncorrelated coordinates into independent ones needs normality, and that is what makes SSB/σ² an exact χ²."
+          }
+         }
+        ],
+        "names": [
+         "via the expansion",
+         "via the rotation"
+        ]
+       }
       },
       {
        "id": "exactf",
@@ -13862,7 +13975,110 @@ const EMBEDDED={
           "caption": "the same drawing, relabelled for regression"
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A drew three orthogonal subspaces. This version needs nothing new at all: one fact about a single normal sample, used twice — once inside each group, once across the group means."
+         },
+         {
+          "say": "The fact, from the $s^2$ lesson. For $X_1,\\dots,X_n$ iid $N(\\mu,\\sigma^2)$ the mean and the sample variance are INDEPENDENT, and the variance has an exact $\\chi^2$ law.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "X̄  ⊥  s²",
+            "(n − 1)s²/σ²  ~  χ²₍ₙ₋₁₎"
+           ],
+           "caption": "the one-sample theorem"
+          },
+          "steps": 2
+         },
+         {
+          "say": "Use it inside each group. Group $i$'s squared deviations are $(n_i-1)s_i^2$, and the groups are independent, so the chi-squares add — and every one of them is independent of every group mean.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "SSW = Σᵢ (nᵢ − 1) sᵢ²",
+            "SSW/σ² ~ χ²₍ₙ₁₋₁₎ + … + χ²₍ₙₖ₋₁₎ = χ²₍N₋ₖ₎",
+            "SSW  ⊥  (Ȳ₁., …, Ȳₖ.)"
+           ],
+           "caption": "true under H₀ or H₁"
+          },
+          "ask": {
+           "q": "Why is SSW independent of SSB?",
+           "opts": [
+            "SSB is a function of the group means, and SSW is independent of all of them",
+            "because their expectations are both σ² under H₀",
+            "because SSB + SSW = SST"
+           ],
+           "correct": 0,
+           "why": "Each sᵢ² is independent of its own Ȳᵢ. and, being built from other observations, of every other group's mean too. SSB uses nothing but the means, so it inherits the independence for free."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now use the fact ACROSS groups. With equal sizes $r$ and $H_0$ true, the $k$ group means are themselves an iid normal sample, of size $k$ and variance $\\sigma^2/r$. And $SSB$ is just their sample variance, rescaled.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "H₀, nᵢ = r:   Ȳ₁., …, Ȳₖ.  iid  N(μ, σ²/r)",
+            "SSB = r Σᵢ (Ȳᵢ. − Ȳ..)² = r (k − 1) V ,   V = s² of the means",
+            "SSB/σ² = (k − 1) V /(σ²/r)  ~  χ²₍ₖ₋₁₎"
+           ],
+           "caption": "the same theorem, on a sample of k means"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Worked: $r=3$ per group, group means $2,4,9$. Their sample variance is $(9+1+16)/2=13$.",
+          "ask": {
+           "q": "What is SSB?",
+           "opts": [
+            "3 · 2 · 13 = 78",
+            "13, the variance of the means",
+            "3 · 13 = 39"
+           ],
+           "correct": 0,
+           "why": "SSB = r(k − 1)s² = 3 · 2 · 13 = 78; directly, 3 · ((2−5)² + (4−5)² + (9−5)²) = 3 · 26 = 78. The k − 1 is the theorem's n − 1, with the k means as the sample."
+          }
+         },
+         {
+          "say": "Two independent chi-squares, each over its degrees of freedom: that is the definition of $F$. Exact, for any $r$, with no projection drawn.",
+          "fig": {
+           "kind": "curve",
+           "dist": "f",
+           "loc": 0.0,
+           "scale": 1.0,
+           "marks": [],
+           "df": [
+            3,
+            16
+           ],
+           "caption": "k = 4, r = 5: exactly F₃,₁₆"
+          }
+         },
+         {
+          "say": "The price shows with unequal group sizes. Then the means have different variances $\\sigma^2/n_i$, are no longer an iid sample, and the plain sample variance of them is NOT a scaled $\\chi^2$. The fix is to weight each by $n_i$ — which is exactly Version A's projection."
+         },
+         {
+          "say": "So the two versions split the work differently.",
+          "ask": {
+           "q": "With n = (2, 2, 10), which part of this argument breaks?",
+           "opts": [
+            "the step treating the k means as one iid sample",
+            "SSW/σ² ~ χ²₍N₋ₖ₎",
+            "SSW independent of SSB"
+           ],
+           "correct": 0,
+           "why": "The within-group step never needed equal sizes. Only the across-group step treated the means as one iid sample, and with σ²/2, σ²/2, σ²/10 they are not: that is where the weights, and the projection, come in."
+          }
+         }
+        ],
+        "names": [
+         "via the projection theorem",
+         "via the one-sample theorem"
+        ]
+       }
       },
       {
        "id": "contrasts",
@@ -15875,7 +16091,106 @@ const EMBEDDED={
         {
          "say": "The same collapse happens one size up. In a $2\\times2$ table the four deviations are again $\\pm d$ with $d=n_1n_2(\\hat p_1-\\hat p_2)/n$, and summing the four terms reproduces the pooled two-proportion $z$, squared."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A did the algebra on two cells. This version looks at all $k$ cells at once as a vector, and finds that it is pinned to a plane — which explains $Z^2$ AND why any table loses exactly one degree of freedom to its total."
+         },
+         {
+          "say": "Standardise each cell by its own expected count. A multinomial's cells have variance $np_j(1-p_j)$ and covariance $-np_ip_j$, so the vector $Z$ has a very particular covariance.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Zⱼ = (Oⱼ − npⱼ)/√(npⱼ) ,    X² = ‖Z‖²",
+            "Var Zⱼ = 1 − pⱼ ,    Cov(Zᵢ, Zⱼ) = −√(pᵢpⱼ)",
+            "Cov Z = I − s sᵀ ,    s = (√p₁, …, √pₖ)"
+           ],
+           "caption": "Pearson's sum is a squared length"
+          },
+          "ask": {
+           "q": "s = (√p₁, …, √pₖ) has length:",
+           "opts": [
+            "1, since the pⱼ sum to 1",
+            "k, one per cell",
+            "√k"
+           ],
+           "correct": 0,
+           "why": "‖s‖² = Σ pⱼ = 1. So s sᵀ is the projection onto s, and I − s sᵀ is the projection onto everything perpendicular to it."
+          },
+          "steps": 3
+         },
+         {
+          "say": "And $Z$ never leaves that perpendicular plane: its component along $s$ is the total minus its expectation, which is zero on every sample.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "sᵀZ = Σⱼ (Oⱼ − npⱼ)/√n = (n − n)/√n = 0",
+            "I − s sᵀ:  a projection of rank k − 1",
+            "CLT:  Z ≈ MVN(0, I − s sᵀ)   ⇒   X² ≈ χ²₍ₖ₋₁₎"
+           ],
+           "caption": "the projection theorem, on k cells"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now set $k=2$. The plane perpendicular to $s$ in two dimensions is a LINE, so $Z$ is one number times a fixed unit vector, and that number is the $z$ statistic.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "s = (√p₀, √(1−p₀)) ,   the line ⊥ s:  (√(1−p₀), −√p₀)",
+            "Z = z · (√(1−p₀), −√p₀)",
+            "X² = ‖Z‖² = z²"
+           ],
+           "caption": "Version A's result, as a picture"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Worked, on Version A's table: $n=40$, $W=24$, $p_0=3/4$, so $E=(30,10)$ and $Z=(-6/\\sqrt{30},\\,6/\\sqrt{10})\\approx(-1.10,\\,1.90)$.",
+          "ask": {
+           "q": "What is X² = ‖Z‖²?",
+           "opts": [
+            "36/30 + 36/10 = 4.8",
+            "1.90 − 1.10 = 0.8",
+            "(−6)² + 6² = 72"
+           ],
+           "correct": 0,
+           "why": "1.2 + 3.6 = 4.8, and z² = 6²/(40 · ¾ · ¼) = 36/7.5 = 4.8: the same number. The two coordinates differ, but their ratio is fixed by sᵀZ = 0."
+          }
+         },
+         {
+          "say": "So the rule for goodness of fit with fully specified $p$ is one line: $k$ cells, minus one direction the total has fixed.",
+          "ask": {
+           "q": "A die is tested for fairness on 600 rolls. The df of Pearson's X² is:",
+           "opts": [
+            "5",
+            "6",
+            "599"
+           ],
+           "correct": 0,
+           "why": "Six cells, and Z is confined to the 5-dimensional plane perpendicular to s = (1/√6, …, 1/√6). Every estimated parameter would remove one more."
+          }
+         },
+         {
+          "say": "One honest difference from the $F$ lesson: there the projection theorem was exact, because the data were normal. Here normality enters only through the CLT, so $\\chi^2_{k-1}$ is a large-sample law. At $n=40$, $p_0=3/4$, the $3.84$ cut rejects $4.2\\%$ of the time, not $5\\%$.",
+          "ask": {
+           "q": "On two cells, which of these is exact for every n?",
+           "opts": [
+            "X² = z², the algebraic identity",
+            "X² ~ χ²₁",
+            "both"
+           ],
+           "correct": 0,
+           "why": "The identity holds sample by sample, and the plane sᵀZ = 0 holds exactly too. Only the normality of Z is approximate, so the χ²₁ reference is a limit: that is what the expected-count-at-least-5 rule protects."
+          }
+         }
+        ],
+        "names": [
+         "via the two cells",
+         "via the plane"
+        ]
+       }
       },
       {
        "id": "gsq",
