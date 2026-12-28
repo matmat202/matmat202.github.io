@@ -17847,7 +17847,128 @@ const EMBEDDED={
         {
          "say": "The df is the dimension of the gap between the data's space and the null's. Fitting slides the null point toward the data along the curve, so each fitted parameter removes one direction the statistic could have measured, and takes one df with it."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A reads the degrees of freedom off a picture: a triangle with two dimensions, a curve with one. This version never mentions dimension. It rewrites the very same test as the ordinary two-way table from earlier in this unit."
+         },
+         {
+          "say": "Start from what a genotype is. Each person carries two alleles, one from each parent, and Hardy–Weinberg is the claim that those two are independent draws — which is a sentence this unit already knows how to test.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "100 people, so 200 alleles",
+            "AA = 30, Aa = 50, aa = 20   ⇒   A: 110,  a: 90",
+            "H₀: the allele from one parent is independent of the other",
+            "so this is the ordinary independence test"
+           ],
+           "caption": "a genotype is a pair, and the null is independence"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Lay the 100 people out by the pair they carry. A heterozygote is one of each, so it splits half and half across the two off-diagonal cells. Take the second dataset, $45,10,45$: every expected cell is 25.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            45,
+            5,
+            5,
+            45
+           ],
+           "labels": [
+            "A, A",
+            "A, a",
+            "a, A",
+            "a, a"
+           ],
+           "caption": "the allele table for 45, 10, 45 — each cell expects 25"
+          },
+          "ask": {
+           "q": "This table has two rows and two columns. Its degrees of freedom are:",
+           "opts": [
+            "1, by the (r − 1)(c − 1) rule",
+            "2, one for each allele",
+            "3, the cells left after the total"
+           ],
+           "correct": 0,
+           "why": "(2 − 1)(2 − 1) = 1 — the same 1 Version A got by taking the curve's dimension off the triangle's, and here it needs no geometry at all. With the margins fixed, one cell decides the rest."
+          }
+         },
+         {
+          "say": "Run both of Version A's datasets through the table and the statistic does not merely come out close. It comes out equal, to every digit.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "(30, 50, 20) → (30, 25 / 25, 20),  E = (30.25, 24.75 / 24.75, 20.25)",
+            "G² = 0.0102, which is Version A's fitted value",
+            "(45, 10, 45) → (45, 5 / 5, 45),  E = 25 in every cell",
+            "G² = 73.61, exactly Version A's 73.6"
+           ],
+           "caption": "the same two numbers, by a different machine"
+          },
+          "steps": 4
+         },
+         {
+          "say": "It is an identity, not a coincidence. Each heterozygote's two half-cells carry half the count against half the expectation, and their logarithms recombine into the single Hardy–Weinberg term.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "the two off-diagonal terms: 2 × (n₂/2) log( (n₂/2) / (Nθ(1−θ)) )",
+            "= n₂ log( n₂ / 2Nθ(1−θ) ) = n₂ log(n₂/E₂)",
+            "the AA and aa terms were already term for term identical",
+            "so the two statistics are the same number, always"
+           ],
+           "caption": "why the two routes cannot disagree"
+          },
+          "steps": 4
+         },
+         {
+          "say": "One honesty note, because the table is a device. It is symmetric by construction — we split each heterozygote half and half — so its two margins are the same 110 and 90 alleles counted twice, not two separate classifications of 100 people.",
+          "fig": {
+           "kind": "grid",
+           "obs": [
+            [
+             45,
+             5
+            ],
+            [
+             5,
+             45
+            ]
+           ],
+           "rowlab": [
+            "A",
+            "a"
+           ],
+           "collab": [
+            "A",
+            "a"
+           ],
+           "mode": "observed",
+           "caption": "symmetric by construction: the margins are one allele count, twice"
+          }
+         },
+         {
+          "say": "So the two routes agree, and they have to. Estimating one allele frequency is estimating the one margin this table has, and a fitted margin is exactly what the $(r-1)(c-1)$ rule already charges for.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A:  dimension of triangle − dimension of curve = 2 − 1 = 1",
+            "B:  (2 − 1)(2 − 1) = 1",
+            "one fitted allele frequency is one fitted margin"
+           ],
+           "caption": "geometry and counting, landing together"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the triangle",
+         "via the allele table"
+        ]
+       }
       },
       {
        "id": "pearsonz",
