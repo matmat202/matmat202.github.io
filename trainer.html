@@ -20354,6 +20354,22 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$G^2=2\\sum O\\log(O/E)=2(8\\log1.6+2\\log0.4)=3.85$, just past $\\chi^2_{1,0.95}=3.84$, while Pearson's $X^2=(9+9)/5=3.6$ falls short of it — the two statistics reach opposite verdicts on the same table. Answering $1.93$ forgets the factor $2$ in $-2\\log\\Lambda$.",
          "unit": "",
+         "table": {
+          "head": [
+           "",
+           "cell 1",
+           "cell 2",
+           "total"
+          ],
+          "rows": [
+           [
+            "observed",
+            "8",
+            "2",
+            "10"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 1.927448,
@@ -20372,7 +20388,23 @@ const EMBEDDED={
              "what": "Σ O log(O/E) without the factor 2",
              "why": "G² = −2 log Λ = 2 Σ O log(O/E)."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "",
+             "cell 1",
+             "cell 2",
+             "total"
+            ],
+            "rows": [
+             [
+              "observed",
+              "14",
+              "6",
+              "20"
+             ]
+            ]
+           }
           },
           {
            "stem": "Two cells, $n=12$, $p_0=1/2$, observed $(9,3)$. What is $G^2$ (2 dp)?",
@@ -20384,7 +20416,23 @@ const EMBEDDED={
              "what": "Σ O log(O/E) without the factor 2",
              "why": "G² = −2 log Λ = 2 Σ O log(O/E)."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "",
+             "cell 1",
+             "cell 2",
+             "total"
+            ],
+            "rows": [
+             [
+              "observed",
+              "9",
+              "3",
+              "12"
+             ]
+            ]
+           }
           }
          ]
         }
@@ -23337,6 +23385,40 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$P_Z$ replaces each entry by its group mean (part3.tex:68): $P_Zx=(3,3,3,4,4)$, so $M_Zx=(-2,0,2,-2,2)$ and $\\|M_Zx\\|^2=8+8=16$ — the within-group sum of squares, exactly as in one-way ANOVA. Answering $17.2$ centres at the grand mean $3.4$, which projects onto the ones vector alone, not onto Col($Z$).",
          "unit": "",
+         "table": {
+          "head": [
+           "$i$",
+           "group",
+           "$x_i$"
+          ],
+          "rows": [
+           [
+            "1",
+            "A",
+            "1"
+           ],
+           [
+            "2",
+            "A",
+            "3"
+           ],
+           [
+            "3",
+            "A",
+            "5"
+           ],
+           [
+            "4",
+            "B",
+            "2"
+           ],
+           [
+            "5",
+            "B",
+            "6"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 17.2,
@@ -23355,6 +23437,46 @@ const EMBEDDED={
          "tag": "compute",
          "f": "FWL: $\\hat\\beta_x=\\tilde x^\\top Y/\\tilde x^\\top\\tilde x$ with $\\tilde x=M_Zx$ (part3.tex:54-66). $P_Z$ takes group means, so $\\tilde x=(-2,0,2,-2,2)$ and $\\tilde x^\\top\\tilde x=16$; $\\tilde x^\\top Y=24$, giving $24/16=1.5$. The point of the item: residualising $Y$ too gives $\\tilde Y=(-3,0,3,-3,3)$ and $\\tilde x^\\top\\tilde Y=24$ — the SAME numerator, because $M_Z$ is symmetric and idempotent, so $x^\\top M_ZY=x^\\top M_ZM_ZY=\\tilde x^\\top\\tilde Y$. You may residualise one side or both. Answering $1.2439$ residualises NEITHER and reports the marginal slope $x^\\top Y/x^\\top x$. Answering $1.3256$ centres at the GRAND mean $3.6$ instead of the group means $4$ and $3$.",
          "unit": "",
+         "table": {
+          "head": [
+           "$i$",
+           "group",
+           "$x_i$",
+           "$Y_i$"
+          ],
+          "rows": [
+           [
+            "1",
+            "A",
+            "2",
+            "1"
+           ],
+           [
+            "2",
+            "A",
+            "4",
+            "4"
+           ],
+           [
+            "3",
+            "A",
+            "6",
+            "7"
+           ],
+           [
+            "4",
+            "B",
+            "1",
+            "2"
+           ],
+           [
+            "5",
+            "B",
+            "5",
+            "8"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 1.243902,
