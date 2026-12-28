@@ -21566,6 +21566,24 @@ const EMBEDDED={
            "why": "$\\operatorname{Var}(A-B)=\\operatorname{Var}A+\\operatorname{Var}B-2\\operatorname{Cov}(A,B)$."
           }
          ]
+        },
+        {
+         "id": "re-pred-same-x",
+         "kind": "num",
+         "stem": "Not on the sheet: same fit ($n=20$, $\\bar x=5$, $S_{xx}=40$, $\\sigma^2=4$). Two NEW responses are both taken at $x_0=7$, each with its own independent noise, and both predicted by the same $\\hat\\mu_0$. What is $\\operatorname{Var}((Y_0-\\hat\\mu_0)-(Y_0'-\\hat\\mu_0))$?",
+         "answer": 8,
+         "tol": 0.01,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "Follow the review's recipe (part3.tex:88): write each error as noise minus estimation error and track what is SHARED. Here the estimation error $\\hat\\mu_0-\\mu_0$ is the same in both, so it cancels in the difference, leaving $\\varepsilon_0-\\varepsilon_0'$ with variance $2\\sigma^2=8$. Answering $9.2=2\\sigma^2(1+h_0)$ with $h_0=0.15$ treats the two errors as independent, adding the shared $\\hat\\mu_0$ twice instead of cancelling it.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 9.2,
+           "what": "the two errors treated as independent",
+           "why": "Both errors carry the SAME estimation error, which cancels in the difference."
+          }
+         ]
         }
        ],
        "read": "Everything in regression is one projection. $\\hat Y=HY$ puts $Y$ onto\nthe column space of $X$, and every result says what that projection estimates, how\nvariable it is, or how to compare two nested subspaces.\n\nTwo consequences do most of the work. The residual df is $n-p$ where $p$ COUNTS THE\nINTERCEPT, because $s^2=SSE/(n-p)$ is unbiased — the trace argument gives\n$E[SSE]=\\sigma^2(n-\\operatorname{tr}H)=\\sigma^2(n-p)$ with no normality needed. And a\nconfidence interval for the MEAN response at $x_0$ uses $\\sqrt{h_0}$, while a PREDICTION\ninterval for a new observation uses $\\sqrt{1+h_0}$ — the extra $1$ is the new\nobservation's own noise.\n\nWorked: $n=20$, $\\bar x=5$, $S_{xx}=40$, $x_0=7$. Then\n$h_0=\\frac{1}{20}+\\frac{(7-5)^2}{40}=0.15$, so the prediction interval is\n$\\sqrt{1.15}/\\sqrt{0.15}\\approx2.77$ times wider than the confidence interval. It is\nwidest where the data is thinnest, but even at the centre the ratio stays large — because\npredicting an individual is a different question from predicting a mean.",
@@ -23921,7 +23939,8 @@ const EMBEDDED={
       "why": "Two predictions from one fit share $\\hat\\beta$, so their errors covary. Write each error as noise plus estimation error and expand.",
       "ids": [
        "re-pred-cov",
-       "re-pred-diff-var"
+       "re-pred-diff-var",
+       "re-pred-same-x"
       ]
      },
      {
@@ -23937,7 +23956,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 171,
+   "item_count": 172,
    "authored_items": 21,
    "builds_on": [
     {
