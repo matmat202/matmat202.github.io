@@ -26514,6 +26514,159 @@ const EMBEDDED={
       ]
      },
      "cue": "an SE for a statistic with no handy formula → the bootstrap: resample with replacement"
+    },
+    {
+     "id": "mx-choose-25",
+     "kind": "mcq",
+     "stem": "Nine draws from $N(\\mu,1)$, variance known. You must decide between exactly two values, $H_0:\\mu=0$ and $H_1:\\mu=1$, at level $0.05$, with the most power possible. Which test?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The Neyman–Pearson likelihood-ratio test: reject when $\\bar X>1.645/3$",
+       "f": "Correct. Both hypotheses are SIMPLE, so the lemma says rejecting for large $f_1/f_0$ is most powerful; that ratio increases in $\\bar X$, so reject when $\\bar X>1.645/\\sqrt9=0.548$. Its power is $P(\\bar X>0.548\\mid\\mu=1)=\\Phi(1.355)=0.91$."
+      },
+      {
+       "t": "The generalized likelihood ratio test against $\\chi^2_1$",
+       "f": "Wilks' $\\chi^2$ is a LARGE-sample approximation for composite hypotheses; with both hypotheses simple there is an exact most powerful test, so there is nothing to approximate."
+      },
+      {
+       "t": "A two-sided $z$ test, rejecting when $|\\bar X|>1.96/3$",
+       "f": "It spends half of $\\alpha$ on $\\mu<0$, which neither hypothesis allows. Its power at $\\mu=1$ is $0.85$ against Neyman–Pearson's $0.91$."
+      },
+      {
+       "t": "A one-sample $t$ test",
+       "f": "The variance is known; estimating it from nine values costs degrees of freedom and power for nothing."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "testing"
+     ],
+     "cue": "a simple null against a simple alternative, most power at level $\u0007lpha$ → the Neyman–Pearson likelihood-ratio test"
+    },
+    {
+     "id": "mx-choose-26",
+     "kind": "mcq",
+     "stem": "360 adults are cross-classified by smoking (yes/no) and exercise level (low/medium/high); the table gives the counts. Which analysis asks whether smoking and exercise are related?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Pearson's $\\chi^2$ test of independence on 2 df",
+       "f": "Correct. Two categorical variables in one sample, and the smallest expected count is $100\\cdot100/360=27.8$, far above where the approximation struggles. $X^2=14.4$ on $(2-1)(3-1)=2$ df, $p<0.001$."
+      },
+      {
+       "t": "An exact conditional test",
+       "f": "Exactness matters when expected counts are small; the smallest here is 27.8, so the $\\chi^2$ approximation is already excellent."
+      },
+      {
+       "t": "McNemar's test",
+       "f": "McNemar is for the SAME people answering one yes/no question twice. Here each adult gives two different variables once."
+      },
+      {
+       "t": "$\\chi^2$ goodness of fit",
+       "f": "Goodness of fit compares ONE variable with proportions fixed in advance; the question is about the relation between two variables, and no proportions were given."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "categorical"
+     ],
+     "table": {
+      "head": [
+       "smokes",
+       "low",
+       "med",
+       "high",
+       "total"
+      ],
+      "rows": [
+       [
+        "yes",
+        "40",
+        "35",
+        "25",
+        "100"
+       ],
+       [
+        "no",
+        "60",
+        "85",
+        "115",
+        "260"
+       ],
+       [
+        "total",
+        "100",
+        "120",
+        "140",
+        "360"
+       ]
+      ]
+     },
+     "cue": "two categorical variables cross-classified, every expected count large → Pearson's $\\chi^2$ test of independence"
+    },
+    {
+     "id": "mx-choose-27",
+     "kind": "mcq",
+     "stem": "Three independent groups of ten, continuous outcome; histograms look normal and the standard deviations are similar. Which test of 'no difference between the group means'?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "One-way ANOVA $F$ on $(2,\\,27)$ df",
+       "f": "Correct. This is the case it was built for: $k=3$ independent groups, near-normal, equal spreads. $F=\\text{MSB}/\\text{MSW}=37.2/17.2=2.17$ on $(2,27)$ df, $p\\approx0.13$."
+      },
+      {
+       "t": "Kruskal–Wallis",
+       "f": "Valid, but under normality it gives up some power and answers a question about ranks. Nothing here calls for it."
+      },
+      {
+       "t": "Three two-sample $t$ tests, one per pair",
+       "f": "Three tests at 0.05 have a familywise rate near 0.14, and none of them is the single test of 'no difference' asked for."
+      },
+      {
+       "t": "The Friedman test",
+       "f": "Friedman is for BLOCKED data, where each block sees every treatment. These are thirty different subjects in three independent groups."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "anova"
+     ],
+     "table": {
+      "head": [
+       "group",
+       "$n$",
+       "$\\bar y$",
+       "$s$"
+      ],
+      "rows": [
+       [
+        "A",
+        "10",
+        "20.3",
+        "4.1"
+       ],
+       [
+        "B",
+        "10",
+        "23.1",
+        "3.8"
+       ],
+       [
+        "C",
+        "10",
+        "24.0",
+        "4.5"
+       ]
+      ]
+     },
+     "cue": "$k\\ge3$ independent groups, near-normal, similar spreads → one-way ANOVA $F$"
     }
    ],
    "exams": [
@@ -26553,7 +26706,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 55,
+     "questions": 58,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -26916,7 +27069,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 201,
+   "item_count": 204,
    "authored_items": 21,
    "builds_on": [
     {
