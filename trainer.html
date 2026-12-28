@@ -19910,7 +19910,111 @@ const EMBEDDED={
           "why": "Leverage measures potential. The point can only drag the line if it disagrees with it, which is what the residual measures."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A reads leverage off the hat matrix and then states the leave-one-out shortcut. This version derives that shortcut, and gets leverage out of it, by giving one point a column of its own."
+         },
+         {
+          "say": "Add a dummy $u_i$: $1$ in row $i$, $0$ elsewhere. Its coefficient can match $Y_i$ exactly, so the rest of the fit answers to the other $n-1$ points. Fitting with the dummy IS deleting the point.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "X⁺ = [X  uᵢ]",
+            "residual at row i: 0",
+            "β̂ = β̂₍ᵢ₎ (fit without point i)",
+            "γ̂ = Yᵢ − xᵢᵀβ̂₍ᵢ₎ = dᵢ"
+           ],
+           "caption": "the dummy's coefficient is the deleted residual"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Now get $\\hat\\gamma$ by FWL: regress $Y$ on the part of $u_i$ the other columns cannot explain. Both inner products are things the ORIGINAL fit already knows.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "ũ = (I − H)uᵢ",
+            "ũᵀY = uᵢᵀ(I − H)Y = eᵢ",
+            "ũᵀũ = uᵢᵀ(I − H)uᵢ = 1 − hᵢᵢ",
+            "so  dᵢ = eᵢ / (1 − hᵢᵢ)"
+           ],
+           "caption": "γ̂ = ũᵀY / ũᵀũ: no refit, two dot products"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Twelve points, one far out at $x=20$ with $h=0.65$. Its ordinary residual is $-1.92$; refit without it and it misses by $-5.50$ — exactly $e_i/(1-h_{ii})$, checked against a real refit. The fit had leaned most of the way onto it.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            1.916,
+            5.504
+           ],
+           "labels": [
+            "|eᵢ|, in the fit",
+            "|dᵢ|, left out"
+           ],
+           "caption": "h = 0.65: the fit hides 65% of the miss"
+          }
+         },
+         {
+          "say": "Read the identity backwards and leverage gets a meaning: the share of its own error a point hides by pulling the fit. And as a squared length it is boxed in between $0$ and $1$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "hᵢᵢ = 1 − eᵢ / dᵢ",
+            "hᵢᵢ = uᵢᵀHuᵢ = ‖Huᵢ‖²",
+            "0 ≤ ‖Huᵢ‖² ≤ ‖uᵢ‖² = 1",
+            "h = 1: uᵢ in Col X, dᵢ undefined"
+           ],
+           "caption": "leverage, from the deleted residual"
+          },
+          "steps": 4
+         },
+         {
+          "say": "The dummy also comes with a $t$-test. $\\operatorname{Var}\\hat\\gamma=\\sigma^2/(1-h_{ii})$, and $s$ from the dummy fit is $s$ without point $i$ — so its $t$ is the externally studentized residual: the outlier test.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "t = dᵢ √(1 − hᵢᵢ) / s₍ᵢ₎",
+            "  = eᵢ / (s₍ᵢ₎ √(1 − hᵢᵢ))",
+            "df = n − p − 1"
+           ],
+           "caption": "the example: t = −1.89 on 9 df"
+          },
+          "ask": {
+           "q": "You test point i as an outlier by adding a dummy for it. With n points and p columns in X, the t-statistic has:",
+           "opts": [
+            "n − p − 1 df",
+            "n − p df",
+            "n − 1 df"
+           ],
+           "correct": 0,
+           "why": "The dummy is one more column, so the residual df drop from n − p to n − p − 1. Equivalently, the fit without point i has n − 1 points and p columns."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A gets leverage from $H$ and uses it to explain residuals. This version runs the other way: one extra column turns deletion into regression, and leverage, the shortcut and the outlier test all fall out of FWL.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "dummy for i = delete i",
+            "FWL ⇒ dᵢ = eᵢ / (1 − hᵢᵢ)",
+            "its t = the outlier test"
+           ],
+           "caption": "three results, one column"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the hat matrix",
+         "via leave-one-out"
+        ]
+       }
       },
       {
        "id": "collinearity",
@@ -20072,7 +20176,112 @@ const EMBEDDED={
           "why": "Ŷ is the projection onto Col(X), which collinearity does not change. The coefficients split that projection between two nearly parallel directions, and that split is what the variance blows up."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A finds the variance of one coefficient from the length of $\\tilde x$. This version inverts $X^\\top X$ for two predictors at once — and the off-diagonal entry, which A never looks at, turns out to be the whole story."
+         },
+         {
+          "say": "Standardize $x_1, x_2$ (mean $0$, $\\|x_j\\|^2=n$) with correlation $r$. Then $X^\\top X$ is $n$ times the correlation matrix, and a $2\\times2$ inverse is one line.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "XᵀX = n [1  r ; r  1]",
+            "(XᵀX)⁻¹ = [1 −r; −r 1] / (n(1−r²))",
+            "Var β̂₁ = σ² / (n(1 − r²))",
+            "VIF = 1/(1 − r²),  R²₁ = r²"
+           ],
+           "caption": "A's VIF is the diagonal"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Now the off-diagonal. Positively correlated predictors give NEGATIVELY correlated estimates, as strongly as the predictors are related: when the fit gives one too much, it gives the other too little.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Cov(β̂₁, β̂₂) = −rσ² / (n(1 − r²))",
+            "Corr(β̂₁, β̂₂) = −r"
+           ],
+           "caption": "the estimates trade off"
+          },
+          "steps": 2
+         },
+         {
+          "say": "So add them. The swings cancel and the SUM is estimated better than either coefficient alone would be with $r=0$; the DIFFERENCE carries all the noise. At $r=0.95$, in units of $\\sigma^2/n$:",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            1.0,
+            10.26,
+            1.03,
+            40.0
+           ],
+           "labels": [
+            "r = 0",
+            "β̂₁",
+            "β̂₁ + β̂₂",
+            "β̂₁ − β̂₂"
+           ],
+           "caption": "r = 0.95: 20,000 simulated fits agree"
+          }
+         },
+         {
+          "say": "The correlation matrix has eigenvalues $1+r$ along $x_1+x_2$ and $1-r$ along $x_1-x_2$. Variance goes as one over the eigenvalue, so the direction the predictors barely move in is the one the data barely see.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "eigenvalues: 1 + r and 1 − r",
+            "Var(β̂₁ + β̂₂) = 2σ² / (n(1 + r))",
+            "Var(β̂₁ − β̂₂) = 2σ² / (n(1 − r))"
+           ],
+           "caption": "r = 0.95: 1.95 and 0.05"
+          },
+          "ask": {
+           "q": "Two predictors with r = 0.95 both have small t-statistics, but the F-test that both coefficients are 0 rejects strongly. The data:",
+           "opts": [
+            "pin down β₁ + β₂ but not how to split it",
+            "show the F-test is unreliable here",
+            "show collinearity biased the t's toward 0"
+           ],
+           "correct": 0,
+           "why": "Each t asks about one coefficient, whose variance carries the 1 − r direction. The F-test asks whether the pair is zero, and the well-measured sum answers that. Nothing is biased."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Which makes collinearity a question about WHAT you ask. A prediction at a new point that moves along $x_1+x_2$, like the data did, is precise; one that pulls $x_1$ and $x_2$ apart extrapolates along the unseen direction.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Var(x₀ᵀβ̂) = σ² x₀ᵀ(XᵀX)⁻¹x₀",
+            "x₀ ∝ (1, 1): σ²/(n(1 + r))",
+            "x₀ ∝ (1, −1): σ²/(n(1 − r)), 39×"
+           ],
+           "caption": "unit x₀, r = 0.95: same fit, two questions"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A reads the VIF off one residual vector and stops at a single coefficient. This version keeps the whole matrix: the diagonal is the VIF, the off-diagonal is the trade-off, and the eigenvalues say which questions the data can answer.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "diagonal: VIF = 1/(1 − r²)",
+            "off-diagonal: Corr = −r",
+            "eigen: sum sharp, split blurred"
+           ],
+           "caption": "one inverse, three readings"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the residual length",
+         "via the 2×2 inverse"
+        ]
+       }
       }
      ]
     }
