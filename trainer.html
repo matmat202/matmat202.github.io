@@ -17335,7 +17335,112 @@ const EMBEDDED={
           "why": "Twenty tables share the total and the most extreme is one of them, so 1/20 is the floor whatever happens. No arrangement of six trials can do better."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A conditions on the total and watches the unknown $q$ cancel. This version never writes $q$ down: it keeps the six outcomes where they are and shuffles the group LABELS instead."
+         },
+         {
+          "say": "Three successes, three failures. If the group makes no difference, the outcomes would have come out the same whichever trials were called group 1 — so every choice of those three trials is equally likely.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "outcomes fixed:  S S S F F F",
+            "group 1 = any 3 of the 6 trials",
+            "C(6, 3) = 20 labellings, all alike"
+           ],
+           "caption": "the null, as a shuffle"
+          },
+          "ask": {
+           "q": "Under the null, why is every labelling equally likely?",
+           "opts": [
+            "the outcomes do not depend on the group, so no labelling is favoured",
+            "because the null says q = 1/2",
+            "because every TABLE with this total is equally likely"
+           ],
+           "correct": 0,
+           "why": "Nothing about q is used: the six outcomes are held fixed and only the labels move. Tables are NOT equally likely — that is the trap in Version A — because different tables are made by different numbers of labellings."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Group the labellings by $x$, the successes landing in group 1. Choose which successes and which failures go there: that count is A's weight, now with a reason — it is a number of equally likely shuffles.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "# with x = C(3, x) · C(3, 3 − x)",
+            "x = 0, 1, 2, 3:  1, 9, 9, 1",
+            "P(x = 3) = 1/20 = 0.05"
+           ],
+           "caption": "A's weights are counts of labellings"
+          },
+          "steps": 3
+         },
+         {
+          "say": "The floor is the same count. With $k$ trials a side and the most extreme split, one labelling in $C(2k,k)$ is as extreme — so each extra trial per group cuts the best possible $p$ by roughly four.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.05,
+            0.0143,
+            0.004,
+            0.0011
+           ],
+           "labels": [
+            "k = 3",
+            "k = 4",
+            "k = 5",
+            "k = 6"
+           ],
+           "caption": "smallest one-sided p = 1/C(2k, k)"
+          }
+         },
+         {
+          "say": "For large tables, do not list the shuffles — sample them. Twenty against twenty, $14$ successes against $6$: the exact one-sided $p$ is $0.0128$, and 100,000 random shuffles give $0.0126$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "repeat: shuffle labels, count x",
+            "p ≈ share with x ≥ observed",
+            "exact 0.0128, shuffled 0.0126"
+           ],
+           "caption": "Monte Carlo Fisher, error ±0.0004"
+          },
+          "steps": 3
+         },
+         {
+          "say": "And if YOU assigned the groups at random, the shuffle is not an assumption at all: the labels really were a uniform draw. The test then needs no binomial model, no independence, no $q$ — only the coin you flipped.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "randomized: labels uniform",
+            "no model for the outcomes needed",
+            "p = # as extreme / C(n, n₁)"
+           ],
+           "caption": "Fisher's randomization test"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A derives the hypergeometric by letting $q$ cancel, and must remember to weight the tables. This version starts from equally likely labellings, so the weights, the floor and the simulation all come from counting.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: condition on S, q cancels",
+            "B: shuffle labels, count",
+            "same p, exact or simulated"
+           ],
+           "caption": "two roads to one test"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via conditioning",
+         "via shuffled labels"
+        ]
+       }
       },
       {
        "id": "simpson",
