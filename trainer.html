@@ -5940,6 +5940,38 @@ function planRecallCard(e){
        <div class="rowbtns"><button class="primary" id="plan-rc">Write it out</button></div>
      </div>`;
 }
+/* SAY-BACK POINTS IN THE PLAN. A point you could not say back (saidMissed), or one said
+   back and now due for its 1/3/7-day check (saidDue), lived only behind home's "Say back"
+   button -- the plan that ranks a week never mentioned it. Each plan row whose lesson holds
+   one says so, and a card above the list opens the drill for the dated course holding the
+   most such points (ties keep course order). Only courses with an upcoming exam count, the
+   same filter planRows uses, so the card never points at a course the plan left out. */
+function planSaidTag(r){
+  const k=`${r.c.id}:${r.u.id}:${r.l.id}`;
+  if(!r.l.idea) return "";
+  if(saidMissed(k)) return ` · <span class="plan-said">point not said back yet</span>`;
+  if(saidDue(k)) return ` · <span class="plan-said">point due back for a check</span>`;
+  return "";
+}
+function planSaid(){
+  let best=null;
+  for(const c of DATA.courses){
+    const d=examDaysOff(c.id);
+    if(d===null || d<0) continue;
+    const rs=saidRows(c);
+    if(rs.length && (!best || rs.length>best.rows.length)) best={c, rows:rs};
+  }
+  return best;
+}
+function planSaidCard(e){
+  if(!e) return "";
+  const n=e.rows.length, back=e.rows.filter(r=>r.back).length;
+  return `<div class="card plan-saidcard">
+       <h3>Say back ${n} point${n===1?"":"s"} in ${esc(e.c.course)}</h3>
+       <p class="src">${n-back ? `${n-back} you could not say back yet` : ""}${n-back && back ? " · " : ""}${back ? `${back} due back for a check` : ""}. Two minutes, no question to lean on.</p>
+       <div class="rowbtns"><button id="plan-said">Say them back</button></div>
+     </div>`;
+}
 function startPlanRow(r){
   setCourse(r.c);
   startSession(r.l.items.slice(), `${r.u.name} — ${r.l.name}`, r.l.idea, false,
@@ -5947,22 +5979,25 @@ function startPlanRow(r){
                r.l.beyond, r.l.alt || null);
 }
 function planView(){
-  const rows=planRows(), rc=planRecall(rows);
+  const rows=planRows(), rc=planRecall(rows), ps=planSaid();
   el.innerHTML = `
    <h1>This week</h1>
    <p class="sub">Every course with an exam date, ranked together: what you have not
      mastered, weighted by how much its exam leans on the unit, divided by the days left.</p>
    ${planRecallCard(rc)}
+   ${planSaidCard(ps)}
    ${rows.length ? rows.map((r,i)=>`
      <div class="card plan">
        <h3>${i+1}. ${tex(r.l.name)}</h3>
-       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}${planRecallMissed(r)?` · <span class="plan-missed">missed when you wrote it out ${esc(recallAgo(planRecallMissed(r).ts))}</span>`:""}</p>
+       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}${planRecallMissed(r)?` · <span class="plan-missed">missed when you wrote it out ${esc(recallAgo(planRecallMissed(r).ts))}</span>`:""}${planSaidTag(r)}</p>
        <div class="rowbtns"><button class="primary" data-p="${i}">Start</button></div>
      </div>`).join("")
    : `<div class="card"><p>Every lesson in your dated courses is at ${Math.round(PLAN_DONE*100)}% or better. Mixed review keeps it there.</p></div>`}
    <div class="rowbtns" style="margin-top:12px"><button id="plan-back">Back</button></div>
    <footer>Set an exam date on a course's home page to bring it into this plan; name which exam, and only the units it covers are planned.</footer>`;
   el.querySelectorAll("button[data-p]").forEach(b=>b.onclick=()=>startPlanRow(rows[+b.dataset.p]));
+  const psb=document.getElementById("plan-said");
+  if(psb) psb.onclick=()=>{ setCourse(ps.c); view=saidStart(); render(); };
   const prc=document.getElementById("plan-rc");
   if(prc) prc.onclick=()=>{ setCourse(rc.c); view=recallStart(rc.u.id); render(); };
   const bk=document.getElementById("plan-back");
