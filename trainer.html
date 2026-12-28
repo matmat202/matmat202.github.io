@@ -5612,7 +5612,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {}, keepPapers = S.papers || {}, keepSaid = S.said || {}, keepClick = S.click || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {}, keepPapers = S.papers || {}, keepSaid = S.said || {}, keepClick = S.click || {}, keepD = S.dlast || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5630,6 +5630,7 @@ function adoptMerged(merged){
   S.papers = recallMerge(merged.papers || {}, keepPapers);   // local only too: the printed paper lives on this device
   S.said = recallMerge(merged.said || {}, keepSaid);          // local only: say-back marks (never the text)
   S.click = recallMerge(merged.click || {}, keepClick);       // local only: which version made a lesson click
+  S.dlast = recallMerge(merged.dlast || {}, keepD);           // local only: Mark this answer's last result per item
   save();
 }
 
@@ -6088,7 +6089,7 @@ function home(){
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
      ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})${warrantLastMissed(C).length?` · ${warrantLastMissed(C).length} missed last time`:""}</button>`:""}
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
-     ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})</button>`:""}
+     ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})${diagLastMissed(C).length?` · ${diagLastMissed(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
@@ -8201,8 +8202,18 @@ function slipsView(){
    FALSE for the number shown: each is kept only when its value is far from the shown number,
    from the answer and from every trap, so exactly one option is true. An item whose traps
    collide (with each other or the answer, inside the tolerance) is left out, since there the
-   shown number could carry two slips. NOT GRADED and writes nothing: it trains a different
-   act from answering, and the scheduler's record is of answers. */
+   shown number could carry two slips. NOT GRADED and writes nothing to the scheduler: it trains a different
+   act from answering, and the scheduler's record is of answers.
+   IT DOES REMEMBER ITS OWN RESULT (2026-12-28): each pick stores {ts, ok} under S.dlast[item id],
+   newest wins -- the same shape, deal and merge as S.slip. A run deals last-missed items first,
+   then never-tried, then last-marked-right, so the ten cards are the ones that still need it;
+   home says how many were missed last time. DEVICE-LOCAL: adoptMerged carries it over a sync. */
+function diagLast(id){ return (S.dlast || {})[id] || null; }
+function diagLastMissed(c){ return diagItems(c).map(x => x.q.id).filter(id => { const r = diagLast(id); return !!r && !r.ok; }); }
+function diagDeal(ids){
+  const tier = id => { const r = diagLast(id); return !r ? 1 : r.ok ? 2 : 0; };
+  return [0, 1, 2].flatMap(t => shuffle(ids.filter(id => tier(id) === t)));
+}
 const DIAG_GENERIC = [
   [x => x * x, "the square of the right answer"], [x => -x, "the right answer with the wrong sign"],
   [x => 100 * x, "100 times the right answer"], [x => x / 100, "the right answer divided by 100"],
@@ -8237,7 +8248,7 @@ function diagCard(q, rnd){
 }
 function diagStart(only){
   const keep = only ? new Set(only) : null;
-  return {name: "diag", ids: shuffle(diagItems(C).map(x => x.q.id).filter(id => !keep || keep.has(id))).slice(0, keep ? undefined : 10), i: 0, picks: {}, cards: {}};
+  return {name: "diag", ids: diagDeal(diagItems(C).map(x => x.q.id).filter(id => !keep || keep.has(id))).slice(0, keep ? undefined : 10), i: 0, picks: {}, cards: {}};
 }
 function diagView(){
   const all = diagItems(C), by = new Map(all.map(x => [x.q.id, x]));
@@ -8276,13 +8287,14 @@ function diagView(){
       <div class="rowbtns"><button class="primary" id="dg-next">${view.i + 1 < n ? "Next" : "See how it went"}</button></div>`;
   }
   el.innerHTML = `<h1>Mark this answer</h1>
-    <p class="sub">${view.i + 1} of ${n} · ${tex(x.where)}</p>
+    <p class="sub">${view.i + 1} of ${n} · ${tex(x.where)}${!done && diagLast(q.id) && !diagLast(q.id).ok ? ' · <span class="sl-was">missed last time</span>' : ""}</p>
     <div class="card"><p>${stemHtml(q)}</p>
       <p>An answer: <b class="dg-v">${esc(String(cd.v))}</b>. <b>What, if anything, went wrong?</b></p>
       <div class="opts" id="dg-opts">${rows}</div>
       ${fb}</div>
     <div class="rowbtns">${back}</div>`;
-  const choose = k => { if(view.picks[q.id] !== undefined) return; view.picks[q.id] = k; render(); };
+  const choose = k => { if(view.picks[q.id] !== undefined) return; view.picks[q.id] = k;
+    (S.dlast = S.dlast || {})[q.id] = {ts: Date.now(), ok: !!cd.opts[k].ok}; save(); render(); };
   el.querySelectorAll("#dg-opts .dgopt").forEach(b => b.onclick = () => choose(+b.dataset.k));
   const nx = document.getElementById("dg-next");
   const next = () => { view.i++; render(); };
