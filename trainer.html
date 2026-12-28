@@ -210,6 +210,14 @@ button:disabled{opacity:.55;cursor:default}
   text-align:right;font:600 13px var(--fm);color:var(--ink-3);font-variant-numeric:tabular-nums}
 .exno.q{font:italic 700 20px var(--fd);top:9px;color:var(--gold)}
 .stem{font-family:var(--fd);font-size:18.5px;line-height:1.45;margin:2px 0 14px}
+/* A table a question reads from (an ANOVA layout). Spans in a grid, not <table>: three
+   stem sites are a <p>, and a <table> inside one closes the paragraph mid-parse. */
+.stab{display:grid;width:max-content;max-width:100%;overflow-x:auto;margin:10px 0 4px;
+  font:14.5px/1.3 var(--fm);font-variant-numeric:tabular-nums;border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink)}
+.stab [role=cell],.stab [role=columnheader]{padding:4px 12px;text-align:right;white-space:nowrap}
+.stab .th{font-weight:600;border-bottom:1px solid var(--line)}
+.stab .c0{text-align:left}
+.stab .ask{background:var(--gold-soft);color:var(--ink);font-weight:700;text-align:center}
 .opt{display:block;width:100%;text-align:left;margin-bottom:8px;padding:11px 13px}
 .opt.right{background:var(--go-soft);border-color:var(--go)}
 .opt.wrong{background:var(--no-soft);border-color:var(--no)}
@@ -447,6 +455,20 @@ function pr(x){
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\n\s*\n/g, "<br><br>");
 }
+/* The stem plus the table it reads from, if any. Every place a stem is shown goes
+   through here, so a table question never appears without its table. The "?" cell is
+   the one asked for; it is labelled for a screen reader, which cannot see the tint. */
+function stemTable(q){
+  const t = q && q.table; if(!t || !Array.isArray(t.head)) return "";
+  const n = t.head.length, cell = (c, k, cls) => c === "?"
+    ? `<span role="cell" class="ask${k ? "" : " c0"}" aria-label="the missing value">?</span>`
+    : `<span role="${cls === "th" ? "columnheader" : "cell"}" class="${cls}${k ? "" : " c0"}">${tex(String(c))}</span>`;
+  return `<span class="stab" role="table" style="grid-template-columns:repeat(${n},auto)">` +
+    `<span role="row" style="display:contents">${t.head.map((c, k) => cell(c, k, "th")).join("")}</span>` +
+    t.rows.map(r => `<span role="row" style="display:contents">${r.map((c, k) => cell(c, k, "td")).join("")}</span>`).join("") +
+    `</span>`;
+}
+function stemHtml(q){ return tex(q.stem) + stemTable(q); }
 function tex(s){
   let o="",rest=String(s==null?"":s);
   while(true){
@@ -6836,7 +6858,7 @@ function sessionView(){
     ${extraFrom(q)?`<div class="note" id="extranote">Extra practice from ${tex(extraFrom(q))}, because the last one was missed.</div>`:""}
     ${(sess.readText||(sess.teach&&sess.teach.length))?`<div class="rowbtns"><button id="reread">${
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
-    <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
+    <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${stemHtml(q)}</div>
       ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${body}
       ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
       ${q.kind==="mcq"&&!covered?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
@@ -7556,7 +7578,7 @@ function warrantsView(){
   }
   el.innerHTML=`<h1>Justify the steps</h1>
     <p class="sub">${view.i+1} of ${n} · ${tex(x.where)}${!done&&warrantLast(q.id)&&!warrantLast(q.id).ok?' · <span class="sl-was">missed last time</span>':""}</p>
-    <div class="card"><p>${tex(q.stem)}</p>
+    <div class="card"><p>${stemHtml(q)}</p>
       <ol class="wd-steps">${steps}</ol>
       <p><b>Justify step ${w.step+1}.</b> Which result licenses it?</p>
       <div class="opts" id="wd-opts">${P.map((k,j)=>{ const cls=!done?"":k===w.answer?" right":k===pick?" wrong":"";
@@ -7679,7 +7701,7 @@ function slipsView(){
   }
   el.innerHTML=`<h1>Spot the slip</h1>
     <p class="sub">${view.i+1} of ${n} · ${tex(x.where)}${!done&&slipLast(q.id)&&!slipLast(q.id).ok?' · <span class="sl-was">missed last time</span>':""}</p>
-    <div class="card"><p>${tex(q.stem)}</p>
+    <div class="card"><p>${stemHtml(q)}</p>
       <p><b>One line is out of place.</b> Which?</p>
       <div class="opts" id="sl-opts">${rows}</div>
       ${fb}</div>
@@ -7928,7 +7950,7 @@ function worksheetHtml(title, items, notes){
     else if(q.kind === "num" || q.kind === "expr") body = `<p class="ws-blank">Answer: <span class="ws-line"></span></p>`;
     else if(q.kind === "order") body = `<p class="src">Put these in order:</p><ol type="a" class="ws-opts">${wsOrder(q).map(o => `<li>${tex(o.s)}</li>`).join("")}</ol>
         <p class="ws-blank">Order: <span class="ws-line"></span></p>`;
-    return `<section class="ws-q"><p class="ws-stem"><b>${k + 1}.</b> ${tex(q.stem)}</p>${body}</section>`;
+    return `<section class="ws-q"><p class="ws-stem"><b>${k + 1}.</b> ${stemHtml(q)}</p>${body}</section>`;
   }).join("");
   const key = items.map((q, k) => {
     let a = "";
@@ -8326,7 +8348,7 @@ function resultsView(){
        e.n>1?` <span class="src">· ${e.n} misses</span>`:""}${sess.cross?` <span class="src">· ${esc(e.course)}</span>`:""}</li>`).join("")}</ul></div>`:""}
    ${(sess.exam?sess.answers:wrong).map((x,k)=>`
      <div class="card">
-       <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
+       <div class="stem" style="font-size:15px">${stemHtml(x.q)}</div>
        <div class="fb ${x.ok?"right":"wrong"}">${x.ok?"<b>Right.</b> ":"<b>Missed.</b> "}${
          tex(x.q.kind==="mcq" ? x.q.options[x.a].f
             : x.q.kind==="num"||x.q.kind==="expr" ? (x.ok?"":`The answer is ${ansShow(x.q)}. ${slipLine(x.q, x.a)}`)+x.q.f
@@ -8838,7 +8860,7 @@ function missView(){
    ${top.length?top.map(r=>`
      <div class="card">
        <div class="src">${tex(r.where)} · ${r.broke?"broke here":r.warrant?"justified wrongly":r.trap?"typed":"chosen"} ${r.count}&times;</div>
-       <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
+       <div class="stem" style="font-size:15px">${stemHtml(r.q)}</div>
        ${r.broke?`<div class="fb wrong"><b>Your order broke at step ${r.opt.at+1}.</b> This belongs there: ${tex(r.opt.step)}</div>`
        :r.warrant?`<div class="fb wrong"><b>You justified step ${r.opt.at+1} with:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
        <div class="fb right"><b>What licenses it:</b> ${tex(r.q.why.options[r.q.why.answer].t)}</div>`
@@ -8855,7 +8877,7 @@ function missView(){
    ${fixed.length?`<details class="card" id="missfixed"><summary><b>Since corrected (${fixed.length})</b>
        &mdash; right ${FIXED_LVL} times in a row since, on a later day than the miss</summary>
        ${fixed.map(r=>`<div class="fixedrow"><div class="src">${tex(r.where)}</div>
-         <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
+         <div class="stem" style="font-size:15px">${stemHtml(r.q)}</div>
          <div class="src">You once ${r.broke?"broke the order at step "+(r.opt.at+1):r.warrant?"justified step "+(r.opt.at+1)+" with":r.trap?"typed":"chose"}
          ${r.broke?"":`<s>${r.trap?esc(String(r.opt.v)):tex(r.opt.t)}</s>`} &times;${r.count}</div></div>`).join("")}
      </details>`:""}
@@ -9041,7 +9063,7 @@ function reportsView(){
    ${rows.length ? `<div class="rowbtns" style="margin-bottom:14px"><button class="primary" id="rep-copy">Copy them as text</button></div>` : ""}
    ${rows.length ? rows.map((x, n) => `
      <div class="card"><div class="src">${tex(x.where)}</div>
-       <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
+       <div class="stem" style="font-size:15px">${stemHtml(x.q)}</div>
        <p class="src"><b>${esc(reportReason(x.rep.r))}</b>${x.rep.note ? ` — “${esc(x.rep.note)}”` : ""}</p>
        <div class="rowbtns"><button data-rask="${n}">Ask it again</button><button data-roff="${n}">Withdraw</button></div>
      </div>`).join("") : `<div class="card">Nothing reported. After answering a question, “Report a
@@ -9089,7 +9111,7 @@ function notesView(){
        <button id="note-print">Print them as a worksheet</button></div>` : ""}
    ${rows.length ? rows.map((x, n) => `
      <div class="card"><div class="src">${tex(x.where)}</div>
-       <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
+       <div class="stem" style="font-size:15px">${stemHtml(x.q)}</div>
        <div class="fb mynote">${noteLine(x.note)}</div>
        <div class="rowbtns"><button data-noff="${n}">Remove</button></div>
      </div>`).join("") : `<div class="card">No notes yet. After answering a question, “Leave
@@ -9120,7 +9142,7 @@ function shakyView(){
    ${rows.length?rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">?</span>
        <div class="src">${tex(r.where)}</div>
-       <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
+       <div class="stem" style="font-size:15px">${stemHtml(r.q)}</div>
      </div>`).join(""):`<div class="card">Nothing flagged. After a right answer, press
        “I guessed” when you could not have said why.</div>`}
    <div class="rowbtns"><button id="shaky-back">Back</button></div>`;
@@ -9183,7 +9205,7 @@ function calibView(){
    ${rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">!</span>
        <div class="src">${tex(r.where)}</div>
-       <div class="stem" style="font-size:15px">${tex(r.q.stem)}</div>
+       <div class="stem" style="font-size:15px">${stemHtml(r.q)}</div>
      </div>`).join("")}
    <div class="rowbtns">${recTotal()?'<button id="cal-which">Which course is this?</button>':""}<button id="cal-back">Back</button></div>`;
   const cw=document.getElementById("cal-which");
@@ -17304,6 +17326,316 @@ const EMBEDDED={
        }
       },
       {
+       "id": "anovatab",
+       "name": "Reading an ANOVA table",
+       "idea": "Every row of the table is the same three moves: df add up, SS add up, $MS=SS/df$, and $F$ is a row's $MS$ over the error $MS$. One missing cell is always recoverable from the others.",
+       "items": [
+        {
+         "id": "an-tab-f",
+         "kind": "num",
+         "stem": "The lecture's Brier scores: three forecast models over three weeks, analysed as a randomised complete block design. What is the $F$ statistic for the models?",
+         "answer": 13,
+         "tol": 0.005,
+         "src": "anova/blocking",
+         "tag": "compute",
+         "f": "$MS_{mod}=26/2=13$ and $MSE=4/4=1$, so $F=13/1=13$ against $F_{2,4;.95}=6.94$: reject (part2.tex:99). Answering $26$ divides the SUM of squares by $MSE$, skipping the step that puts each row on a per-df scale. Answering $2.79$ is the analysis with the weeks ignored: the residual becomes $24+4=28$ on 6 df, $MSE=4.67$, and the same signal is no longer significant.",
+         "unit": "",
+         "table": {
+          "head": [
+           "Source",
+           "df",
+           "SS",
+           "MS",
+           "$F$"
+          ],
+          "rows": [
+           [
+            "Models",
+            "2",
+            "26",
+            "13",
+            "?"
+           ],
+           [
+            "Weeks",
+            "2",
+            "24",
+            "12",
+            ""
+           ],
+           [
+            "Error",
+            "4",
+            "4",
+            "1",
+            ""
+           ],
+           [
+            "Total",
+            "8",
+            "54",
+            "",
+            ""
+           ]
+          ]
+         },
+         "traps": [
+          {
+           "v": 26.0,
+           "what": "SS over MSE, the df skipped",
+           "why": "Each row's MS is SS/df: 26/2 = 13."
+          },
+          {
+           "v": 2.785714,
+           "what": "the weeks ignored, error 28 on 6 df",
+           "why": "The weeks are in the model; their 24 leaves the error."
+          }
+         ]
+        },
+        {
+         "id": "an-tab-dfw",
+         "kind": "num",
+         "stem": "A one-way ANOVA table with one cell missing. How many observations were there in total, $N$?",
+         "answer": 24,
+         "tol": 0.5,
+         "src": "anova/Checkpoint 5(a)",
+         "tag": "compute",
+         "f": "The within-groups df are $N-k=20$ and the between-groups df are $k-1=3$, so $k=4$ and $N=24$. Equivalently the total row is $N-1=23$. Answering $23$ reads the total df as the sample size, forgetting the one df the grand mean spends. Answering $20$ is the within df, $N-k$.",
+         "unit": "",
+         "table": {
+          "head": [
+           "Source",
+           "df",
+           "SS",
+           "MS",
+           "$F$"
+          ],
+          "rows": [
+           [
+            "Between",
+            "3",
+            "18",
+            "6",
+            "3"
+           ],
+           [
+            "Within",
+            "20",
+            "40",
+            "2",
+            ""
+           ],
+           [
+            "Total",
+            "?",
+            "58",
+            "",
+            ""
+           ]
+          ]
+         },
+         "traps": [
+          {
+           "v": 23.0,
+           "what": "the total df N − 1, read as N",
+           "why": "The grand mean spends one df: N = 23 + 1."
+          },
+          {
+           "v": 20.0,
+           "what": "the within df N − k",
+           "why": "Within df is N − k; add k = 4 back."
+          }
+         ]
+        },
+        {
+         "id": "an-tab-ssb",
+         "kind": "num",
+         "stem": "A one-way ANOVA table with the between-groups sum of squares missing. What is $SSB$?",
+         "answer": 18,
+         "tol": 0.5,
+         "src": "anova/Checkpoint 5(a)",
+         "tag": "compute",
+         "f": "$MSW=40/20=2$, so $F=3$ means $MSB=3\\times2=6$, and $SSB=MSB\\times(k-1)=6\\times3=18$. The total row checks it: $18+40=58$. Answering $6$ stops at $MSB$ and never multiplies back by its 3 df. Answering $9$ multiplies $F$ by the df, skipping the error mean square.",
+         "unit": "",
+         "table": {
+          "head": [
+           "Source",
+           "df",
+           "SS",
+           "MS",
+           "$F$"
+          ],
+          "rows": [
+           [
+            "Between",
+            "3",
+            "?",
+            "",
+            "3"
+           ],
+           [
+            "Within",
+            "20",
+            "40",
+            "",
+            ""
+           ],
+           [
+            "Total",
+            "23",
+            "58",
+            "",
+            ""
+           ]
+          ]
+         },
+         "traps": [
+          {
+           "v": 6.0,
+           "what": "MSB, not multiplied back by its df",
+           "why": "SSB = MSB × (k − 1) = 6 × 3."
+          },
+          {
+           "v": 9.0,
+           "what": "F times the df, MSE skipped",
+           "why": "MSB = F × MSW = 3 × 2 first."
+          }
+         ]
+        },
+        {
+         "id": "an-tab-fint",
+         "kind": "num",
+         "stem": "A two-way layout, $a=3$ by $b=4$ with $r=2$ replicates per cell. What is the $F$ statistic for the interaction (2 dp)?",
+         "answer": 1.5,
+         "tol": 0.005,
+         "src": "anova/blocking",
+         "tag": "compute",
+         "f": "Pure error has $ab(r-1)=12$ df, so $MSE=24/12=2$; $MS_{int}=18/6=3$ and $F_{int}=3/2=1.50$ on $(6,12)$ df (part2.tex:105). That is below $F_{6,12;.95}\\approx3.00$, so additivity is not rejected. Answering $0.75$ divides the sums of squares, $18/24$, with the df left out. Answering $3.00$ uses $MSE=1$ as though the error had 24 df: the table's total is $abr-1=23$, and the error is what the other three rows leave.",
+         "unit": "",
+         "table": {
+          "head": [
+           "Source",
+           "df",
+           "SS",
+           "MS",
+           "$F$"
+          ],
+          "rows": [
+           [
+            "Treatments",
+            "2",
+            "30",
+            "15",
+            ""
+           ],
+           [
+            "Blocks",
+            "3",
+            "27",
+            "9",
+            ""
+           ],
+           [
+            "Interaction",
+            "6",
+            "18",
+            "3",
+            "?"
+           ],
+           [
+            "Error",
+            "12",
+            "24",
+            "2",
+            ""
+           ],
+           [
+            "Total",
+            "23",
+            "99",
+            "",
+            ""
+           ]
+          ]
+         },
+         "traps": [
+          {
+           "v": 0.75,
+           "what": "the SS ratio, df left out",
+           "why": "F is a ratio of MEAN squares: (18/6)/(24/12)."
+          },
+          {
+           "v": 3.0,
+           "what": "MSE on 24 df, the total misread",
+           "why": "Error df is ab(r − 1) = 12, what the other rows leave of 23."
+          }
+         ]
+        }
+       ],
+       "read": "An ANOVA table is bookkeeping with three rules. The **df** column adds up to\n$N-1$ and the **SS** column adds up to $SST$; the **MS** of a row is its SS over its df; and\neach **$F$** is a row's MS divided by the ERROR row's MS. So any one missing cell is\nrecoverable from the others, and the usual slips are all a skipped rule: dividing an SS\nwhere an MS belongs, reading the total df $N-1$ as $N$, or using the wrong error row —\nin a replicated two-way layout the error is pure within-cell error on $ab(r-1)$ df.",
+       "teach": [
+        {
+         "say": "An ANOVA table is the projection picture written as bookkeeping. Each row is one orthogonal piece of $Y-\\bar Y$: its df is the dimension of that piece and its SS is the squared length, so both columns ADD UP to the total row."
+        },
+        {
+         "say": "Three groups of five: between-groups $SS=20$ on $k-1=2$ df, within-groups $SS=24$ on $N-k=12$ df, and the total $44$ on $N-1=14$. Nothing new is computed in the total row; it is the check on the other two.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           20,
+           24
+          ],
+          "labels": [
+           "between",
+           "within"
+          ],
+          "caption": "the SS column: 20 + 24 = 44"
+         }
+        },
+        {
+         "say": "A sum of squares is not comparable across rows until it is put on a per-df scale. $MSB=20/2=10$ and $MSW=24/12=2$; only now does $F=MSB/MSW=5$ mean anything, against $F_{2,12;.95}\\approx3.89$.",
+         "fig": {
+          "kind": "bars",
+          "values": [
+           10,
+           2
+          ],
+          "labels": [
+           "MSB",
+           "MSW"
+          ],
+          "caption": "the MS column: SS / df"
+         }
+        },
+        {
+         "say": "So a table with one cell blank is a puzzle with one rule per column. Run the rules BACKWARDS when you have to: an $F$ and the error $MS$ give a row's $MS$, and its df turn that back into an SS.",
+         "ask": {
+          "q": "A table gives MSW = 2, F = 5 and 2 between-groups df. The between-groups SS is:",
+          "opts": [
+           "20",
+           "10",
+           "5"
+          ],
+          "correct": 0,
+          "why": "MSB = F × MSW = 10, then SS = MS × df = 20. Stopping at 10 is the MS, not the SS."
+         }
+        },
+        {
+         "say": "Which row is the ERROR row is the one judgement the table does not make for you. In a blocked design it is what is left after treatments AND blocks; with $r$ replicates per cell it is the within-cell spread on $ab(r-1)$ df, and only then can an interaction row be tested at all.",
+         "ask": {
+          "q": "With one observation per cell (r = 1), the interaction row's df equal:",
+          "opts": [
+           "the error df, so the two cannot be separated",
+           "zero",
+           "ab − 1"
+          ],
+          "correct": 0,
+          "why": "(a − 1)(b − 1) is exactly the r = 1 residual. The interaction and the error are the same subspace, so the additive analysis has to ASSUME no interaction."
+         }
+        }
+       ]
+      },
+      {
        "id": "kruskal",
        "name": "Kruskal–Wallis: one-way ANOVA on the ranks",
        "idea": "$H$ is SSB computed on the ranks and rescaled; under $H_0$ every assignment of ranks to groups is equally likely, so $H\\to\\chi^2_{k-1}$ in distribution whatever $F$ is.",
@@ -24129,7 +24461,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 178,
+   "item_count": 182,
    "authored_items": 21,
    "builds_on": [
     {
