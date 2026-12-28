@@ -890,6 +890,24 @@ function nullDeal(c){
   const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
   return [0,1,2].flatMap(t=>shuffle(nullItems(c).filter(q=>tier(q)===t)));
 }
+/* BACK TO THE DESIGN (2026-12-28): the reverse of Under the null. The LAW is given and the
+   learner picks the design whose sizes produce it; each wrong design is a df formula read
+   backwards (the df taken as the sizes, N-1 for N-k...). Options are designs, not laws, so
+   this drill is never typed and never joins the A/B bank. Dealt like Under the null. */
+function backItems(c){ return (c && c.backs) || []; }
+function backMissedLast(c){ return backItems(c).filter(q=>{ const it=S.items[q.id]; return !!it && it.seen>0 && it.lvl===0; }); }
+function backDeal(c){
+  const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
+  return [0,1,2].flatMap(t=>shuffle(backItems(c).filter(q=>tier(q)===t)));
+}
+function startBacks(){
+  const its=backDeal(C);
+  if(!its.length) return false;
+  startSession(its, "Back to the design",
+    "The law is given: pick the design whose sizes produce it under H₀. Work the df formula backwards — the df are never the sizes themselves.", false);
+  if(view.name==="session") render();
+  return true;
+}
 function startNulls(ver){
   const its=nullDeal(C); if(!its.length) return false;
   const v = ver==="a"||ver==="b" ? ver : nullVer();
@@ -5854,7 +5872,7 @@ function levelLine(c){
   return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
-  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[]);
+  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[]);
 }
 /* PROVENANCE, in the reader's words. "sourced" means every question cites a box in the
    user's own material; "authored" means someone wrote it for practice and the wrong
@@ -6217,6 +6235,7 @@ function home(){
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
      ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})${diagLastMissed(C).length?` · ${diagLastMissed(C).length} missed last time`:""}${diagLastUnfixed(C).length?` · ${diagLastUnfixed(C).length} not fixed`:""}</button>`:""}
      ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${backItems(C).length?`<button id="go-back" title="The law is given: pick the design whose sizes produce it">Back to the design (${backItems(C).length})${backMissedLast(C).length?` · ${backMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
@@ -6300,6 +6319,7 @@ function home(){
   { const gwd=document.getElementById("go-warrants"); if(gwd) gwd.onclick=()=>{ view=warrantsStart(); render(); }; }
   { const gsl=document.getElementById("go-slips"); if(gsl) gsl.onclick=()=>{ view=slipsStart(); render(); }; }
   { const gnl=document.getElementById("go-null"); if(gnl) gnl.onclick=()=>startNulls(); }
+  { const gbk=document.getElementById("go-back"); if(gbk) gbk.onclick=()=>startBacks(); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -28937,6 +28957,332 @@ const EMBEDDED={
       {
        "t": "$F_{4,25}$",
        "f": "That is the overall ANOVA $F$. One pair is one contrast: a $t$ (whose square is $F_{1,25}$)."
+      }
+     ],
+     "correct": 0
+    }
+   ],
+   "backs": [
+    {
+     "id": "bk-oneway",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{3,20}$. Which design gives EXACTLY that law?",
+     "src": "anova/null law, part2.tex:39",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "One-way ANOVA: $4$ groups, $N=24$ in all",
+       "f": "Correct. One-way ANOVA: $4$ groups, $N=24$ in all gives $F_{3,20}$: $k-1=3$ and $N-k=24-4=20$."
+      },
+      {
+       "t": "One-way ANOVA: $3$ groups, $N=20$ in all",
+       "f": "That design gives $F_{2,17}$, not $F_{3,20}$. The df are not the sizes: $k-1=3$ means $k=4$, and $N-k=20$ means $N=24$."
+      },
+      {
+       "t": "One-way ANOVA: $4$ groups, $N=21$ in all",
+       "f": "That design gives $F_{3,17}$, not $F_{3,20}$. $20$ is the ERROR df $N-k$, not $N-1$: $N=20+4$."
+      },
+      {
+       "t": "One-way ANOVA: $4$ groups, $N=20$ in all",
+       "f": "That design gives $F_{3,16}$, not $F_{3,20}$. $20$ is $N-k$, the error df. Each of the $4$ groups spent one df on its mean, so $N=24$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-rcbd",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{3,12}$. Which design gives EXACTLY that law?",
+     "src": "anova/null law, part2.tex:94",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "RCBD: $a=4$ treatments in $b=5$ blocks, one per cell",
+       "f": "Correct. RCBD: $a=4$ treatments in $b=5$ blocks, one per cell gives $F_{3,12}$: $a-1=3$ and $(a-1)(b-1)=3\\cdot4=12$."
+      },
+      {
+       "t": "RCBD: $a=3$ treatments in $b=12$ blocks, one per cell",
+       "f": "That design gives $F_{2,22}$, not $F_{3,12}$. The df are not the sizes: $a-1=3$ gives $a=4$, and $(a-1)(b-1)=12$ then gives $b=5$."
+      },
+      {
+       "t": "RCBD: $a=5$ treatments in $b=4$ blocks, one per cell",
+       "f": "That design gives $F_{4,12}$, not $F_{3,12}$. Treatments and blocks swapped: the numerator df is $a-1$, so $a=4$."
+      },
+      {
+       "t": "RCBD: $a=4$ treatments in $b=4$ blocks, one per cell",
+       "f": "That design gives $F_{3,9}$, not $F_{3,12}$. $12$ would be the one-way error $N-a$ for $16$ cells; the blocks take $b-1$ more, so the RCBD error is $(a-1)(b-1)$ and $b=5$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-interact",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{6,12}$. Which design gives EXACTLY that law?",
+     "src": "anova/null law, part2.tex:104",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Two-way with interaction: $3\\times4$, $r=2$ per cell (interaction $F$)",
+       "f": "Correct. Two-way with interaction: $3\\times4$, $r=2$ per cell (interaction $F$) gives $F_{6,12}$: $(a-1)(b-1)=2\\cdot3=6$ and pure error $ab(r-1)=12\\cdot1=12$."
+      },
+      {
+       "t": "Two-way with interaction: $3\\times5$, $r=2$ per cell (interaction $F$)",
+       "f": "That design gives $F_{8,15}$, not $F_{6,12}$. $6=(a-1)+(b-1)$ is the main-effects count. The interaction df is the PRODUCT $(a-1)(b-1)$."
+      },
+      {
+       "t": "Two-way with interaction: $3\\times4$, $r=3$ per cell (interaction $F$)",
+       "f": "That design gives $F_{6,24}$, not $F_{6,12}$. $12$ is the number of CELLS $ab$ here; pure error is $ab(r-1)$, so $r=2$, not $3$."
+      },
+      {
+       "t": "Two-way with interaction: $7\\times2$, $r=2$ per cell (interaction $F$)",
+       "f": "That design gives $F_{6,14}$, not $F_{6,12}$. The numerator matches, $(7-1)(2-1)=6$, but check BOTH df: pure error is $ab(r-1)=14$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-coef",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $t_{21}$. Which design gives EXACTLY that law?",
+     "src": "regression/null law, part3.tex:36",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Regression: intercept $+\\,3$ predictors, $n=25$ ($t$ for one coefficient)",
+       "f": "Correct. Regression: intercept $+\\,3$ predictors, $n=25$ ($t$ for one coefficient) gives $t_{21}$: $n-p=25-4=21$ with $p$ counting the intercept."
+      },
+      {
+       "t": "Regression: intercept $+\\,3$ predictors, $n=24$ ($t$ for one coefficient)",
+       "f": "That design gives $t_{20}$, not $t_{21}$. $n-3=21$ forgets the intercept: the residual df is $n-p$ with $p=4$ columns, so $n=25$."
+      },
+      {
+       "t": "Regression: intercept $+\\,3$ predictors, $n=22$ ($t$ for one coefficient)",
+       "f": "That design gives $t_{18}$, not $t_{21}$. $21=n-1$ is the one-sample $t$'s df. A regression's $s^2$ is on $n-p$."
+      },
+      {
+       "t": "Regression: intercept $+\\,3$ predictors, $n=21$ ($t$ for one coefficient)",
+       "f": "That design gives $t_{17}$, not $t_{21}$. The df is not $n$: every fitted column, the intercept included, costs one."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-partial",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{2,34}$. Which design gives EXACTLY that law?",
+     "src": "regression/null law, part3.tex:43",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=40$, testing $2$ of them $=0$",
+       "f": "Correct. Regression: intercept $+\\,5$ predictors, $n=40$, testing $2$ of them $=0$ gives $F_{2,34}$: $q=2$ and $n-p=40-6=34$."
+      },
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=38$, testing $2$ of them $=0$",
+       "f": "That design gives $F_{2,32}$, not $F_{2,34}$. $34$ is the FULL model's residual df $n-p$, not the reduced one's: $n=34+6$."
+      },
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=34$, testing $2$ of them $=0$",
+       "f": "That design gives $F_{2,28}$, not $F_{2,34}$. The denominator df is $n-p$, not $n$: six columns are fitted."
+      },
+      {
+       "t": "Regression: intercept $+\\,5$ predictors, $n=40$, testing $3$ of them $=0$",
+       "f": "That design gives $F_{3,34}$, not $F_{2,34}$. The numerator df is $q$, the number of coefficients TESTED: $q=2$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-gof",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $\\chi^2_{5}$. Which design gives EXACTLY that law?",
+     "src": "categorical/null law, part2.tex:121",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Goodness of fit: $6$ categories, law fully given",
+       "f": "Correct. Goodness of fit: $6$ categories, law fully given gives $\\chi^2_{5}$: $k-1=5$, the one constraint being $\\sum O_j=n$."
+      },
+      {
+       "t": "Goodness of fit: $5$ categories, law fully given",
+       "f": "That design gives $\\chi^2_{4}$, not $\\chi^2_{5}$. $5$ is $k-1$, not $k$: the counts add to $n$, so $6$ categories leave $5$ free."
+      },
+      {
+       "t": "Goodness of fit: $7$ categories, law fully given",
+       "f": "That design gives $\\chi^2_{6}$, not $\\chi^2_{5}$. With the law GIVEN nothing else is subtracted: $7$ cells leave $6$."
+      },
+      {
+       "t": "Goodness of fit: $6$ categories, $1$ parameter fitted by MLE",
+       "f": "That design gives $\\chi^2_{4}$, not $\\chi^2_{5}$. A parameter fitted from the data costs one more df: $6-1-1=4$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-gof-fit",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $\\chi^2_{5}$. Which design gives EXACTLY that law?",
+     "src": "categorical/null law, Categorical_Lecture.tex:266",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Goodness of fit: $8$ categories, $2$ parameters fitted by MLE",
+       "f": "Correct. Goodness of fit: $8$ categories, $2$ parameters fitted by MLE gives $\\chi^2_{5}$: $k-1-d=8-1-2=5$."
+      },
+      {
+       "t": "Goodness of fit: $7$ categories, $2$ parameters fitted by MLE",
+       "f": "That design gives $\\chi^2_{4}$, not $\\chi^2_{5}$. Both $\\mu$ and $\\sigma^2$ are fitted: $k-1-2=5$ needs $k=8$."
+      },
+      {
+       "t": "Goodness of fit: $8$ categories, $1$ parameter fitted by MLE",
+       "f": "That design gives $\\chi^2_{6}$, not $\\chi^2_{5}$. A normal fitted by MLE has TWO parameters, $\\mu$ and $\\sigma^2$: subtract both."
+      },
+      {
+       "t": "Goodness of fit: $6$ categories, $2$ parameters fitted by MLE",
+       "f": "That design gives $\\chi^2_{3}$, not $\\chi^2_{5}$. $5$ is the df that is LEFT, $k-1-d$; the cells must cover it plus the constraint plus two fits."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-rxc",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $\\chi^2_{6}$. Which design gives EXACTLY that law?",
+     "src": "categorical/null law, part2.tex:123",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Independence in an $3\\times4$ table",
+       "f": "Correct. Independence in an $3\\times4$ table gives $\\chi^2_{6}$: $(3-1)(4-1)=6$."
+      },
+      {
+       "t": "Independence in an $2\\times3$ table",
+       "f": "That design gives $\\chi^2_{2}$, not $\\chi^2_{6}$. $6$ is not the number of CELLS: the df is $(r-1)(c-1)$."
+      },
+      {
+       "t": "Independence in an $4\\times4$ table",
+       "f": "That design gives $\\chi^2_{9}$, not $\\chi^2_{6}$. $6=(r-1)+(c-1)$ counts the fitted margins. The df is what is LEFT, their PRODUCT."
+      },
+      {
+       "t": "Independence in an $2\\times4$ table",
+       "f": "That design gives $\\chi^2_{3}$, not $\\chi^2_{6}$. $r(c-1)$ fits only the column margin. Both margins are fitted: $(r-1)(c-1)$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-t9",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $t_{9}$. Which design gives EXACTLY that law?",
+     "src": "testing/null law, Checkpoint_Answers.tex:175",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Paired $t$: $10$ pairs",
+       "f": "Correct. Paired $t$: $10$ pairs gives $t_{9}$: a paired $t$ is a one-sample $t$ on the $10$ differences, $n-1=9$."
+      },
+      {
+       "t": "Pooled two-sample $t$: $n=5$, $m=5$",
+       "f": "That design gives $t_{8}$, not $t_{9}$. Ten observations, but a pooled $t$ spends one df on EACH mean: $n+m-2$."
+      },
+      {
+       "t": "Pooled two-sample $t$: $n=10$, $m=10$",
+       "f": "That design gives $t_{18}$, not $t_{9}$. Ten per group, pooled, is $n+m-2=18$. Pairing makes ten pairs ONE sample."
+      },
+      {
+       "t": "One-sample $t$: $n=9$",
+       "f": "That design gives $t_{8}$, not $t_{9}$. $9$ is $n-1$, not $n$: the mean is estimated, so $n=10$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-pooled",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $t_{14}$. Which design gives EXACTLY that law?",
+     "src": "testing/null law, part1.tex:250",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Pooled two-sample $t$: $n=7$, $m=9$",
+       "f": "Correct. Pooled two-sample $t$: $n=7$, $m=9$ gives $t_{14}$: $n+m-2=7+9-2=14$, given equal variances."
+      },
+      {
+       "t": "Pooled two-sample $t$: $n=7$, $m=7$",
+       "f": "That design gives $t_{12}$, not $t_{14}$. $n+m=14$ forgets that two means are estimated: $n+m-2$."
+      },
+      {
+       "t": "Paired $t$: $14$ pairs",
+       "f": "That design gives $t_{13}$, not $t_{14}$. Paired data are one sample: $14$ pairs give $t_{13}$."
+      },
+      {
+       "t": "Pooled two-sample $t$: $n=6$, $m=9$",
+       "f": "That design gives $t_{13}$, not $t_{14}$. Only TWO df are spent, one per sample mean: $n+m-2$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-expon",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $\\chi^2_{16}$. Which design gives EXACTLY that law?",
+     "src": "testing/null law, Checkpoint_Answers.tex:153",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$2\\lambda_0\\sum X_i$ from $n=8$ iid Exponentials, exactly",
+       "f": "Correct. $2\\lambda_0\\sum X_i$ from $n=8$ iid Exponentials, exactly gives $\\chi^2_{16}$: $2\\lambda_0T\\sim\\chi^2_{2n}$, and $2\\cdot8=16$."
+      },
+      {
+       "t": "$2\\lambda_0\\sum X_i$ from $n=16$ iid Exponentials, exactly",
+       "f": "That design gives $\\chi^2_{32}$, not $\\chi^2_{16}$. Each $2\\lambda_0X_i$ is $\\chi^2_2$, so the df is $2n$: $n=8$."
+      },
+      {
+       "t": "$2\\lambda_0\\sum X_i$ from $n=17$ iid Exponentials, exactly",
+       "f": "That design gives $\\chi^2_{34}$, not $\\chi^2_{16}$. Nothing is estimated, so no df is lost: $2n=16$."
+      },
+      {
+       "t": "$2\\lambda_0\\sum X_i$ from $n=9$ iid Exponentials, exactly",
+       "f": "That design gives $\\chi^2_{18}$, not $\\chi^2_{16}$. $2(n-1)=16$ subtracts a df that is never lost: $\\lambda_0$ is given, so $2n=16$ and $n=8$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "bk-f212",
+     "kind": "mcq",
+     "stem": "Under $H_0$ the statistic follows $F_{2,12}$. Which design gives EXACTLY that law?",
+     "src": "anova/null law, part2.tex:39",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "One-way ANOVA: $3$ groups, $N=15$ in all",
+       "f": "Correct. One-way ANOVA: $3$ groups, $N=15$ in all gives $F_{2,12}$: $k-1=2$ and $N-k=15-3=12$."
+      },
+      {
+       "t": "RCBD: $a=3$ treatments in $b=6$ blocks, one per cell",
+       "f": "That design gives $F_{2,10}$, not $F_{2,12}$. Blocks cost $b-1$ from the error: $(a-1)(b-1)=10$, not $12$."
+      },
+      {
+       "t": "One-way ANOVA: $3$ groups, $N=14$ in all",
+       "f": "That design gives $F_{2,11}$, not $F_{2,12}$. $N-k=11$: the error df is $N-k$, so $N=15$."
+      },
+      {
+       "t": "Two-way with interaction: $3\\times2$, $r=2$ per cell (interaction $F$)",
+       "f": "That design gives $F_{2,6}$, not $F_{2,12}$. With the interaction fitted only pure error is left: $ab(r-1)=6$."
       }
      ],
      "correct": 0
