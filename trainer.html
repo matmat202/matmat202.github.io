@@ -5607,7 +5607,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {}, keepPapers = S.papers || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5622,6 +5622,7 @@ function adoptMerged(merged){
   S.pairs = recallMerge(merged.pairs || {}, keepPairs);
   /* LOCAL ONLY like S.pairs: sync.py drops it, so the device's own marks must survive. */
   S.marks = reportMerge(merged.marks || {}, keepMarks);
+  S.papers = recallMerge(merged.papers || {}, keepPapers);   // local only too: the printed paper lives on this device
   save();
 }
 
@@ -6613,7 +6614,7 @@ function examsView(){
        ${examUnwrittenLine(x)}
        ${examBeliefs(x, open).length?`<p class="src beliefs" style="margin:6px 0 0">${(n=>n===1?"1 wrong answer you return to is":`${n} wrong answers you return to are`)(examBeliefs(x, open).length)}
          on this paper's questions.</p>`:""}
-       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button>${examBeliefs(x, open).length?`<button data-bx="${x.id}">Drill those first</button>`:""}${examUnwritten(x).stale.length?`<button data-wx="${x.id}">Write one out</button>`:""}<button data-px="${x.id}">Print a paper</button></div></div>`;
+       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button>${examBeliefs(x, open).length?`<button data-bx="${x.id}">Drill those first</button>`:""}${examUnwritten(x).stale.length?`<button data-wx="${x.id}">Write one out</button>`:""}<button data-px="${x.id}">Print a paper</button></div>${paperLine(x)}</div>`;
    }).join("")}
    <div class="rowbtns"><button id="back">Back</button></div>`;
   document.getElementById("back").onclick=()=>{view={name:"home"};render();};
@@ -6626,6 +6627,7 @@ function examsView(){
     startSession(missDrill(examBeliefs(x, open), revLen()), "Before " + x.name,
       "Each of these you have answered with the same wrong answer before, and this paper can set it. Read the explanation even when you get it right.", false);
   });
+  el.querySelectorAll("button[data-mx]").forEach(b=>b.onclick=()=>{ view={name:"papermark", x:b.dataset.mx, res:{}}; render(); });
   el.querySelectorAll("button[data-px]").forEach(b=>b.onclick=()=>{
     view=paperView(C.exams.find(e=>e.id===b.dataset.px)); render();
   });
@@ -6655,6 +6657,63 @@ function paperView(x){
     head: [`Time allowed: ${x.minutes} minutes. No slides, no notes; the reference sheet only if your exam allows one.`,
            composition(pl), `Score: ________ / ${items.length}`],
     paperOf: x.id};
+}
+/* MARK THE PAPER YOU PRINTED. A paper sat by hand used to leave no trace: the questions you
+   got wrong on it came back on no schedule. Pressing Print now keeps that paper's item ids
+   (S.papers, one per exam, LOCAL ONLY -- sync.py drops unknown keys, and adoptMerged keeps
+   it), and the exam card offers "Mark it" until it is marked. Marking is one tap per WRONG
+   or BLANK question, because a paper is mostly right and forty taps to say so is friction;
+   an unmarked row is right. Right and wrong go through grade() exactly as an on-screen
+   answer does, so a miss is due today and a right answer climbs the ladder. A blank is not
+   graded: no answer is not evidence either way. Not examHist: that history is of sittings
+   the app timed itself, and a hand-marked score is not one. */
+function paperKey(xid){ return histKey(C.id, xid); }
+function paperKeep(xid, items){ (S.papers = S.papers || {})[paperKey(xid)] = {ts: Date.now(), ids: items.map(q => q.id)}; save(); }
+function paperOf(x){
+  const r = (S.papers || {})[paperKey(x.id)]; if(!r || !r.ids) return null;
+  const pool = new Map(poolFor(x).map(q => [q.id, q]));
+  const items = r.ids.map(i => pool.get(i)).filter(Boolean);       // a question since removed drops out
+  return items.length ? {r, items} : null;
+}
+function paperLine(x){
+  const p = paperOf(x); if(!p) return "";
+  if(p.r.done) return `<p class="src paperline" style="margin:6px 0 0">Your printed paper: marked, ${esc(p.r.score || "")}.</p>`;
+  return `<p class="src paperline" style="margin:6px 0 0">You printed a paper (${esc(agoText(p.r.ts).replace("practised", "printed"))}). <button class="link" data-mx="${x.id}">Mark it</button></p>`;
+}
+function paperMarkView(){
+  const x = C.exams.find(e => e.id === view.x), p = x && paperOf(x);
+  if(!p){ view = {name: "exams"}; return render(); }
+  const res = view.res, N = p.items.length;
+  if(view.done){
+    const wrong = p.items.filter(q => res[q.id] === "w");
+    el.innerHTML = `<h1>${esc(x.name)} — your paper, marked</h1>
+      <p class="sub" id="pm-sum">${esc(p.r.score)}.</p>
+      <p class="src">${wrong.length ? `The ${wrong.length === 1 ? "one you got wrong is" : `${wrong.length} you got wrong are`} due again today; the right ones moved up the schedule.` : "Every answered question moved up the schedule."}</p>
+      <div class="rowbtns">${wrong.length ? `<button class="primary" id="pm-go">Practise the ${wrong.length} wrong now</button>` : ""}<button id="pm-back">Back to Practice exams</button></div>`;
+    const go = document.getElementById("pm-go");
+    if(go) go.onclick = () => startSession(wrong, "From your paper", "Each of these you got wrong on the paper you sat by hand. Read the explanation even when you get it right.", false);
+    document.getElementById("pm-back").onclick = () => { view = {name: "exams"}; render(); };
+    return;
+  }
+  const cnt = k => p.items.filter(q => res[q.id] === k).length;
+  el.innerHTML = `<h1>Mark your paper</h1>
+    <p class="sub">${esc(x.name)}, ${N} questions. Tap the ones you got <b>wrong</b> or left <b>blank</b>; the rest count as right. The key is on the paper's last page.</p>
+    <p class="src" id="pm-tally">Right ${N - cnt("w") - cnt("b")} · Wrong ${cnt("w")} · Blank ${cnt("b")}</p>
+    <div class="card"><ol class="pm-list" style="padding-left:0;list-style:none;margin:0">${p.items.map((q, k) => `<li class="pm-row" data-id="${esc(q.id)}" style="border-top:1px solid var(--line);padding:8px 0">
+      <div style="font-size:13px"><b>${k + 1}.</b> ${stemHtml(q)}</div>
+      <div class="rowbtns" style="margin-top:4px"><button data-pw="${esc(q.id)}" aria-pressed="${res[q.id] === "w"}"${res[q.id] === "w" ? ' class="primary"' : ""}>Wrong</button><button data-pb="${esc(q.id)}" aria-pressed="${res[q.id] === "b"}"${res[q.id] === "b" ? ' class="primary"' : ""}>Left blank</button></div></li>`).join("")}</ol></div>
+    <div class="rowbtns"><button class="primary" id="pm-save">Save these marks</button><button id="pm-back">Back</button></div>`;
+  const tog = (id, k) => { res[id] = res[id] === k ? undefined : k; const y = scrollY; render(); scrollTo(0, y); };
+  el.querySelectorAll("button[data-pw]").forEach(b => b.onclick = () => tog(b.dataset.pw, "w"));
+  el.querySelectorAll("button[data-pb]").forEach(b => b.onclick = () => tog(b.dataset.pb, "b"));
+  document.getElementById("pm-back").onclick = () => { view = {name: "exams"}; render(); };
+  document.getElementById("pm-save").onclick = () => {
+    for(const q of p.items){ const m = res[q.id]; if(m !== "b") grade(q.id, m !== "w"); }
+    const w = cnt("w"), b = cnt("b");
+    p.r.done = Date.now(); p.r.ts = p.r.done;
+    p.r.score = `${N - w - b} of ${N} right` + (b ? `, ${b} left blank` : "");
+    save(); view.done = true; render();
+  };
 }
 function examsInOrder(){
   const mine=examFor(C);
@@ -8320,7 +8379,7 @@ function worksheetView(){
   el.innerHTML = `<div class="rowbtns print-hide"><button id="ws-back">Back</button><button class="primary" id="ws-print">Print</button></div>
     ${view.paperOf ? `<p class="src print-hide" id="ws-again">Drawn fresh: <button class="link" id="ws-redraw">Draw a different paper</button></p>` : ""}
     <div id="worksheet">${worksheetHtml(wsTitle, wsItems, wsNotes(wsItems), view.head)}</div>`;
-  document.getElementById("ws-print").onclick = () => window.print();
+  document.getElementById("ws-print").onclick = () => { if(view.paperOf) paperKeep(view.paperOf, view.items); window.print(); };
   const rd = document.getElementById("ws-redraw");
   if(rd) rd.onclick = () => { const x = C.exams.find(e => e.id === view.paperOf); if(x){ view = paperView(x); render(); } };
   document.getElementById("ws-back").onclick = () => { view = view.back || {name: "home"}; render(); };
@@ -9686,6 +9745,7 @@ function renderView(){
   if(view.name==="shaky") return shakyView();
   if(view.name==="backup") return backupView();
   if(view.name==="worksheet") return worksheetView();
+  if(view.name==="papermark") return paperMarkView();
   if(view.name==="reports") return reportsView();
   if(view.name==="notes") return notesView();
   if(view.name==="marks") return marksView();
