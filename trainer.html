@@ -26343,6 +26343,177 @@ const EMBEDDED={
       ]
      },
      "cue": "independent, near-normal, equal spreads → the two-sample $t$ with pooled variance"
+    },
+    {
+     "id": "mx-choose-22",
+     "kind": "mcq",
+     "stem": "Ten subjects are each measured under both conditions; the table gives their ten differences. The question is whether the MEDIAN difference is zero, and the differences are far from symmetric: eight small positives and two large negatives. Which test?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The sign test",
+       "f": "Correct. It needs only that each difference is above or below zero with probability $\\tfrac12$ under $H_0$, so the long left tail costs it nothing: 8 of 10 are positive and the two-sided $p=2\\cdot56/1024\\approx0.11$."
+      },
+      {
+       "t": "The Wilcoxon signed-rank test",
+       "f": "Its null is that the differences are SYMMETRIC about zero. With two large negatives against eight small positives the asymmetry alone moves the ranks, so it no longer asks about the median."
+      },
+      {
+       "t": "The paired $t$ test",
+       "f": "It asks about the MEAN difference, and here the mean is $-0.69$ while the median is $+0.35$: two subjects drag the mean to the other side of zero from eight of the ten."
+      },
+      {
+       "t": "The Mann–Whitney rank-sum test",
+       "f": "Rank-sum compares two INDEPENDENT samples; these are the same subjects twice."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "testing"
+     ],
+     "table": {
+      "head": [
+       "subjects",
+       "differences"
+      ],
+      "rows": [
+       [
+        "1–4",
+        "0.3, 0.5, 0.2, 0.8"
+       ],
+       [
+        "5–8",
+        "0.4, 0.6, 0.1, −4.0"
+       ],
+       [
+        "9–10",
+        "−6.5, 0.7"
+       ]
+      ]
+     },
+     "cue": "paired, the question is the median difference, the differences clearly skewed → the sign test"
+    },
+    {
+     "id": "mx-choose-23",
+     "kind": "mcq",
+     "stem": "A county has $N=500$ farms whose total acreage, $60{,}000$, is known from the census. A simple random sample of five gives each farm's acres and harvest, in the table, and harvest looks roughly proportional to acres. Which estimator of the county's total harvest?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The ratio estimator, $\\tau_x\\,\\bar y/\\bar x$",
+       "f": "Correct. Harvest per acre is nearly constant ($y/x$ from 0.48 to 0.52), so estimate it, $r=\\bar y/\\bar x=50.8/100=0.508$, and scale by the KNOWN acreage: $0.508\\cdot60{,}000=30{,}480$. The known total corrects for the sample's farms being small: 100 acres on average against the county's 120."
+      },
+      {
+       "t": "The expansion estimator, $N\\bar y$",
+       "f": "Unbiased, but it ignores the census acreage: $500\\cdot50.8=25{,}400$, low because this sample happened to draw small farms. When $y$ is nearly proportional to a known $x$, the ratio estimator's variance is far smaller."
+      },
+      {
+       "t": "Stratify by farm size with Neyman allocation",
+       "f": "A good DESIGN, but it has to be chosen before sampling and needs the strata sizes; the five farms are already drawn, and the question is how to use what you know."
+      },
+      {
+       "t": "Regress harvest on acres and report the slope",
+       "f": "The slope estimates harvest per acre, not the county total; turning it into a total needs the known acreage, which is exactly what the ratio estimator does."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "sampling"
+     ],
+     "table": {
+      "head": [
+       "farm",
+       "acres $x$",
+       "harvest $y$"
+      ],
+      "rows": [
+       [
+        "1",
+        "80",
+        "41"
+       ],
+       [
+        "2",
+        "120",
+        "58"
+       ],
+       [
+        "3",
+        "150",
+        "77"
+       ],
+       [
+        "4",
+        "100",
+        "52"
+       ],
+       [
+        "5",
+        "50",
+        "26"
+       ]
+      ]
+     },
+     "cue": "$y$ roughly proportional to an auxiliary $x$ whose population total is known → the ratio estimator"
+    },
+    {
+     "id": "mx-choose-24",
+     "kind": "mcq",
+     "stem": "Fifteen response times (ms) are in the table, strongly right-skewed. You report their MEDIAN and want a standard error for it, without assuming a distribution. Which method?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The bootstrap: resample with replacement, recompute the median",
+       "f": "Correct. Draw 15 values with replacement from the 15, take the median, repeat a few thousand times; the SD of those medians estimates the SE. It needs no formula and no distributional assumption, only that the sample stands in for the population."
+      },
+      {
+       "t": "$s/\\sqrt n$",
+       "f": "That is the standard error of the MEAN. Here the mean is 394 and the median 290: the two long tail values drive $s$, and the median does not move with them."
+      },
+      {
+       "t": "The delta method",
+       "f": "The median is not a smooth function of a sample mean, and its asymptotic SE, $1/(2f(m)\\sqrt n)$, needs the density at the median, which you would have to estimate from 15 values."
+      },
+      {
+       "t": "A permutation test",
+       "f": "A permutation test gives a $p$-value for a null about group labels; there is one sample here, and the question is a standard error, not a test."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "toolkit"
+     ],
+     "table": {
+      "head": [
+       "subjects",
+       "ms"
+      ],
+      "rows": [
+       [
+        "1–4",
+        "210, 230, 245, 250"
+       ],
+       [
+        "5–8",
+        "260, 270, 280, 290"
+       ],
+       [
+        "9–12",
+        "300, 320, 350, 410"
+       ],
+       [
+        "13–15",
+        "520, 780, 1200"
+       ]
+      ]
+     },
+     "cue": "an SE for a statistic with no handy formula → the bootstrap: resample with replacement"
     }
    ],
    "exams": [
@@ -26382,7 +26553,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 52,
+     "questions": 55,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -26745,7 +26916,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 198,
+   "item_count": 201,
    "authored_items": 21,
    "builds_on": [
     {
