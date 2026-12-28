@@ -6613,7 +6613,7 @@ function examsView(){
        ${examUnwrittenLine(x)}
        ${examBeliefs(x, open).length?`<p class="src beliefs" style="margin:6px 0 0">${(n=>n===1?"1 wrong answer you return to is":`${n} wrong answers you return to are`)(examBeliefs(x, open).length)}
          on this paper's questions.</p>`:""}
-       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button>${examBeliefs(x, open).length?`<button data-bx="${x.id}">Drill those first</button>`:""}${examUnwritten(x).stale.length?`<button data-wx="${x.id}">Write one out</button>`:""}</div></div>`;
+       <div class="rowbtns"><button class="primary" data-x="${x.id}">Start · ${pl.total} questions · ${x.minutes} min</button>${examBeliefs(x, open).length?`<button data-bx="${x.id}">Drill those first</button>`:""}${examUnwritten(x).stale.length?`<button data-wx="${x.id}">Write one out</button>`:""}<button data-px="${x.id}">Print a paper</button></div></div>`;
    }).join("")}
    <div class="rowbtns"><button id="back">Back</button></div>`;
   document.getElementById("back").onclick=()=>{view={name:"home"};render();};
@@ -6626,6 +6626,9 @@ function examsView(){
     startSession(missDrill(examBeliefs(x, open), revLen()), "Before " + x.name,
       "Each of these you have answered with the same wrong answer before, and this paper can set it. Read the explanation even when you get it right.", false);
   });
+  el.querySelectorAll("button[data-px]").forEach(b=>b.onclick=()=>{
+    view=paperView(C.exams.find(e=>e.id===b.dataset.px)); render();
+  });
   el.querySelectorAll("button[data-x]").forEach(b=>b.onclick=()=>{
     const x=C.exams.find(e=>e.id===b.dataset.x);
     startSession(drawFor(x), x.name, "", true, "", "", x.minutes);
@@ -6637,6 +6640,22 @@ function examsView(){
    order, so the one exam they had told us about could sit third. The named one moves to
    the top and says why; the rest keep their order. Nothing named, or a name the course
    no longer has, leaves the list exactly as authored -- examFor() returns null then. */
+/* A PAPER TO SIT ON PAPER. The final is written by hand, against a clock, with no screen;
+   every practice exam here could only be sat on screen. "Print a paper" draws a fresh one by
+   the same plan the on-screen sitting uses (drawFor), so its weighting is the real one, and
+   hands it to the worksheet renderer, which already numbers stems, scrambles options by a
+   fixed hash and puts the key on its own last page. The drawn list lives on the VIEW, so a
+   re-render (text size, theme) keeps the same paper; only a new click from the exams view
+   draws another. Nothing is recorded: a paper marked by hand is not a measurement the app
+   saw, and examHist is kept to sittings it timed itself. */
+function paperView(x){
+  if(!x) return {name: "exams"};
+  const items = drawFor(x), pl = examPlan(x);
+  return {name: "worksheet", items, title: `${x.name} — practice paper`, back: {name: "exams"},
+    head: [`Time allowed: ${x.minutes} minutes. No slides, no notes; the reference sheet only if your exam allows one.`,
+           composition(pl), `Score: ________ / ${items.length}`],
+    paperOf: x.id};
+}
 function examsInOrder(){
   const mine=examFor(C);
   return mine ? [mine, ...C.exams.filter(x=>x!==mine)] : C.exams.slice();
@@ -8253,8 +8272,9 @@ const LET = "abcdefghijklmnopqrstuvwxyz";
 /* `notes` (id -> text) puts YOUR note for a question in the answer key, never beside the
    question: the key is on the last page, so a note is read after the attempt, the same rule
    the screen keeps. Optional, so worksheetHtml stays pure and every old caller is unchanged. */
-function worksheetHtml(title, items, notes){
+function worksheetHtml(title, items, notes, head){
   notes = notes || {};
+  const headHtml = (head || []).map(t => `<p class="src ws-head">${esc(t)}</p>`).join("");
   const qs = items.map((q, k) => {
     let body = "";
     if(q.kind === "mcq") body = `<ol type="a" class="ws-opts">${wsOpts(q).map(x => `<li>${tex(x.o.t)}</li>`).join("")}</ol>`;
@@ -8271,7 +8291,7 @@ function worksheetHtml(title, items, notes){
     else if(q.kind === "order"){ const o = wsOrder(q); a = q.steps.map((_, n) => LET[o.findIndex(x => x.n === n)].toUpperCase()).join(", ") + (q.note ? ` — ${tex(q.note)}` : ""); }
     return `<li value="${k + 1}">${a}${notes[q.id] ? `<div class="ws-note"><b>Your note:</b> “${esc(notes[q.id])}”</div>` : ""}</li>`;
   }).join("");
-  return `<h1 class="pd-title">${tex(title)}</h1><p class="src">${items.length} question${items.length === 1 ? "" : "s"}. The answers are on the last page.</p>${qs}
+  return `<h1 class="pd-title">${tex(title)}</h1><p class="src">${items.length} question${items.length === 1 ? "" : "s"}. The answers are on the last page.</p>${headHtml}${qs}
     <section class="pd-key ws-key"><h2>Answers</h2><ol>${key}</ol></section>`;
 }
 /* TWO SOURCES, ONE RENDERER. worksheetHtml(title, items) was already general -- it takes any
@@ -8298,8 +8318,11 @@ function worksheetView(){
   const wsTitle = set ? (view.title || "Worksheet") : `${hit.u.name} — ${hit.l.name}`;
   const wsItems = set || hit.l.items;
   el.innerHTML = `<div class="rowbtns print-hide"><button id="ws-back">Back</button><button class="primary" id="ws-print">Print</button></div>
-    <div id="worksheet">${worksheetHtml(wsTitle, wsItems, wsNotes(wsItems))}</div>`;
+    ${view.paperOf ? `<p class="src print-hide" id="ws-again">Drawn fresh: <button class="link" id="ws-redraw">Draw a different paper</button></p>` : ""}
+    <div id="worksheet">${worksheetHtml(wsTitle, wsItems, wsNotes(wsItems), view.head)}</div>`;
   document.getElementById("ws-print").onclick = () => window.print();
+  const rd = document.getElementById("ws-redraw");
+  if(rd) rd.onclick = () => { const x = C.exams.find(e => e.id === view.paperOf); if(x){ view = paperView(x); render(); } };
   document.getElementById("ws-back").onclick = () => { view = view.back || {name: "home"}; render(); };
 }
 /* TIME PER QUESTION. An exam has a clock, but until this its results said nothing about
