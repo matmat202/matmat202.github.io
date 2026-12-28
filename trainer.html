@@ -135,6 +135,10 @@ button.link{font:600 12px var(--f);background:none;border:0;color:var(--key);
   #print-deck{display:block}
   .tf-head:has(~ #print-deck){display:none}
   .pd-key{break-before:page}
+  /* HOW TO CHOOSE on paper: no drill buttons; covered, each method prints as a blank to fill. */
+  .howpair{display:none !important}
+  .howgrp{break-inside:avoid;page-break-inside:avoid}
+  button.link.howhide{color:transparent;display:inline-block;min-width:9em;border-bottom:1px solid #000}
   .ws-q{break-inside:avoid;page-break-inside:avoid;padding:8px 0 14px}
   #worksheet .ws-line{min-width:14em}
   .pd-slide{break-inside:avoid;page-break-inside:avoid;border-top:1px solid #999;padding:10px 0}
@@ -972,16 +976,24 @@ function chooseHowView(){
   for(const x of topSwaps(C, PAIRK)) (swaps[x.q.id]=swaps[x.q.id]||[]).push(x);
   const swapHtml=q=>(swaps[q.id]||[]).map(x=>{ const p=pairPartner(C, x.q, x.a);
     const pc=p && p.cue ? (cover && !shown.includes(p.id) ? cueParts(p.cue)[0] : p.cue) : "";
-    return `<span class="howswap">you picked ${tex(x.q.options[x.a].t)} here ${x.n}×${pc?` · its cue: ${tex(pc)}`:""}</span>`; }).join("");
+    return `<span class="howswap">you picked ${tex(x.q.options[x.a].t)} here ${x.n}×${pc?` · its cue: ${tex(pc)}`:""}${p?` <button class="link howpair" data-pair="${esc(x.q.id)} ${esc(p.id)}">Drill this pair</button>`:""}</span>`; }).join("");
   el.innerHTML=`<h1>How to choose</h1>
     <p class="sub">What in the question decides the method, for each of the ${its.length} "Which analysis?" questions, grouped by the unit the tool comes from.${miss.size?` Marked: the ${miss.size} you missed this drill.`:""}${nSeen?` Beside each, your record on it; <span id="howshakyn">${nShaky?`${nShaky} shaky (under half right) in red.`:"none shaky."}</span>`:""}</p>
-    <div class="rowbtns"><button id="howcover">${cover?"Show every method":"Cover the methods"}</button>${cover?`<span class="src" id="howcount">Revealed ${nOpen} of ${its.length}: say the method, then tap.</span>`:""}</div>
+    <div class="rowbtns"><button id="howcover">${cover?"Show every method":"Cover the methods"}</button><button id="howprint">${cover?"Print as a self-test":"Print the sheet"}</button>${cover?`<span class="src" id="howcount">Revealed ${nOpen} of ${its.length}: say the method, then tap.</span>`:""}</div>
     ${groups.map(g=>`<div class="card howgrp" data-u="${esc(g.u.id)}"><b>${tex(g.u.name)}</b>${grec(g)}<ul class="revisit">${
       g.qs.map(q=>`<li class="howcue${miss.has(q.id)?" howmiss":""}${shaky(q)?" howshaky":""}" data-q="${esc(q.id)}">${row(q)}${miss.has(q.id)?` <span class="src">· missed</span>`:""}${recHtml(q)}${swapHtml(q)}</li>`).join("")}</ul></div>`).join("")}
     <div class="rowbtns"><button class="primary" id="howback">${toRes?"Back to results":"Back to units"}</button></div>`;
   document.getElementById("howback").onclick=()=>{ view = toRes ? {name:"session"} : {name:"home"}; render(); };
   document.getElementById("howcover").onclick=()=>{ try{ localStorage.setItem(HOWCOVER, cover?"0":"1"); }catch(e){} view.shown=[]; render(); };
   el.querySelectorAll(".howhide").forEach(b=>b.onclick=()=>{ shown.push(b.dataset.q); render(); });
+  document.getElementById("howprint").onclick=()=>window.print();
+  /* DRILL THIS PAIR from the sheet: the swap, then its other side, side by side kept, the
+     same 2-item session the pairs results' "Redo this pair" starts. */
+  el.querySelectorAll("button.howpair").forEach(b=>b.onclick=()=>{
+    const [m, p]=b.dataset.pair.split(" "), two=[m, p].map(id=>C.mixed.find(q=>q.id===id)).filter(Boolean);
+    if(two.length!==2) return;
+    startSession(two, "Confusable pairs", "One pair from the sheet: the question you keep missing, then its other side.", false);
+    sess.pairSide={[p]: m}; });
 }
 /* THE A/B READOUT. Two versions are only worth having if the user can see which one
    works for them, so every finished drill banks {drills, right, n} under its version --
