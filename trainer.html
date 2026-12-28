@@ -19285,8 +19285,8 @@ const EMBEDDED={
            "f": "Perpendicular means $u\\cdot v=0$ exactly."
           },
           {
-           "t": "One of them has a negative entry",
-           "f": "Necessary (some product must be negative) but not the conclusion asked for: $(1,-1)\\cdot(1,1)=0$ has a negative entry and is not obtuse. The sign of the dot product is about the angle."
+           "t": "Both of them have a negative entry",
+           "f": "Not forced: $(1,0)\\cdot(-3,0)=-3$ and $u$ has no negative entry. Some product $u_iv_i$ must be negative, so at least ONE vector has a negative entry, but rotating both vectors keeps $u\\cdot v$ and moves the signs of the entries anywhere. The sign of the dot product is about the angle."
           },
           {
            "t": "$|u||v|=3$",
@@ -19421,7 +19421,97 @@ const EMBEDDED={
         {
          "say": "The one trap: divide by $a\\cdot a$, not by $|a|$. Dividing by $|a|$ gives the right answer only when $a$ already has length 1, which is why it survives in examples and fails in exams."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A got the cosine from the law of cosines. This version starts from one picture instead: the SHADOW that $b$ casts on the line through $a$, with the light straight overhead."
+         },
+         {
+          "say": "Drop a perpendicular from the tip of $b$ to the line. The shadow's signed length is $s=|b|\\cos\\theta$: positive when $b$ leans along $a$, NEGATIVE when it leans away and the shadow falls behind the origin.",
+          "fig": {
+           "kind": "plane",
+           "show": [
+            "proj"
+           ],
+           "R": 3,
+           "vecs": [
+            [
+             2.5,
+             0.5,
+             "a"
+            ],
+            [
+             -1,
+             2,
+             "b"
+            ]
+           ],
+           "caption": "an obtuse pair: the green shadow points backwards along a"
+          }
+         },
+         {
+          "say": "Measure the shadow with the unit vector $\\hat a=a/|a|$. Dotting with a unit vector READS the shadow, so the dot product is a length times a shadow, nothing more.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "â · b = |â||b| cos θ = |b| cos θ = s",
+            "a · b = |a| (â · b)",
+            "      = |a| · s",
+            "a·b = (length of a) × (signed shadow of b)"
+           ],
+           "caption": "the dot product, read as a shadow"
+          },
+          "steps": 4
+         },
+         {
+          "say": "The projection is the shadow laid along $\\hat a$: length $s$, direction $\\hat a$. Each factor brings one $|a|$ to the bottom, and that is why the formula divides by $a\\cdot a$ and not by $|a|$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "proj_a b = s · â",
+            "         = (a·b / |a|) · (a / |a|)",
+            "         = (a·b / |a|²) a",
+            "         = (a·b / a·a) a"
+           ],
+           "caption": "two |a|'s, one from s and one from â"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Worked: $b=(3,4)$ onto $a=(1,2)$. Here $a\\cdot b=11$ and $|a|=\\sqrt5$, so the shadow is $s=11/\\sqrt5\\approx4.92$ and the projection is $\\frac{11}{5}(1,2)=(2.2,\\,4.4)$.",
+          "ask": {
+           "q": "What is the FIRST coordinate of that projection?",
+           "opts": [
+            "2.2",
+            "4.92",
+            "0.44"
+           ],
+           "correct": 0,
+           "why": "s·â = (11/√5)·(1,2)/√5 = (11/5)(1,2), first coordinate 2.2. 4.92 is the shadow's LENGTH s, not a coordinate; 0.44 divides by b·b = 25, the wrong vector."
+          }
+         },
+         {
+          "say": "Now the sign. Turn the whole picture: lengths and the angle stay put, so the dot product does too, while the entries change sign freely. $(3,1)\\cdot(-1,1)=-2$; turned $90°$ they are $(-1,3)\\cdot(-1,-1)=-2$, and every entry of the second is now negative.",
+          "ask": {
+           "q": "u·v = −3 for nonzero u, v. Which MUST be true?",
+           "opts": [
+            "the angle between them is more than 90°",
+            "both u and v have a negative entry"
+           ],
+           "correct": 0,
+           "why": "Only the angle survives a rotation. (1,0)·(−3,0) = −3 and u has no negative entry, so 'both' fails; the shadow of v on u points backwards, and that is exactly cos θ < 0."
+          }
+         },
+         {
+          "say": "So $a\\cdot b$ is a length times a signed shadow. The sign is the shadow's direction, the size is how much of $b$ lies along $a$, and the projection is that shadow with its length and direction written out, one $|a|$ for each."
+         }
+        ],
+        "names": [
+         "via the law of cosines",
+         "via the shadow"
+        ]
+       }
       },
       {
        "id": "rref",
