@@ -15517,7 +15517,109 @@ const EMBEDDED={
           "why": "Order is all H sees: passing the largest swaps ranks N − 1 and N between two groups, which moves both mean ranks. Growing without passing anyone changes nothing."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A builds $H$ as SSB on the ranks over a known yardstick. This version never writes the constant $12/(N(N+1))$: it runs the ordinary one-way ANOVA on the ranks and reads $H$ off its $R^2$."
+         },
+         {
+          "say": "Replace every value by its rank and split the sum of squares as usual. The twist: the total is not data. Ranks $1,\\dots,N$ have the same spread in every sample, so only the split between SSB and SSW can move.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "ranks 1 … N:  SST = N(N²−1)/12",
+            "N = 9:  SST = 60, every time",
+            "SSB + SSW = 60"
+           ],
+           "caption": "the yardstick A had to state is just SST"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So $H$ is the share of rank variation that lies between groups, scaled by $N-1$. Ranks $\\{1,2,4\\},\\{3,5,6\\},\\{7,8,9\\}$: SSB is $48.67$ of $60$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "H = (N − 1) · SSB / SST = (N − 1) · R²",
+            "R² = 48.67 / 60 = 0.811",
+            "H = 8 × 0.811 = 6.49"
+           ],
+           "caption": "Kruskal–Wallis is R² on the ranks"
+          },
+          "ask": {
+           "q": "Rank the data, then compute the usual one-way F on the ranks. As test statistics, F and H:",
+           "opts": [
+            "order every relabelling the same way",
+            "can rank two relabellings in opposite orders"
+           ],
+           "correct": 0,
+           "why": "SST is fixed, so F = (R²/(k−1)) / ((1−R²)/(N−k)) is an increasing function of R², and so of H. Same statistic, different table."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Same statistic, three tables. The exact permutation null counts the 1680 ways to hand out the labels; $\\chi^2_2$ is its large-sample limit; the $F$ table pretends ranks are normal.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0107,
+            0.039,
+            0.0067
+           ],
+           "labels": [
+            "exact shuffle",
+            "χ² on H",
+            "F table on ranks"
+           ],
+           "caption": "p for H = 6.49, three groups of three"
+          }
+         },
+         {
+          "say": "With two groups the R² of ranks is a squared correlation with one 0/1 label, so $H$ is the Wilcoxon rank-sum $z$, squared. Ranks $\\{1,2,4,5\\}$ against $\\{3,6,7,8\\}$:",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "W = 12,  E W = 18,  Var W = 12",
+            "z = −6 / √12 = −1.732",
+            "z² = 3.00 = H"
+           ],
+           "caption": "Kruskal–Wallis generalises Wilcoxon"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Ties come free. Midranks shrink SST below $N(N^2-1)/12$, and the R² form simply divides by the SST you actually have — which is exactly the tie correction A has to bolt on.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "midranks: SST = 138.5, not 143",
+            "uncorrected H = 8.12",
+            "(N − 1) · SSB / SST = 8.38 = corrected"
+           ],
+           "caption": "twelve values, three tied blocks"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A gets $H$ from SSB and a stated constant, then justifies the null by permutation. This version gets it as $R^2$ of an ordinary ANOVA on ranks, so the two-group case and the ties fall out of the same formula.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: SSB(ranks) × 12 / (N(N+1))",
+            "B: (N − 1) × R²(ranks)",
+            "same H, ties and Wilcoxon included"
+           ],
+           "caption": "two roads to one test"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the rank yardstick",
+         "via R² of the ranks"
+        ]
+       }
       },
       {
        "id": "fpower",
