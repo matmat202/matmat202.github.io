@@ -26033,6 +26033,145 @@ const EMBEDDED={
       ]
      },
      "cue": "the effect of one factor depends on the level of another → two-way ANOVA with an interaction term"
+    },
+    {
+     "id": "mx-choose-16",
+     "kind": "mcq",
+     "stem": "Six judges each rate the same three wines on a 1–10 scale. Some judges are far more lenient than others, and the ratings are ordinal, not measurements. Which test of 'no difference between the wines' is the better default?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The Friedman test",
+       "f": "Correct. Each judge is a BLOCK that sees every wine, so rank within each judge: that removes the leniency and asks only for order. The rank sums are $8,10,18$, and $Q=\\frac{12}{nk(k+1)}\\sum R_j^2-3n(k+1)=\\frac{12}{72}\\cdot488-72=9.33$ on $k-1=2$ df."
+      },
+      {
+       "t": "Kruskal–Wallis",
+       "f": "It ranks all eighteen ratings together as if they came from eighteen different judges; a lenient judge's 9 then outranks a strict judge's best, and the blocking is thrown away."
+      },
+      {
+       "t": "A randomized-block ANOVA $F$",
+       "f": "The design is right, but the $F$ treats a step from 4 to 5 as the same size as one from 8 to 9, and with six judges there is no CLT to rescue a normality the ordinal scale does not have."
+      },
+      {
+       "t": "One-way ANOVA $F$",
+       "f": "It ignores the judges entirely, so their leniency lands in the error term — the largest source of spread here, and none of it is about the wines."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "anova"
+     ],
+     "table": {
+      "head": [
+       "judge",
+       "A",
+       "B",
+       "C"
+      ],
+      "rows": [
+       [
+        "1",
+        "3",
+        "5",
+        "8"
+       ],
+       [
+        "2",
+        "6",
+        "7",
+        "9"
+       ],
+       [
+        "3",
+        "2",
+        "4",
+        "5"
+       ],
+       [
+        "4",
+        "7",
+        "6",
+        "9"
+       ],
+       [
+        "5",
+        "4",
+        "6",
+        "7"
+       ],
+       [
+        "6",
+        "5",
+        "4",
+        "8"
+       ]
+      ]
+     },
+     "cue": "every block sees every treatment, ordinal or small $n$ → the Friedman test"
+    },
+    {
+     "id": "mx-choose-17",
+     "kind": "mcq",
+     "stem": "Four diets, one-way $F$ rejects. Only AFTER looking at the means do you decide to compare the average of diets A and B with the average of C and D. Which procedure keeps the stated error rate for a contrast chosen this way?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Scheffé's method",
+       "f": "Correct. A contrast picked after seeing the data could have been ANY contrast, so the protection has to hold over all of them at once; Scheffé's bound $\\sqrt{(k-1)F_{k-1,N-k,\\alpha}}$ does exactly that, and it is the one method that agrees with the $F$ test it follows."
+      },
+      {
+       "t": "Tukey's HSD",
+       "f": "Tukey covers the PAIRWISE differences; $(\\mu_A+\\mu_B)/2-(\\mu_C+\\mu_D)/2$ is a contrast that is not a pair, so it lies outside Tukey's family."
+      },
+      {
+       "t": "Bonferroni over the contrasts you tested",
+       "f": "You tested one — but the one you tested was chosen from all the contrasts you might have looked at, and that number is not finite. Bonferroni needs the family counted in advance."
+      },
+      {
+       "t": "A single $t$ test at $\\alpha=0.05$",
+       "f": "That rate holds for a contrast fixed BEFORE the data; choosing the largest-looking one after the fact is data snooping, and its real error rate is far above 0.05."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "anova"
+     ],
+     "cue": "a contrast chosen AFTER looking at the means → Scheffé's method"
+    },
+    {
+     "id": "mx-choose-18",
+     "kind": "mcq",
+     "stem": "You model 150 component lifetimes as Weibull with shape $k$ and scale $\\lambda$, both unknown, and want to test $H_0:k=1$ (exponential lifetimes). No exact test is to hand, and $n$ is large. Which test?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The generalized likelihood ratio test, $-2\\log\\Lambda$ against $\\chi^2_1$",
+       "f": "Correct. Maximise the likelihood under $H_0$ (over $\\lambda$ alone) and under the full model (over $k$ and $\\lambda$); Wilks says $-2\\log\\Lambda\\to\\chi^2$ with df the number of parameters $H_0$ fixes, here $2-1=1$. The nuisance $\\lambda$ is handled by maximising it out on both sides."
+      },
+      {
+       "t": "The Neyman–Pearson most powerful test",
+       "f": "The lemma is for a SIMPLE null against a SIMPLE alternative; here both are composite, and $\\lambda$ is an unknown nuisance on both sides."
+      },
+      {
+       "t": "Pearson's $\\chi^2$ goodness of fit on binned lifetimes",
+       "f": "It works, but binning throws away the exact lifetimes, the bins are arbitrary, and it tests exponentiality against EVERY departure instead of the Weibull one you have in mind, at a cost in power."
+      },
+      {
+       "t": "A $t$ test that the mean lifetime equals its exponential value",
+       "f": "The exponential's mean is $\\lambda$, itself unknown, so there is no value to test against; and a mean cannot see the shape parameter the question is about."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "testing"
+     ],
+     "cue": "nested composite hypotheses, $n$ large, no exact test → the generalized likelihood ratio test (Wilks)"
     }
    ],
    "exams": [
@@ -26072,7 +26211,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 46,
+     "questions": 49,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -26435,7 +26574,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 192,
+   "item_count": 195,
    "authored_items": 21,
    "builds_on": [
     {
