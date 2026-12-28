@@ -236,6 +236,12 @@ button:disabled{opacity:.55;cursor:default}
 .fb{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:12px 0 0;
   font-size:14.5px;color:var(--ink-2)}
 .fb.right{border-color:var(--go)} .fb.wrong{border-color:var(--no)}
+/* The formula field (expr items): wide enough for sigma^2(2+h11+h22-2h12) at 390px, and its
+   read-back line turns to the miss colour only when Check refused an unreadable formula. */
+input[type=text].exprin{width:calc(100% - 96px);max-width:420px}
+#exprsee{min-height:1.6em;margin-top:8px}
+.exprkeys{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.exprkey{min-width:44px;min-height:40px;padding:4px 10px} #exprsee.exprbad{color:var(--no)}
 /* Q.E.D. A correct answer's working closes with the tombstone, flush right. */
 .fb.right::after{content:"\220E";display:block;width:fit-content;margin:4px 0 0 auto;
   color:var(--go);font-size:15px;line-height:1}
@@ -5065,7 +5071,7 @@ function whyAsk(q,a){
   sess.whyAt=sess.i; sess.whyDone=false; sess.whyText="";
   if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
     b.disabled=true; if(+b.dataset.n===a) b.classList.add("picked"); });
-  else if(q.kind==="num"){ const i=document.getElementById("numin"), g=document.getElementById("numgo"); if(i) i.disabled=true; if(g) g.disabled=true; }
+  else if(q.kind==="num"||q.kind==="expr"){ const i=document.getElementById("numin"), g=document.getElementById("numgo"); if(i) i.disabled=true; if(g) g.disabled=true; }
   else { el.querySelectorAll(".opt[data-s]").forEach(b=>b.disabled=true);
          for(const id of ["ordergo","orderundo"]){ const g=document.getElementById(id); if(g) g.disabled=true; } }
   document.getElementById("fb").innerHTML=
@@ -5997,7 +6003,7 @@ function missSlide(c, q, a){
   if(!l) return null;
   const deck = lessonDeckFor(c, u, l) || [];
   if(!deck.length) return null;
-  const why = q.kind === "mcq" ? ((q.options || [])[a] || {}).f : q.kind === "num" ? q.f : q.note;
+  const why = q.kind === "mcq" ? ((q.options || [])[a] || {}).f : q.kind === "num" || q.kind === "expr" ? q.f : q.note;
   /* The feedback's words count double: the stem is shared by every option, the feedback
      is the one sentence about THIS mistake ("that is the CI for the MEAN response"). */
   const stem = missWords(q.stem), wf = missWords(why || ""), want = new Set([...stem, ...wf]);
@@ -6761,8 +6767,8 @@ function answerSecond(q,a){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
       if(n===q.correct) b.classList.add("right"); else if(n===a) b.classList.add("wrong"); });
-  } else if(q.kind==="num"){
-    f=(ok?"":`The answer is ${q.answer}. ${slipLine(q, a)}`)+q.f;
+  } else if(q.kind==="num"||q.kind==="expr"){
+    f=(ok?"":`The answer is ${ansShow(q)}. ${slipLine(q, a)}`)+q.f;
     document.getElementById("numgo").disabled=true; document.getElementById("numin").disabled=true;
   } else {
     f=(q.note||"")+(ok?"":" Order: "+q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "));
@@ -6793,6 +6799,14 @@ function sessionView(){
   } else if(q.kind==="num"){
     body=`<div><input type="text" id="numin" inputmode="decimal" autocomplete="off"
             aria-label="your answer"> <button class="primary" id="numgo">Check</button></div>`;
+  } else if(q.kind==="expr"){
+    /* autocapitalize off: a phone keyboard's capital first letter would turn sigma into
+       Sigma, which the case fold reads back only when it is unambiguous. */
+    body=`<div><input type="text" id="numin" class="exprin" autocomplete="off" autocapitalize="off" spellcheck="false"
+            aria-label="your formula" placeholder="your formula"> <button class="primary" id="numgo">Check</button></div>
+          <div class="exprkeys" role="group" aria-label="insert a symbol">${exprKeys(q).map(([ins, lab]) =>
+            `<button type="button" class="exprkey" data-ins="${esc(ins)}" aria-label="insert ${esc(ins)}">${tex(lab)}</button>`).join("")}</div>
+          <p class="src" id="exprsee" aria-live="polite">Symbols: ${tex(exprSyms(q))}. Write it as you would by hand; it is graded by value, so any equivalent form is right.</p>`;
   } else if(q.kind==="order"){
     body=`<ol class="chosen" id="chosen"></ol>
           <div id="bank">${(sess.shuf||(sess.shuf=shuffle(q.steps.map((s,n)=>({s,n})))))
@@ -6812,7 +6826,7 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${tex(q.stem)}</div>
       ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${body}
-      ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
       ${q.kind==="mcq"&&!covered?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
@@ -6849,6 +6863,31 @@ function sessionView(){
        skipped straight past the feedback. The note and report fields stop theirs the same way. */
     document.getElementById("numin").addEventListener("keydown",e=>{if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); go(); }});
     document.getElementById("numin").focus();
+  }
+  if(q.kind==="expr"){
+    const inp=document.getElementById("numin"), see=document.getElementById("exprsee"), base=see.innerHTML;
+    /* A typo is not a wrong answer: an unreadable formula is refused with the reason and
+       the field stays live, so nothing is graded until it parses. */
+    const go=()=>{ const v=inp.value, why=exprWhyNot(q, v);
+      if(why){ see.innerHTML=`<b>Not read yet:</b> ${esc(why)}.`; see.classList.add("exprbad"); inp.focus(); return; }
+      answer(q, v); };
+    inp.addEventListener("input",()=>{ const v=inp.value; see.classList.remove("exprbad");
+      if(!v.trim()){ see.innerHTML=base; return; }
+      const why=exprWhyNot(q, v);
+      see.innerHTML = why ? `Reading: ${esc(why)}` : `Reads as: ${tex(exprShow(q, v))}`; });
+    document.getElementById("numgo").onclick=go;
+    /* TAP TO INSERT: a phone keypad hides ^ and the brackets two layers down, and σ not at
+       all. Each key inserts at the caret and refires the read-back; pointerdown is cancelled
+       so the field keeps focus and the soft keyboard does not drop and reappear per tap. */
+    el.querySelectorAll(".exprkey").forEach(b=>{
+      b.addEventListener("pointerdown",e=>e.preventDefault());
+      b.onclick=()=>{ const t=b.dataset.ins, a=inp.selectionStart??inp.value.length, z=inp.selectionEnd??a;
+        inp.value=inp.value.slice(0,a)+t+inp.value.slice(z);
+        const c=a+t.length-(t.endsWith("()")?1:0); inp.focus(); inp.setSelectionRange(c,c);
+        inp.dispatchEvent(new Event("input")); };
+    });
+    inp.addEventListener("keydown",e=>{if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); go(); }});
+    inp.focus();
   }
   if(q.kind==="order"){
     sess.pick=sess.pick||[];
@@ -6932,6 +6971,157 @@ function orderDetail(q,a){
   }
   return {placed, n, firstWrong};
 }
+/* TYPE THE FORMULA: the fourth item kind, "expr" (2026-12-28). It exists for the review's
+   "Not on the sheet, so be ready to do it" list (part3.tex:131) and nothing else: a formula
+   the reference sheet PRINTS is never asked as recall (the sheet drill teaches when to reach
+   for one), but E[SSE] via the trace, or E[X1X2 | T] by counting, is work nobody will print,
+   and a multiple choice over four formulas lets the learner RECOGNISE the one they could not
+   have written. Picking a rebuilt step is what order does; producing the result is this.
+   GRADING IS BY VALUE, NOT BY SPELLING. The typed expression and the item's key are both
+   evaluated at seeded random points of the item's own variables (each over the range it
+   declares, so a correlation stays in (-1,1) and n stays above p), and they agree or they
+   do not. So sigma^2(n-p), (n-p)σ², n*sigma^2 - p*sigma^2 are all the same answer, which no
+   string normaliser could promise; a key undefined at a draw (a log of a negative) skips that
+   draw rather than grading it. Four agreeing points are required, eight are taken.
+   PRECEDENCE: juxtaposition binds TIGHTER than * and /, the way the formulas are written by
+   hand: t(t-1)/n(n-1) is t(t-1) over n(n-1), and 1/2n is 1/(2n). Typing it explicitly with
+   * means the textbook rule, (a/b)*c. The live preview under the field draws what was READ,
+   as a stacked fraction, so a precedence the learner did not mean is visible before Check. */
+const EXPR_FN = {sqrt: Math.sqrt, exp: Math.exp, log: Math.log, ln: Math.log};
+const EXPR_UNI = [[/[−–]/g, "-"], [/[×·⋅∙]/g, "*"], [/÷/g, "/"],
+  [/²/g, "^2"], [/³/g, "^3"], [/√/g, "sqrt"], [/\*\*/g, "^"],
+  [/σ/g, "sigma"], [/ρ/g, "rho"], [/λ/g, "lambda"], [/θ/g, "theta"], [/μ/g, "mu"],
+  [/_\{([^}]*)\}/g, "$1"], [/_/g, ""], [/\\/g, ""]];
+class ExprErr extends Error {}
+function exprLex(src, names){
+  let s = String(src == null ? "" : src);
+  for(const [r, t] of EXPR_UNI) s = s.replace(r, t);
+  const words = [...names, ...Object.keys(EXPR_FN)].sort((a, b) => b.length - a.length);
+  const out = []; let i = 0;
+  while(i < s.length){
+    const c = s[i];
+    if(/\s/.test(c)){ i++; continue; }
+    const m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+    if(m){ out.push({t: "n", v: parseFloat(m[1])}); i += m[1].length; continue; }
+    if("+-*/^".includes(c)){ out.push({t: c}); i++; continue; }
+    if("([{".includes(c)){ out.push({t: "("}); i++; continue; }
+    if(")]}".includes(c)){ out.push({t: ")"}); i++; continue; }
+    if(/[A-Za-z]/.test(c)){
+      /* exact first, so S_x and s_x can both be variables; a case-folded match is taken only
+         when it is the ONLY longest one, since guessing between two would grade a symbol
+         nobody typed */
+      let w = words.find(w => s.startsWith(w, i));
+      if(!w){ const f = words.filter(w => s.slice(i, i + w.length).toLowerCase() === w.toLowerCase());
+              const top = f.filter(x => x.length === (f[0] || "").length);
+              if(top.length === 1) w = top[0]; }
+      if(!w) throw new ExprErr(`“${/^[A-Za-z]+/.exec(s.slice(i))[0]}” is not one of this question's symbols (${names.join(", ")})`);
+      out.push({t: w in EXPR_FN ? "f" : "v", v: w}); i += w.length; continue;
+    }
+    throw new ExprErr(`“${c}” is not something this field reads`);
+  }
+  return out;
+}
+function exprParse(src, names){
+  const tk = exprLex(src, names); let i = 0;
+  if(!tk.length) throw new ExprErr("type an expression");
+  const peek = () => tk[i] || {t: "end"};
+  const eat = (t) => { if(peek().t !== t) throw new ExprErr(t === ")" ? "a bracket is left open" : `expected ${t}`); i++; };
+  const starts = (t) => t === "n" || t === "v" || t === "f" || t === "(";
+  function sum(){ let a = prod(); while(peek().t === "+" || peek().t === "-"){ const k = tk[i++].t; a = {k, a, b: prod()}; } return a; }
+  function prod(){ let a = jux(); while(peek().t === "*" || peek().t === "/"){ const k = tk[i++].t; a = {k, a, b: jux()}; } return a; }
+  function jux(){ let a = un(); while(starts(peek().t)) a = {k: "*", a, b: pow(), imp: true}; return a; }
+  function un(){ if(peek().t === "-"){ i++; return {k: "neg", a: un()}; } if(peek().t === "+"){ i++; return un(); } return pow(); }
+  function pow(){ const a = atom(); if(peek().t === "^"){ i++; return {k: "^", a, b: un()}; } return a; }
+  function paren(){ eat("("); const e = sum(); eat(")"); return e; }
+  function atom(){
+    const t = peek();
+    if(t.t === "n"){ i++; return {k: "n", v: t.v}; }
+    if(t.t === "v"){ i++; return {k: "v", v: t.v}; }
+    if(t.t === "f"){ i++; return {k: "f", f: t.v, a: peek().t === "(" ? paren() : atom()}; }
+    if(t.t === "("){ return {k: "()", a: paren()}; }
+    throw new ExprErr(t.t === "end" ? "the expression stops early" : `“${t.t}” has nothing before it`);
+  }
+  const e = sum();
+  if(i < tk.length) throw new ExprErr(tk[i].t === ")" ? "a closing bracket has no opening one" : "something is left over at the end");
+  return e;
+}
+function exprEval(e, env){
+  switch(e.k){
+    case "n": return e.v;
+    case "v": return env[e.v];
+    case "()": return exprEval(e.a, env);
+    case "neg": return -exprEval(e.a, env);
+    case "+": return exprEval(e.a, env) + exprEval(e.b, env);
+    case "-": return exprEval(e.a, env) - exprEval(e.b, env);
+    case "*": return exprEval(e.a, env) * exprEval(e.b, env);
+    case "/": return exprEval(e.a, env) / exprEval(e.b, env);
+    case "^": return Math.pow(exprEval(e.a, env), exprEval(e.b, env));
+    case "f": return EXPR_FN[e.f](exprEval(e.a, env));
+  }
+  return NaN;
+}
+/* What was READ, drawn with the page's own maths: a stacked fraction for every /, so the
+   precedence the parser chose is the one on screen. */
+function exprTeX(e, vt){
+  const T = (x) => exprTeX(x, vt), bare = (x) => x.k === "()" ? x.a : x;
+  const sumy = (x) => x.k === "+" || x.k === "-" || x.k === "neg";
+  switch(e.k){
+    case "n": return String(e.v);
+    case "v": return vt[e.v] || e.v;
+    case "()": return e.a.k === "/" ? T(e.a) : "(" + T(e.a) + ")";
+    case "neg": return "-" + (sumy(e.a) ? "(" + T(e.a) + ")" : T(e.a));
+    case "+": return T(e.a) + "+" + T(e.b);
+    case "-": return T(e.a) + "-" + (e.b.k === "+" || e.b.k === "-" ? "(" + T(e.b) + ")" : T(e.b));
+    case "*": { const f = (x) => sumy(x) ? "(" + T(x) + ")" : T(x);
+      return f(e.a) + (e.b.k === "n" ? "\\cdot " : "\\,") + f(e.b); }
+    case "/": return "\\frac{" + T(bare(e.a)) + "}{" + T(bare(e.b)) + "}";
+    case "^": { const b = e.a.k === "v" || e.a.k === "n" || e.a.k === "()" ? T(e.a) : "(" + T(e.a) + ")";
+      return b + "^{" + T(bare(e.b)) + "}"; }
+    case "f": return e.f === "sqrt" ? "\\sqrt{" + T(bare(e.a)) + "}" : "\\" + e.f + "(" + T(bare(e.a)) + ")";
+  }
+  return "";
+}
+function exprNames(q){ return (q.vars || []).map(v => v.n); }
+/* null when unreadable, so a caller can refuse to grade a typo rather than mark it wrong */
+function exprRead(q, s){ try { return exprParse(s, exprNames(q)); } catch(e){ if(e instanceof ExprErr) return null; throw e; } }
+function exprWhyNot(q, s){ try { exprParse(s, exprNames(q)); return ""; } catch(e){ if(e instanceof ExprErr) return e.message; throw e; } }
+function exprSame(q, a, b){
+  if(!a || !b) return false;
+  let seed = 20261228, ok = 0;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  for(let k = 0; k < 40 && ok < 8; k++){
+    const env = {}; for(const v of q.vars || []) env[v.n] = v.lo + (v.hi - v.lo) * rnd();
+    const y = exprEval(b, env); if(!isFinite(y)) continue;
+    const x = exprEval(a, env);
+    if(!isFinite(x) || Math.abs(x - y) > 1e-7 * Math.max(1, Math.abs(y))) return false;
+    ok++;
+  }
+  return ok >= 4;
+}
+function exprRight(q, s){ return exprSame(q, exprRead(q, s), exprRead(q, q.answer)); }
+/* An expr item's own traps are formulas the course names ("forgetting tr H = p gives nσ²"),
+   matched by value the same way, so a rearranged trap is still caught. */
+function exprSlip(q, s){
+  if(q.kind !== "expr" || exprRight(q, s)) return null;
+  const a = exprRead(q, s); if(!a) return null;
+  for(const [i, tr] of (q.traps || []).entries()) if(exprSame(q, a, exprRead(q, tr.v))) return {what: tr.what, why: tr.why, trap: i};
+  return null;
+}
+function exprVarTeX(q){ const o = {}; for(const v of q.vars || []) o[v.n] = v.tex || v.n; return o; }
+/* A formula as the page shows it: the key, a trap, or what the learner typed. Text that does
+   not parse is shown dollar-free (tex() escapes it), so typed input can never open a maths span. */
+/* The key as shown: an expr item's drawn formula, a num item's number as before. Every
+   "The answer is" site goes through this, so neither kind can print the other's form. */
+function ansShow(q){ return q.kind==="expr" ? exprShow(q, q.answer) : String(q.answer); }
+/* The insert row: the item's own symbols first (multi-letter ones are what is slow to type),
+   then the operators a phone keypad buries. sqrt() leaves the caret inside its brackets. */
+function exprKeys(q){
+  return [...(q.vars || []).map(v => [v.n, "$" + (v.tex || v.n) + "$"]),
+          ["^", "x^y"], ["^2", "x²"], ["(", "("], [")", ")"], ["/", "/"], ["sqrt()", "√"]];
+}
+function exprSyms(q){ return (q.vars || []).map(v => "$" + (v.tex || v.n) + "$ as " + v.n).join(", "); }
+function exprShow(q, s){ const e = exprRead(q, s); return e ? "$" + exprTeX(e, exprVarTeX(q)) + "$" : String(s).replace(/\$/g, ""); }
 /* NAME THE SLIP ON A WRONG NUMBER. A numeric miss used to say only "The answer is 1.897",
    which leaves the reader to discover that their 3.6 was the VARIANCE -- the commonest way
    to be wrong here is a right method with one standard slip at the end. So when the typed
@@ -7003,6 +7193,8 @@ function againLine(n, id){
      One you return to is a belief, not a slip &mdash; it is on "What you keep missing".</div>`;
 }
 function slipLine(q, a){
+  /* the typed formula is not echoed raw: it is drawn as READ, which is the version graded */
+  if(q.kind==="expr"){ const x = exprSlip(q, a); return x ? `Yours, ${exprShow(q, a)}, is ${x.what}. ${x.why} ` : ""; }
   const s = numSlip(q, a);
   return s ? `Your ${a} is ${s.what}. ${s.why} ` : "";
 }
@@ -7010,6 +7202,7 @@ function isRight(q,a){
   if(q.kind==="mcq") return a===q.correct;
   if(q.kind==="num") return isFinite(a) && Math.abs(a-q.answer)<=q.tol;
   if(q.kind==="order") return a.every((v,n)=>v===n);
+  if(q.kind==="expr") return exprRight(q, a);
   return false;
 }
 /* CROSS OUT AN OPTION, the way one works a paper exam: strike a distractor through before
@@ -7103,8 +7296,8 @@ function answer(q,a){
      returned-to belief an mcq option records -- keyed 't'+index so it can never collide
      with an option index, and only for a TRAP: a generic transform guess (the square, the
      wrong sign) is numSlip's inference, not the course's, and records nothing. */
-  if(!ok && q.kind==="num"){
-    const sl=numSlip(q, a);
+  if(!ok && (q.kind==="num"||q.kind==="expr")){
+    const sl=q.kind==="expr" ? exprSlip(q, a) : numSlip(q, a);
     if(sl && Number.isInteger(sl.trap)){
       const it=S.items[q.id]; it.miss = it.miss || {};
       const k="t"+sl.trap; it.miss[k] = (it.miss[k]||0) + 1; missN=it.miss[k]; save();
@@ -7162,11 +7355,11 @@ function answer(q,a){
       if(n===q.correct) b.classList.add("right");
       else if(n===a) b.classList.add("wrong");
     });
-  } else if(q.kind==="num"){
+  } else if(q.kind==="num"||q.kind==="expr"){
     // No "Not quite" here: the banner above already says "Not this one." The two
     // together read as a stutter, which is the sort of thing that makes feedback
     // feel generated rather than written.
-    f=(ok?"":`The answer is ${q.answer}. ${slipLine(q, a)}`)+q.f;
+    f=(ok?"":`The answer is ${ansShow(q)}. ${slipLine(q, a)}`)+q.f;
     document.getElementById("numgo").disabled=true;
     document.getElementById("numin").disabled=true;
   } else {
@@ -7720,7 +7913,7 @@ function worksheetHtml(title, items, notes){
   const qs = items.map((q, k) => {
     let body = "";
     if(q.kind === "mcq") body = `<ol type="a" class="ws-opts">${wsOpts(q).map(x => `<li>${tex(x.o.t)}</li>`).join("")}</ol>`;
-    else if(q.kind === "num") body = `<p class="ws-blank">Answer: <span class="ws-line"></span></p>`;
+    else if(q.kind === "num" || q.kind === "expr") body = `<p class="ws-blank">Answer: <span class="ws-line"></span></p>`;
     else if(q.kind === "order") body = `<p class="src">Put these in order:</p><ol type="a" class="ws-opts">${wsOrder(q).map(o => `<li>${tex(o.s)}</li>`).join("")}</ol>
         <p class="ws-blank">Order: <span class="ws-line"></span></p>`;
     return `<section class="ws-q"><p class="ws-stem"><b>${k + 1}.</b> ${tex(q.stem)}</p>${body}</section>`;
@@ -7729,6 +7922,7 @@ function worksheetHtml(title, items, notes){
     let a = "";
     if(q.kind === "mcq") a = `(${LET[wsOpts(q).findIndex(x => x.n === q.correct)]}) ${tex(q.options[q.correct].t)} — ${tex(q.options[q.correct].f || "")}`;
     else if(q.kind === "num") a = `${esc(String(q.answer))} — ${tex(q.f || "")}`;
+    else if(q.kind === "expr") a = `${tex(ansShow(q))} — ${tex(q.f || "")}`;
     else if(q.kind === "order"){ const o = wsOrder(q); a = q.steps.map((_, n) => LET[o.findIndex(x => x.n === n)].toUpperCase()).join(", ") + (q.note ? ` — ${tex(q.note)}` : ""); }
     return `<li value="${k + 1}">${a}${notes[q.id] ? `<div class="ws-note"><b>Your note:</b> “${esc(notes[q.id])}”</div>` : ""}</li>`;
   }).join("");
@@ -8097,7 +8291,7 @@ function resultsView(){
        <div class="stem" style="font-size:15px">${tex(x.q.stem)}</div>
        <div class="fb ${x.ok?"right":"wrong"}">${x.ok?"<b>Right.</b> ":"<b>Missed.</b> "}${
          tex(x.q.kind==="mcq" ? x.q.options[x.a].f
-            : x.q.kind==="num" ? (x.ok?"":`The answer is ${x.q.answer}. ${slipLine(x.q, x.a)}`)+x.q.f
+            : x.q.kind==="num"||x.q.kind==="expr" ? (x.ok?"":`The answer is ${ansShow(x.q)}. ${slipLine(x.q, x.a)}`)+x.q.f
             : (x.q.note||"")+" Order: "+x.q.steps.map((s,i)=>`${i+1}. ${s}`).join("  "))}</div>
        ${x.ok?"":againLine(x.missN)}
        ${sess.exam?returnLine(x.q.id, "rl-"+k):""}
@@ -8541,7 +8735,7 @@ function missRows(){
         const o=r.q.why.options[+m[1]];
         rows.push({q:r.q, c:r.c, where:r.where, n:k, count, opt:o?{t:o.t, f:o.f, at:r.q.why.step}:null, warrant:true});
       }
-    } else if(r.q.kind==="num"){
+    } else if(r.q.kind==="num"||r.q.kind==="expr"){
       /* 't'+index keys from answer(); a key whose trap the content no longer has drops
          out at the opt filter below, as a stale option index does. */
       for(const [k,count] of Object.entries(it.miss)){
@@ -8580,8 +8774,8 @@ function missView(){
        ${r.broke?`<div class="fb wrong"><b>Your order broke at step ${r.opt.at+1}.</b> This belongs there: ${tex(r.opt.step)}</div>`
        :r.warrant?`<div class="fb wrong"><b>You justified step ${r.opt.at+1} with:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
        <div class="fb right"><b>What licenses it:</b> ${tex(r.q.why.options[r.q.why.answer].t)}</div>`
-       :r.trap?`<div class="fb wrong"><b>You typed ${esc(String(r.opt.v))}:</b> ${tex(r.opt.what)}. ${tex(r.opt.why)}</div>
-       <div class="fb right"><b>The answer:</b> ${esc(String(r.q.answer))}</div>`
+       :r.trap?`<div class="fb wrong"><b>You typed ${r.q.kind==="expr"?tex(exprShow(r.q, r.opt.v)):esc(String(r.opt.v))}:</b> ${tex(r.opt.what)}. ${tex(r.opt.why)}</div>
+       <div class="fb right"><b>The answer:</b> ${tex(ansShow(r.q))}</div>`
        :`<div class="fb wrong"><b>You chose:</b> ${tex(r.opt.t)}<br><br>${tex(r.opt.f)}</div>
        <div class="fb right"><b>The answer:</b> ${tex(r.q.options[r.q.correct].t)}</div>`}
        ${noteOf(r.q.id)?`<p class="src mynote">${noteLine(noteOf(r.q.id))}</p>`:""}
@@ -10998,6 +11192,58 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "sm-product-expr",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. The product estimator $\\hat Y_P=\\bar y\\,\\bar x/\\bar X$. Linearise it about $(\\bar X,\\bar Y)$; to first order $\\operatorname{Var}\\hat Y_P=\\frac{1-f}{n}\\times$ WHAT? Write it in $S_y$, $S_x$, $R=\\bar Y/\\bar X$ and $\\rho$.",
+         "answer": "Sy^2+2*R*rho*Sx*Sy+R^2*Sx^2",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "$\\hat Y_P\\approx\\bar Y+(\\bar y-\\bar Y)+R(\\bar x-\\bar X)$, so the variance is that of $\\bar y+R\\bar x$: $S_y^2+2R\\rho S_xS_y+R^2S_x^2$, over $n$ with the FPC. The cross term enters with a PLUS, where the ratio estimator's $(\\bar y-\\bar Y)-R(\\bar x-\\bar X)$ had a minus. Dropping the $2$ forgets that $\\operatorname{Var}(A+B)$ counts the covariance twice; dropping the cross term treats $\\bar x$ and $\\bar y$ as independent.",
+         "vars": [
+          {
+           "n": "Sy",
+           "tex": "S_y",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "Sx",
+           "tex": "S_x",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "R",
+           "tex": "R",
+           "lo": 0.2,
+           "hi": 4
+          },
+          {
+           "n": "rho",
+           "tex": "\\rho",
+           "lo": -0.95,
+           "hi": 0.95
+          }
+         ],
+         "traps": [
+          {
+           "v": "Sy^2-2*R*rho*Sx*Sy+R^2*Sx^2",
+           "what": "the RATIO estimator's variance",
+           "why": "$\\bar x$ multiplies here, so it enters with $+R$, not $-R$."
+          },
+          {
+           "v": "Sy^2+R*rho*Sx*Sy+R^2*Sx^2",
+           "what": "the cross term without its 2",
+           "why": "$\\operatorname{Var}(A+B)=\\operatorname{Var}A+\\operatorname{Var}B+2\\operatorname{Cov}(A,B)$."
+          },
+          {
+           "v": "Sy^2+R^2*Sx^2",
+           "what": "the cross term dropped",
+           "why": "$\\bar x$ and $\\bar y$ come from one sample, so they covary through $\\rho$."
+          }
+         ]
+        },
+        {
          "id": "sm-ratio-reg",
          "kind": "mcq",
          "stem": "To first order, when is the ratio estimator exactly as good as the regression estimator $\\bar y+B(\\bar X-\\bar x)$?",
@@ -12200,6 +12446,41 @@ const EMBEDDED={
              "why": "Bernoulli positions hold one success each: count without replacement, n(n − 1)."
             }
            ]
+          }
+         ]
+        },
+        {
+         "id": "es-bern-cond-expr",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. Bernoulli$(p)$, $n$ observations, $T=\\sum X_i$. $X_1X_2$ is unbiased for $p^2$. By COUNTING, write $E[X_1X_2\\mid T=t]$ in terms of $t$ and $n$ — which Lehmann–Scheffé makes the UMVUE of $p^2$.",
+         "answer": "t*(t-1)/(n*(n-1))",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "Given $T=t$ the ones sit on a uniformly random $t$-subset of the $n$ positions, so $E[X_1X_2\\mid t]=P(\\text{positions 1 and 2 both chosen})=C(n-2,t-2)/C(n,t)=\\frac{t(t-1)}{n(n-1)}$. $t(t-1)/n^2$ is the Poisson answer, which counts WITH replacement; $t^2/n^2=\\bar X^2$ is the plug-in, biased up by $p(1-p)/n$.",
+         "vars": [
+          {
+           "n": "t",
+           "tex": "t",
+           "lo": 2,
+           "hi": 10
+          },
+          {
+           "n": "n",
+           "tex": "n",
+           "lo": 11,
+           "hi": 30
+          }
+         ],
+         "traps": [
+          {
+           "v": "t*(t-1)/n^2",
+           "what": "the Poisson answer",
+           "why": "A Bernoulli position holds at most one of the ones, so the second draw is from $n-1$."
+          },
+          {
+           "v": "t^2/n^2",
+           "what": "the plug-in $\\bar X^2$",
+           "why": "Squaring an unbiased estimator does not give an unbiased estimator of the square."
           }
          ]
         },
@@ -20115,6 +20396,99 @@ const EMBEDDED={
            ]
           }
          ]
+        },
+        {
+         "id": "re-sse-expr",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. $Y=X\\beta+\\varepsilon$ with $\\operatorname{Cov}\\varepsilon=\\sigma^2I$ and $X$ an $n\\times p$ matrix of full rank. The sheet prints $E[Y^\\top AY]=\\operatorname{tr}(A\\Sigma)+\\mu^\\top A\\mu$; applying it is yours. Write $E[SSE]=E\\,\\|(I-H)Y\\|^2$ in terms of $n$, $p$ and $\\sigma$.",
+         "answer": "sigma^2*(n-p)",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "With $A=I-H$: $\\operatorname{tr}(A\\sigma^2I)=\\sigma^2(n-\\operatorname{tr}H)=\\sigma^2(n-p)$, and $\\mu^\\top(I-H)\\mu=0$ because $\\mu=X\\beta$ lies in Col($X$), which $I-H$ kills. $n\\sigma^2$ forgets the $p$ directions the fit spent; $p\\sigma^2$ is the OTHER piece, $E\\|H\\varepsilon\\|^2$; $(n-p)\\sigma$ has the standard deviation where the trace gives a variance.",
+         "vars": [
+          {
+           "n": "sigma",
+           "tex": "\\sigma",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "n",
+           "tex": "n",
+           "lo": 20,
+           "hi": 60
+          },
+          {
+           "n": "p",
+           "tex": "p",
+           "lo": 2,
+           "hi": 8
+          }
+         ],
+         "traps": [
+          {
+           "v": "n*sigma^2",
+           "what": "the trace of $I$ alone",
+           "why": "$\\operatorname{tr}(I-H)=n-p$: the fit spent $p$ directions."
+          },
+          {
+           "v": "p*sigma^2",
+           "what": "$E\\|H\\varepsilon\\|^2$, the fitted piece",
+           "why": "$I-H$, not $H$, is the residual projection."
+          },
+          {
+           "v": "(n-p)*sigma",
+           "what": "the right count on the wrong scale",
+           "why": "The trace of $A\\Sigma$ carries $\\sigma^2$, a variance."
+          }
+         ]
+        },
+        {
+         "id": "re-sse-omitted",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. The truth is $\\mu=X\\beta+Z\\gamma$, but you fit $X$ alone ($n\\times p$, full rank); $\\operatorname{Cov}\\varepsilon=\\sigma^2I$. Call $D=\\|(I-H)Z\\gamma\\|^2$. Write $E[SSE]$ for this fit in terms of $n$, $p$, $\\sigma$ and $D$ — the review's question is which part of $\\mu$ SURVIVES $I-H$.",
+         "answer": "sigma^2*(n-p)+D",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "$E[Y^\\top(I-H)Y]=\\sigma^2\\operatorname{tr}(I-H)+\\mu^\\top(I-H)\\mu=\\sigma^2(n-p)+\\|(I-H)Z\\gamma\\|^2$: $X\\beta$ is killed, the part of $Z\\gamma$ outside Col($X$) is not. So $s^2$ is biased UP by $D/(n-p)$ under omission. Answering $\\sigma^2(n-p)$ is the correct-model answer, dropping the $\\mu^\\top A\\mu$ term the sheet itself prints; $\\sigma^2(n-p)-D$ has the bias the wrong way — a quadratic form in a projection cannot be negative.",
+         "vars": [
+          {
+           "n": "sigma",
+           "tex": "\\sigma",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "n",
+           "tex": "n",
+           "lo": 20,
+           "hi": 60
+          },
+          {
+           "n": "p",
+           "tex": "p",
+           "lo": 2,
+           "hi": 8
+          },
+          {
+           "n": "D",
+           "tex": "D",
+           "lo": 0.5,
+           "hi": 20
+          }
+         ],
+         "traps": [
+          {
+           "v": "sigma^2*(n-p)",
+           "what": "the correct-model answer",
+           "why": "$\\mu^\\top(I-H)\\mu$ is zero only when $\\mu$ lies in Col($X$), and here it does not."
+          },
+          {
+           "v": "sigma^2*(n-p)-D",
+           "what": "the bias with the wrong sign",
+           "why": "$\\mu^\\top(I-H)\\mu=\\|(I-H)\\mu\\|^2\\ge0$."
+          }
+         ]
         }
        ],
        "teach": [
@@ -20733,6 +21107,58 @@ const EMBEDDED={
              "why": "x₁ = 1 sits BELOW x̄ = 4, so the slope term is negative."
             }
            ]
+          }
+         ]
+        },
+        {
+         "id": "re-pred-diff-var",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. One OLS fit, two NEW responses at rows $x_0$ and $x_1$, each with its own independent noise of variance $\\sigma^2$. Write $h_{00}=x_0^\\top(X^\\top X)^{-1}x_0$, and $h_{11}$, $h_{01}$ the same way. What is $\\operatorname{Var}((Y_0-\\hat\\mu_0)-(Y_1-\\hat\\mu_1))$, the variance of the DIFFERENCE of the two prediction errors?",
+         "answer": "sigma^2*(2+h00+h11-2*h01)",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "Each error is new noise minus estimation error, $Y_k-\\hat\\mu_k=\\varepsilon_k-x_k^\\top(\\hat\\beta-\\beta)$, so the difference is $(\\varepsilon_0-\\varepsilon_1)-(x_0-x_1)^\\top(\\hat\\beta-\\beta)$, two independent pieces: $2\\sigma^2$ from the new noises, and $\\sigma^2(x_0-x_1)^\\top(X^\\top X)^{-1}(x_0-x_1)=\\sigma^2(h_{00}+h_{11}-2h_{01})$ from the SHARED $\\hat\\beta$. Total $\\sigma^2(2+h_{00}+h_{11}-2h_{01})$. Dropping the $-2h_{01}$ treats the two errors as independent; dropping the $2$ forgets the new noise and gives the variance for a difference of two fitted MEANS; $+2h_{01}$ adds a covariance that a difference subtracts.",
+         "vars": [
+          {
+           "n": "sigma",
+           "tex": "\\sigma",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "h00",
+           "tex": "h_{00}",
+           "lo": 0.05,
+           "hi": 0.5
+          },
+          {
+           "n": "h11",
+           "tex": "h_{11}",
+           "lo": 0.05,
+           "hi": 0.5
+          },
+          {
+           "n": "h01",
+           "tex": "h_{01}",
+           "lo": -0.2,
+           "hi": 0.2
+          }
+         ],
+         "traps": [
+          {
+           "v": "sigma^2*(2+h00+h11)",
+           "what": "the errors treated as independent",
+           "why": "They share $\\hat\\beta$, so they covary by $\\sigma^2h_{01}$, which a difference subtracts twice."
+          },
+          {
+           "v": "sigma^2*(h00+h11-2*h01)",
+           "what": "the difference of two fitted means",
+           "why": "A new response brings its own noise: $2\\sigma^2$ of it."
+          },
+          {
+           "v": "sigma^2*(2+h00+h11+2*h01)",
+           "what": "the shared covariance with the wrong sign",
+           "why": "$\\operatorname{Var}(A-B)=\\operatorname{Var}A+\\operatorname{Var}B-2\\operatorname{Cov}(A,B)$."
           }
          ]
         }
@@ -23046,7 +23472,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 155,
+   "item_count": 160,
    "authored_items": 21,
    "builds_on": [
     {
