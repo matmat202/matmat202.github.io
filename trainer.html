@@ -891,9 +891,47 @@ function chooseMissCard(){
   const unitLine = sess.choose.ver==="b" && u.length
     ? `<p class="src" id="unittally">Unit named first: ${uk} of ${u.length} right.</p>` : "";
   const other = sess.choose.ver==="b" ? "Try it with the options shown" : "Try it unit first";
+  chooseRecord();
   return `<div class="card" id="choosemiss"><b>Method choices</b>${unitLine}${rows.length
     ? `<ul class="revisit">${rows.join("")}</ul>` : `<p class="src">Every method chosen right.</p>`}
+    ${swapsLine()}${abLine()}
     <div class="rowbtns"><button id="chooseswap">${other}</button></div></div>`;
+}
+/* THE A/B READOUT. Two versions are only worth having if the user can see which one
+   works for them, so every finished drill banks {drills, right, n} under its version --
+   first pass only, per DEVICE and per course (like the version choice itself), never in S.
+   Banked once per drill: resultsView re-renders, and a second count would double it. */
+const CHOOSESTATS="trainer.choosestats";
+function chooseStats(){ try{ const o=JSON.parse(localStorage.getItem(CHOOSESTATS)||"{}"); return o && typeof o==="object" ? o : {}; }catch(e){ return {}; } }
+function chooseRecord(){
+  if(!sess.choose || sess.choose.banked) return;
+  sess.choose.banked = true;
+  const first=sess.answers.slice(0, sessN()), n=first.length;
+  if(!n) return;
+  const all=chooseStats(), c=all[C.id]=all[C.id]||{}, v=c[sess.choose.ver]=c[sess.choose.ver]||{d:0, r:0, n:0};
+  v.d++; v.r+=first.filter(x=>x.ok).length; v.n+=n;
+  try{ localStorage.setItem(CHOOSESTATS, JSON.stringify(all)); }catch(e){}
+}
+function abLine(){
+  const c=chooseStats()[C.id]||{};
+  const part=(v, name)=>{ const x=c[v]; return x && x.n ? `${name}: ${Math.round(100*x.r/x.n)}% over ${x.d} drill${x.d===1?"":"s"}` : `${name}: not tried yet`; };
+  return `<p class="src" id="abread">${part("a", "Options shown")} · ${part("b", "Unit first")}</p>`;
+}
+/* SWAPS YOU KEEP MAKING. One drill's misses can be noise; the same wrong method chosen for
+   the same question on two or more occasions is a belief. Read from S.items[id].miss, the
+   per-option counter answer() already keeps (synced), over this course's mixed items only:
+   the top two by count, ties in course order. */
+function topSwaps(c, k){
+  const out=[];
+  c.mixed.forEach((q, qi)=>{ const m=(S.items[q.id]||{}).miss||{};
+    for(const key of Object.keys(m)){ const a=+key;
+      if(String(a)===key && Number.isInteger(a) && q.options[a] && a!==q.correct && m[key]>=2) out.push({q, a, n:m[key], qi}); } });
+  return out.sort((x,y)=>y.n-x.n || x.qi-y.qi || x.a-y.a).slice(0, k);
+}
+function swapsLine(){
+  const t=topSwaps(C, 2);
+  return t.length ? `<p class="src" id="swaps">Swaps you keep making: ${t.map(x=>
+    `${tex(x.q.options[x.a].t)} for ${tex(x.q.options[x.q.correct].t)} (${x.n}×)`).join(" · ")}</p>` : "";
 }
 function startWeak(){
   const ws=weakLessons(C), its=weakItems(C, revLen());
