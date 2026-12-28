@@ -828,6 +828,16 @@ function weakItems(c, n){
   }
   return its;
 }
+/* WHICH ANALYSIS? The interleaved items live outside every unit on purpose -- inside a
+   unit the heading has already answered "which tool?" -- so until this they were reachable
+   only as a slice of an exam or of the due queue. A drill of just those, shuffled, is the
+   exam's first decision practised on its own. */
+function startChoose(){
+  if(!C.mixed.length) return false;
+  startSession(shuffle(C.mixed), "Which analysis?",
+    "No unit named: each question's first step is deciding which method applies.", false);
+  return true;
+}
 function startWeak(){
   const ws=weakLessons(C), its=weakItems(C, revLen());
   if(!its.length) return false;
@@ -5746,6 +5756,7 @@ function home(){
    <div class="rowbtns nav" style="margin-bottom:16px">
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
+     ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
@@ -5808,6 +5819,7 @@ function home(){
   };
   document.getElementById("go-mixed").onclick=()=>startMixed();
   { const gw=document.getElementById("go-weak"); if(gw) gw.onclick=()=>startWeak(); }
+  { const gch=document.getElementById("go-choose"); if(gch) gch.onclick=()=>startChoose(); }
   { const gf=document.getElementById("go-fcast"); if(gf) gf.onclick=()=>startForecast(); }
   /* The unit that slipped most since the trend's baseline: its weakest items first, the
      same order "By unit" on exam results uses (unitItems). */
