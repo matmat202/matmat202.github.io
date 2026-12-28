@@ -25642,6 +25642,188 @@ const EMBEDDED={
        ]
       ]
      }
+    },
+    {
+     "id": "mx-choose-10",
+     "kind": "mcq",
+     "stem": "Eight subjects are each measured under both conditions, and the table gives their eight differences. One difference sits further from the next than the other seven span. Which test of 'no effect' is the better default?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The Wilcoxon signed-rank test on the differences",
+       "f": "Correct. The data are paired, so the test works on the differences; with $n=8$ and one wild value the paired $t$ cannot lean on the CLT, and ranking $|D_i|$ caps the outlier's pull at rank 8 while still using the magnitudes' order."
+      },
+      {
+       "t": "The paired $t$ test",
+       "f": "The structure is right and the summary is not: with eight differences the mean and SD are dominated by the 15.0, so the $t$ statistic mostly reports one subject."
+      },
+      {
+       "t": "The Mann–Whitney rank-sum test",
+       "f": "Rank-sum compares two INDEPENDENT samples; these are the same subjects twice, and ignoring the pairing throws away the between-subject variation the design removes."
+      },
+      {
+       "t": "The sign test",
+       "f": "Valid and even more robust, but it keeps only the signs: 7 of 8 positive. The signed-rank also uses the order of the magnitudes, so unless symmetry of the differences is in doubt it is the more powerful default."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "testing"
+     ],
+     "table": {
+      "head": [
+       "subject",
+       "difference"
+      ],
+      "rows": [
+       [
+        "1",
+        "1.2"
+       ],
+       [
+        "2",
+        "2.5"
+       ],
+       [
+        "3",
+        "0.8"
+       ],
+       [
+        "4",
+        "3.1"
+       ],
+       [
+        "5",
+        "1.9"
+       ],
+       [
+        "6",
+        "−0.6"
+       ],
+       [
+        "7",
+        "2.2"
+       ],
+       [
+        "8",
+        "15.0"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "mx-choose-11",
+     "kind": "mcq",
+     "stem": "A die is rolled 120 times and the table gives how often each face came up. Which analysis asks whether the die is fair?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Pearson's $\\chi^2$ goodness of fit on 5 df",
+       "f": "Correct. One categorical variable against fully specified proportions $1/6$ each: expected counts are 20 per face, well clear of small-count trouble, and here $X^2=\\sum(O-E)^2/E=110/20=5.5$ on $6-1=5$ df."
+      },
+      {
+       "t": "Pearson's $\\chi^2$ test of independence",
+       "f": "Independence needs TWO categorical variables cross-classified; here there is one, the face, compared with proportions fixed in advance."
+      },
+      {
+       "t": "Six exact binomial tests, one per face",
+       "f": "Each asks about one face alone, so together they are six tests with no single answer, and their counts are not even independent: they must sum to 120."
+      },
+      {
+       "t": "A one-sample $t$ test that the mean face is 3.5",
+       "f": "The mean face only sees one summary: a die loaded equally toward 1 and 6 has mean 3.5 and is far from fair."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "categorical"
+     ],
+     "table": {
+      "head": [
+       "face",
+       "count"
+      ],
+      "rows": [
+       [
+        "1",
+        "14"
+       ],
+       [
+        "2",
+        "22"
+       ],
+       [
+        "3",
+        "18"
+       ],
+       [
+        "4",
+        "25"
+       ],
+       [
+        "5",
+        "16"
+       ],
+       [
+        "6",
+        "25"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "mx-choose-12",
+     "kind": "mcq",
+     "stem": "Three teaching methods, five students each, independent groups. One score in method A sits further from the next than the other fourteen scores span. Which test of 'no difference between methods' is the better default?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Kruskal–Wallis",
+       "f": "Correct. It is one-way ANOVA on the ranks: $k=3$ independent groups, and ranking all fifteen together makes the 120 simply the largest rank, so one student cannot drive the result."
+      },
+      {
+       "t": "One-way ANOVA $F$",
+       "f": "With five per group there is no CLT to lean on, and the 120 inflates both A's mean and the within-group SS, so $F$ reports mostly one student."
+      },
+      {
+       "t": "Three Mann–Whitney tests, one per pair",
+       "f": "Three tests at 0.05 each is a familywise rate near 0.14, and none of them is the single test of 'no difference' asked for."
+      },
+      {
+       "t": "The Friedman test",
+       "f": "Friedman is for BLOCKED data — each block sees every method. These are fifteen different students in three independent groups."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "anova"
+     ],
+     "table": {
+      "head": [
+       "method",
+       "the 5 scores"
+      ],
+      "rows": [
+       [
+        "A",
+        "52, 55, 58, 60, 120"
+       ],
+       [
+        "B",
+        "61, 63, 66, 70, 72"
+       ],
+       [
+        "C",
+        "70, 74, 75, 79, 83"
+       ]
+      ]
+     }
     }
    ],
    "exams": [
@@ -25681,7 +25863,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 40,
+     "questions": 43,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -26044,7 +26226,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 186,
+   "item_count": 189,
    "authored_items": 21,
    "builds_on": [
     {
