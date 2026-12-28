@@ -11255,6 +11255,116 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "sm-power-expr",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. A family of NEW estimators, $\\hat Y_a=\\bar y\\,(\\bar X/\\bar x)^a$: $a=1$ is the ratio estimator, $a=-1$ the product estimator, $a=0$ plain $\\bar y$. Linearise about $(\\bar X,\\bar Y)$; to first order $\\operatorname{Var}\\hat Y_a=\\frac{1-f}{n}\\times$ WHAT? Write it in $S_y$, $S_x$, $R=\\bar Y/\\bar X$, $\\rho$ and $a$.",
+         "answer": "Sy^2-2*a*R*rho*Sx*Sy+a^2*R^2*Sx^2",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "The partials at the means are $g_{\\bar y}=1$ and $g_{\\bar x}=-a\\bar Y\\bar X^{a}/\\bar X^{a+1}=-aR$, so $\\hat Y_a\\approx\\bar Y+(\\bar y-\\bar Y)-aR(\\bar x-\\bar X)$ and the variance is that of $\\bar y-aR\\bar x$: $S_y^2-2aR\\rho S_xS_y+a^2R^2S_x^2$. Put $a=1$ and it is the ratio estimator's; $a=-1$ gives the product estimator's PLUS. The $a$ is squared on $S_x^2$ because it scales $\\bar x$, and a scale enters a variance squared.",
+         "vars": [
+          {
+           "n": "Sy",
+           "tex": "S_y",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "Sx",
+           "tex": "S_x",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "R",
+           "tex": "R",
+           "lo": 0.2,
+           "hi": 4
+          },
+          {
+           "n": "rho",
+           "tex": "\\rho",
+           "lo": -0.95,
+           "hi": 0.95
+          },
+          {
+           "n": "a",
+           "tex": "a",
+           "lo": -2.5,
+           "hi": 2.5
+          }
+         ],
+         "traps": [
+          {
+           "v": "Sy^2-2*R*rho*Sx*Sy+R^2*Sx^2",
+           "what": "the ratio estimator's variance, $a$ forgotten",
+           "why": "The power $a$ comes down as a factor in $g_{\\bar x}=-aR$."
+          },
+          {
+           "v": "Sy^2-2*a*R*rho*Sx*Sy+a*R^2*Sx^2",
+           "what": "$a$ not squared on $S_x^2$",
+           "why": "$\\operatorname{Var}(aR\\bar x)=a^2R^2\\operatorname{Var}\\bar x$."
+          },
+          {
+           "v": "Sy^2+2*a*R*rho*Sx*Sy+a^2*R^2*Sx^2",
+           "what": "the cross term with the wrong sign",
+           "why": "$\\bar x$ sits in the DENOMINATOR for $a>0$, so $g_{\\bar x}=-aR$: the cross term is $-2aR\\rho S_xS_y$."
+          }
+         ]
+        },
+        {
+         "id": "sm-power-best",
+         "kind": "expr",
+         "stem": "Not on the sheet: TYPE the formula. Same family, $\\hat Y_a=\\bar y\\,(\\bar X/\\bar x)^a$, with first-order variance $\\propto S_y^2-2aR\\rho S_xS_y+a^2R^2S_x^2$. Which $a$ MINIMISES it? Write it in $S_y$, $S_x$, $R$ and $\\rho$.",
+         "answer": "rho*Sy/(R*Sx)",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "f": "A quadratic in $a$: differentiate, $-2R\\rho S_xS_y+2aR^2S_x^2=0$, so $a^*=\\frac{\\rho S_y}{RS_x}=\\rho\\,/\\,(RS_x/S_y)$ — the review's two quantities, $\\rho$ and $RS_x/S_y$, again. Then $a^*R=\\rho S_y/S_x=B$, the regression slope: the best member of the family matches the regression estimator to first order, with variance $S_y^2(1-\\rho^2)$. Inverting the ratio, $\\rho RS_x/S_y$, is the commonest slip; dropping $\\rho$ forgets that the gain comes from correlation.",
+         "vars": [
+          {
+           "n": "Sy",
+           "tex": "S_y",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "Sx",
+           "tex": "S_x",
+           "lo": 0.5,
+           "hi": 3
+          },
+          {
+           "n": "R",
+           "tex": "R",
+           "lo": 0.2,
+           "hi": 4
+          },
+          {
+           "n": "rho",
+           "tex": "\\rho",
+           "lo": -0.95,
+           "hi": 0.95
+          }
+         ],
+         "traps": [
+          {
+           "v": "rho*R*Sx/Sy",
+           "what": "the CV ratio inverted",
+           "why": "Setting the derivative to zero gives $a=R\\rho S_xS_y/(R^2S_x^2)$: $S_y$ on top."
+          },
+          {
+           "v": "Sy/(R*Sx)",
+           "what": "$\\rho$ dropped",
+           "why": "With $\\rho=0$ the cross term vanishes and the best $a$ is $0$, plain $\\bar y$."
+          },
+          {
+           "v": "2*rho*Sy/(R*Sx)",
+           "what": "the 2 kept from the cross term",
+           "why": "Both terms carry a 2 after differentiating, and they cancel."
+          }
+         ]
+        },
+        {
          "id": "sm-ratio-reg",
          "kind": "mcq",
          "stem": "To first order, when is the ratio estimator exactly as good as the regression estimator $\\bar y+B(\\bar X-\\bar x)$?",
@@ -23610,7 +23720,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 163,
+   "item_count": 165,
    "authored_items": 21,
    "builds_on": [
     {
