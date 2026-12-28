@@ -908,14 +908,14 @@ function startBacks(){
   if(view.name==="session") render();
   return true;
 }
-function startNulls(ver){
-  const its=nullDeal(C); if(!its.length) return false;
+function startNulls(ver, only){
+  const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
   const v = ver==="a"||ver==="b" ? ver : nullVer();
   setNullVer(v);
   startSession(its, v==="b" ? "Under the null — typed" : "Under the null",
     v==="b" ? "The method is given: pick the law's family and TYPE its degrees of freedom. Nothing to recognise: the df is computed from the sizes in the stem."
             : "The method is given: name the law its statistic follows under H₀, degrees of freedom and all. Each wrong law is the df a named slip gives.", false);
-  sess.nullv = {ver: v, banked: false};
+  sess.nullv = {ver: v, banked: false, off: []};
   if(view.name==="session") render();
   return true;
 }
@@ -983,6 +983,7 @@ function wireLaw(q){
     if(!r.key){ see.innerHTML=`<b>Not read yet:</b> ${esc(r.why)}.`; return; }
     const j=q.options.findIndex(o=>lawKey(o.t)===r.key);
     sess.lawTyped={i: sess.i, key: r.key};
+    if(j<0 && sess.nullv){ sess.nullv.off=sess.nullv.off||[]; sess.nullv.off.push({id: q.id, key: r.key}); }
     sess.lawDone=sess.i;
     el.querySelectorAll("#lawbox button, #lawbox input").forEach(x=>x.disabled=true);
     answer(q, j); };
@@ -1020,7 +1021,29 @@ function nullCard(){
   return `<div class="card" id="nullab"><b>Two ways to drill the laws</b>
     <p class="src" id="nullabread">${part("a", "Laws shown")} · ${part("b", "Typed")}</p>
     <p class="src">Typed is harder by design: a df you compute is the one you will have in the exam.</p>
-    <div class="rowbtns"><button id="nullswap">${sess.nullv.ver==="b" ? "Try it with the laws shown" : "Try it typed"}</button></div></div>`;
+    <div class="rowbtns"><button id="nullswap">${sess.nullv.ver==="b" ? "Try it with the laws shown" : "Try it typed"}</button></div></div>${offCard()}`;
+}
+/* LAWS NO SLIP NAMES (2026-12-28): a typed law that matches none of the item's four options
+   is graded a = -1 and its feedback can only state the right law -- there is no authored slip
+   to name. The results card lists each one (what you typed, against the law), so a df worked
+   out a way nobody anticipated is seen as a pattern, not lost in the run; "Again, typed"
+   re-drills exactly those items. One line per item: a second off-list try at the same item
+   keeps the first (the first answer is the signal). */
+function offList(){
+  const seen=new Set(), out=[];
+  for(const o of (sess.nullv && sess.nullv.off) || []){
+    if(seen.has(o.id)) continue; seen.add(o.id);
+    const q=nullItems(C).find(x=>x.id===o.id); if(q) out.push({q, key: o.key});
+  }
+  return out;
+}
+function offCard(){
+  const L=offList(); if(!L.length) return "";
+  const stem=q=>{ const d=document.createElement("div"); d.innerHTML=tex(q.stem); const t=d.textContent; return t.length>70 ? t.slice(0, 68)+"…" : t; };
+  return `<div class="card" id="nulloff"><b>Laws no slip names (${L.length})</b>
+    <p class="src">You typed a law none of the listed slips gives, so the card could only show the right one. Work out where your df came from:</p>
+    <ul>${L.map(o=>`<li>You typed ${tex(lawTeX(o.key))}, the law is ${tex(o.q.options[o.q.correct].t)} — <span class="src">${esc(stem(o.q))}</span></li>`).join("")}</ul>
+    <div class="rowbtns"><button id="offgo">Again, typed: ${L.length===1?"this one":`these ${L.length}`}</button></div></div>`;
 }
 function startChoose(ver, quick){
   if(!C.mixed.length) return false;
@@ -9158,6 +9181,8 @@ function resultsView(){
   if(pg) pg.onclick=()=>{ stopClock(); startPairs(); };
   const nsw=document.getElementById("nullswap");
   if(nsw && sess.nullv){ const v=sess.nullv.ver==="b"?"a":"b"; nsw.onclick=()=>{ stopClock(); startNulls(v); }; }
+  const ofg=document.getElementById("offgo");
+  if(ofg && sess.nullv){ const its=offList().map(o=>o.q); ofg.onclick=()=>{ stopClock(); startNulls("b", its); }; }
   const csw=document.getElementById("chooseswap");
   if(csw && sess.choose){ const v=sess.choose.ver==="b"?"a":"b"; csw.onclick=()=>{ stopClock(); startChoose(v, sess.choose.quick); }; }
   const kg=document.getElementById("kindgo");
