@@ -5969,7 +5969,7 @@ function home(){
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
      ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})${chooseVer()==="b"?" · unit first":""}</button>`:""}
-     ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}${quickRetryN(C)?` · ${quickRetryN(C)} to retry`:""}</button>`:""}
+     ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}${quickRetryN(C)?` · ${quickRetryN(C)} to retry`:""}</button>`:""}${topSwaps(C, 1).length?`<button id="go-pairs" title="Each swap you keep making, then the question where that method IS right">Confusable pairs (${pairItems(C).items.length})</button>`:""}
      ${C.mixed.length>=3&&C.mixed.some(q=>q.cue)?`<button id="go-choosehow" title="What in each question decides the method, all on one sheet">How to choose</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
@@ -6035,6 +6035,7 @@ function home(){
   { const gw=document.getElementById("go-weak"); if(gw) gw.onclick=()=>startWeak(); }
   { const gch=document.getElementById("go-choose"); if(gch) gch.onclick=()=>startChoose(); }
   { const gq=document.getElementById("go-quick"); if(gq) gq.onclick=()=>startChoose(undefined, true); }
+  { const gp=document.getElementById("go-pairs"); if(gp) gp.onclick=()=>startPairs(); }
   { const gh=document.getElementById("go-choosehow"); if(gh) gh.onclick=()=>{ view={name:"choosehow", miss:[], from:"home"}; render(); }; }
   { const gf=document.getElementById("go-fcast"); if(gf) gf.onclick=()=>startForecast(); }
   /* The unit that slipped most since the trend's baseline: its weakest items first, the
