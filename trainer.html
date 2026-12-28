@@ -16162,7 +16162,125 @@ const EMBEDDED={
           "caption": "the same decomposition, one more subspace"
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A shows Holm's ladder and blocking's sums of squares. This version argues each one from the other end: why Holm can never exceed $\\alpha$, and what blocking does to one small dataset."
+         },
+         {
+          "say": "Holm's guarantee is one line of counting. Say $m_0$ of the $m$ nulls are true. A false rejection needs Holm to reach some true null, and by then at most the $m-m_0$ false ones can have gone first.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "first true null reached: rung j + 1, with j ≤ m − m₀",
+            "its threshold α/(m − j) ≤ α/m₀",
+            "so an error needs some true-null p ≤ α/m₀",
+            "Bonferroni over m₀ nulls:  chance ≤ m₀ · α/m₀ = α"
+           ],
+           "caption": "why Holm's error is at most α"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Simulate four tests, two of them truly null. Unadjusted testing doubles the error; Bonferroni uses half its allowance; Holm spends more of it, and stays under.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.097,
+            0.025,
+            0.042
+           ],
+           "labels": [
+            "unadjusted",
+            "Bonferroni",
+            "Holm"
+           ],
+           "caption": "familywise error, 2 of 4 nulls true, α = 0.05"
+          },
+          "ask": {
+           "q": "Why does Holm spend more of the 0.05 than Bonferroni here?",
+           "opts": [
+            "Once the real effects are rejected, the true nulls face looser rungs",
+            "Holm uses a larger α overall",
+            "Holm rejects true nulls Bonferroni would have kept, which breaks control"
+           ],
+           "correct": 0,
+           "why": "After the two real effects go, the true nulls are tested at α/2 instead of α/4. The counting argument says that is still safe: the bound is α/m₀ with m₀ = 2."
+          }
+         },
+         {
+          "say": "The unused allowance is what Holm turns into power. In the same simulation it finds both real effects more often, and never at the price of control.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "power per real effect:  Bonferroni 0.694,  Holm 0.720",
+            "finds both:  Bonferroni 0.481,  Holm 0.532",
+            "all four nulls true:  both have error 1 − 0.9875⁴ = 0.049"
+           ],
+           "caption": "the same error bound, more discoveries"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now blocking. Two models scored over the same four weeks, where some weeks are simply harder for everyone. Model B is worse every single week.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "model A:  10, 14, 20, 24",
+            "model B:  12, 17, 21, 27",
+            "week to week, scores move by up to 14",
+            "B minus A each week:  2, 3, 1, 3"
+           ],
+           "caption": "four weeks, two models"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Compare the two columns as if they were unrelated samples and the week-to-week swings swamp a gap of $2.25$. The test finds nothing.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "means 17 vs 19.25, gap 2.25",
+            "pooled SD 6.28, from the weeks",
+            "t = 0.51 on 6 df,  p = 0.63"
+           ],
+           "caption": "unblocked: the weeks count as noise"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Block on week and the analysis is a paired one: subtract within each week and the week effect cancels exactly, leaving only how consistently B trails A.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "differences 2, 3, 1, 3:  mean 2.25,  SE 0.48",
+            "t = 4.70 on 3 df,  p = 0.018",
+            "two-way F for models = 22.09 = 4.70²"
+           ],
+           "caption": "blocked: the weeks are subtracted out"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A partitions sums of squares; this version subtracts. They are the same analysis — the blocked $F$ is the paired $t$ squared — and both say blocking buys power by removing a nuisance, while the $2.25$ never moved.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Holm: error ≤ α/m₀ · m₀ = α, with power to spare",
+            "blocking: same gap 2.25, its SE 4.44 → 0.48",
+            "the estimate stays put; its yardstick shrinks"
+           ],
+           "caption": "two arguments, from the other end"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the ladder",
+         "via the worst case and a pair"
+        ]
+       }
       },
       {
        "id": "kruskal",
