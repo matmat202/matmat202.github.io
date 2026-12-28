@@ -9322,7 +9322,110 @@ const EMBEDDED={
           "why": "Both partials are positive (g_x = μy, g_y = μx), so 2g_xg_y Cov has the sign of the covariance: a product is helped by NEGATIVE correlation, a ratio by positive."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A linearised $g$ with two partial derivatives. This version takes none: for a ratio it rewrites the error as the mean of ONE new variable, and the one-variable CLT does the rest."
+         },
+         {
+          "say": "Let $r=\\mu_x/\\mu_y$, the thing $\\bar x/\\bar y$ estimates. Put the error over a common denominator and a single per-observation variable appears.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "x̄/ȳ − r = (x̄ − r ȳ) / ȳ",
+            "        = D̄ / ȳ,      Dᵢ = Xᵢ − r Yᵢ",
+            "E D = μx − r μy = 0"
+           ],
+           "caption": "an exact identity, not yet an approximation"
+          },
+          "ask": {
+           "q": "Why is E D = 0?",
+           "opts": [
+            "because r = μx/μy, so μx − rμy vanishes",
+            "because X and Y are independent",
+            "because D is a residual from least squares"
+           ],
+           "correct": 0,
+           "why": "Nothing about independence or fitting: r was chosen as the ratio of the means, and that choice is exactly what makes D centred."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Only now approximate, and only once: $\\bar y\\to\\mu_y$, so the denominator is a constant to first order. What remains is a mean of i.i.d. $D_i$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "x̄/ȳ − r ≈ D̄ / μy",
+            "Var(x̄/ȳ) ≈ Var(D) / (n μy²)",
+            "√n (x̄/ȳ − r) → N(0, Var D / μy²)"
+           ],
+           "caption": "the one-variable CLT, applied to D"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Expand $\\operatorname{Var}D$ and the covariance term arrives on its own, with the sign A had to read off $g_y<0$: here it is just the minus in $X-rY$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Var D = Var(X − rY)",
+            "      = σx² − 2r σxy + r² σy²",
+            "÷ μy²:  g_x = 1/μy,  g_y = −r/μy  — A's formula"
+           ],
+           "caption": "the same answer, with no partials taken"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Numbers: $\\mu=(10,20)$, $\\sigma=(3,4)$, $n=50$, so $r=0.5$. With $\\rho=0.6$, $\\sigma_{xy}=7.2$ and $\\operatorname{Var}D=9-7.2+4=5.8$, giving an SD of $\\sqrt{5.8/(50\\cdot400)}=0.0170$.",
+          "ask": {
+           "q": "Same means and SDs, but ρ = 0. The ratio's SD is:",
+           "opts": [
+            "0.0255: larger, since Var D = 13",
+            "0.0170: the same",
+            "0.0120: smaller"
+           ],
+           "correct": 0,
+           "why": "With no covariance, Var D = 9 + 4 = 13, and √(13/20000) = 0.0255. Positive correlation helped the ratio because X − rY cancels shared noise."
+          }
+         },
+         {
+          "say": "Across $\\rho$ the picture is monotone: a 100,000-sample simulation lands on each bar to within $0.0001$.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.017,
+            0.0255,
+            0.0318
+           ],
+           "labels": [
+            "ρ = 0.6",
+            "ρ = 0",
+            "ρ = −0.6"
+           ],
+           "caption": "SD of x̄/ȳ, n = 50: Var D = 5.8, 13, 20.2"
+          }
+         },
+         {
+          "say": "The payoff is a standard error you can compute from data with one extra column: $d_i=x_i-\\hat r y_i$, then $SE=s_d/(\\sqrt n\\,\\bar y)$. That is survey sampling's ratio-estimator SE, and nothing in it needs a derivative.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "r̂ = x̄/ȳ",
+            "dᵢ = xᵢ − r̂ yᵢ",
+            "SE(r̂) = s_d / (√n · ȳ)"
+           ],
+           "caption": "one sample at ρ = 0.6 gives 0.0176 against the true 0.0170"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the tangent plane",
+         "via one new variable"
+        ]
+       }
       },
       {
        "id": "gaussproj",
@@ -12878,7 +12981,138 @@ const EMBEDDED={
         {
          "say": "Because $W$ is non-negative and large for a deviation in EITHER direction, its $\\chi^2$ $p$-value is already two-sided — never double it. And Wilks needs the null in the interior: a variance tested at $0$ sits on the boundary, and the $\\chi^2_d$ reference no longer holds."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A stated Wilks and counted degrees of freedom. This version shows WHERE the $\\chi^2$ comes from: near its peak every smooth log-likelihood is a parabola, and $W$ is just the height of that parabola above the null."
+         },
+         {
+          "say": "Expand ℓ around the MLE $\\hat\\theta$ and evaluate it at $\\theta_0$. The curvature −ℓ″ is the observed information, about $nI$ for $n$ draws.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "ℓ(θ₀) ≈ ℓ(θ̂) + ℓ′(θ̂)(θ₀ − θ̂) − ½ nI (θ₀ − θ̂)²",
+            "ℓ′(θ̂) = 0   at the peak",
+            "W = 2[ℓ(θ̂) − ℓ(θ₀)] ≈ nI (θ̂ − θ₀)²"
+           ],
+           "caption": "the log-likelihood near its peak is a parabola"
+          },
+          "ask": {
+           "q": "Why does the linear term drop out?",
+           "opts": [
+            "θ̂ maximises ℓ, so ℓ′(θ̂) = 0",
+            "θ₀ lies in the null",
+            "the expansion is taken around θ₀"
+           ],
+           "correct": 0,
+           "why": "The expansion is centred at the MLE, and an interior maximum has zero slope. That one fact is what turns W into a square."
+          },
+          "steps": 3
+         },
+         {
+          "say": "And $nI(\\hat\\theta-\\theta_0)^2$ is a familiar square. The MLE is asymptotically normal with variance $1/(nI)$, so $z=\\sqrt{nI}\\,(\\hat\\theta-\\theta_0)$ is the Wald statistic, and $W\\approx z^2$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "√n (θ̂ − θ₀) → N(0, 1/I)    under H₀",
+            "z = √(nI) (θ̂ − θ₀) → N(0, 1)",
+            "W ≈ z²  →  χ²₁"
+           ],
+           "caption": "Wilks with one parameter is a squared z"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So the 5% cut $3.84$ is just $1.96^2$: the GLRT, the Wald test and the score test are three readings of one parabola. They agree to first order and differ in where they measure the curvature.",
+          "fig": {
+           "kind": "curve",
+           "dist": "chi2",
+           "loc": 0.0,
+           "scale": 1.0,
+           "marks": [
+            {
+             "x": 3.84,
+             "label": "3.84 = 1.96²"
+            }
+           ],
+           "df": 1,
+           "shade": 3.84,
+           "caption": "χ²₁ is the law of z²"
+          }
+         },
+         {
+          "say": "Run all three on Poisson counts: $n=50$, $\\lambda_0=2$, $\\bar x=2.4$. Wald takes the curvature at $\\hat\\lambda$, score at $\\lambda_0$, and the exact $W$ follows the real curve between them.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "W     = 2n[x̄ log(x̄/λ₀) − (x̄ − λ₀)] = 3.76",
+            "Wald  = n(x̄ − λ₀)²/x̄ = 3.33       variance at λ̂",
+            "score = n(x̄ − λ₀)²/λ₀ = 4.00       variance at λ₀"
+           ],
+           "caption": "Poisson information is 1/λ: where you read λ moves the answer"
+          },
+          "ask": {
+           "q": "At α = 0.05 (cut 3.84), which of the three reject H₀?",
+           "opts": [
+            "only the score test",
+            "all three",
+            "none of them"
+           ],
+           "correct": 0,
+           "why": "3.33 and 3.76 fall short of 3.84; 4.00 passes. Asymptotically equal is not numerically equal, and near the cutoff the choice of test decides."
+          },
+          "steps": 3
+         },
+         {
+          "say": "The three side by side. The gap between them is the cubic term the expansion dropped; it shrinks like $1/\\sqrt n$, which is all that “asymptotically equivalent” promises.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            3.33,
+            3.76,
+            4.0
+           ],
+           "labels": [
+            "Wald",
+            "LR",
+            "score"
+           ],
+           "caption": "three statistics for one sample; the 5% cut is 3.84"
+          }
+         },
+         {
+          "say": "With $d$ free parameters the parabola becomes a bowl, $W\\approx(\\hat\\theta-\\theta_0)^\\top nI(\\hat\\theta-\\theta_0)$, a sum of $d$ squared standard normals after a rotation. Nuisance parameters are maximised out, so only the constrained directions count.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "W ≈ (θ̂ − θ₀)ᵀ nI (θ̂ − θ₀)",
+            "    = Z₁² + … + Z_d²   after whitening",
+            "→ χ²_d,   d = number of constraints H₀ adds"
+           ],
+           "caption": "the df are the directions the null pins down"
+          },
+          "steps": 3
+         },
+         {
+          "say": "The derivation also says when Wilks FAILS: it needs ℓ′(θ̂) = 0. Test $\\theta=0$ against $\\theta\\ge0$ and half the time $\\hat\\theta$ sits on the edge with $W=0$, so $W\\sim\\tfrac12\\chi^2_0+\\tfrac12\\chi^2_1$ and the 5% cut is $2.71$.",
+          "ask": {
+           "q": "Using the usual 3.84 cut at that boundary makes the test:",
+           "opts": [
+            "conservative: its real size is 2.5%",
+            "anti-conservative: size 10%",
+            "exactly 5%"
+           ],
+           "correct": 0,
+           "why": "Only the half of samples with θ̂ > 0 can reject, and they need z² > 3.84, which is ½ × 5%. The right cut is the χ²₁ 90th percentile, 2.71."
+          }
+         }
+        ],
+        "names": [
+         "via the counted constraints",
+         "via the quadratic"
+        ]
+       }
       },
       {
        "id": "groups",
@@ -18513,7 +18747,141 @@ const EMBEDDED={
          },
          "steps": 2
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A built the nested $F$ from orthogonal projections. This version never draws a subspace: it runs the GLRT from the previous unit on the normal regression likelihood, and the same $F$ falls out."
+         },
+         {
+          "say": "First maximise the likelihood. For fixed $\\sigma^2$ the best $\\beta$ is least squares; then the best $\\sigma^2$ is $SSE/n$. Substitute both back and almost everything becomes a constant.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "log L(β, σ²) = −(n/2) log(2πσ²) − ‖Y − Xβ‖²/(2σ²)",
+            "β̂ = least squares,   σ̂² = SSE/n",
+            "L̂ = (2π · SSE/n)^(−n/2) · e^(−n/2)"
+           ],
+           "caption": "the profile likelihood"
+          },
+          "ask": {
+           "q": "After maximising, the likelihood depends on the data only through:",
+           "opts": [
+            "the model's SSE",
+            "the fitted coefficients",
+            "the number of predictors"
+           ],
+           "correct": 0,
+           "why": "Everything else in L̂ is n and constants. So comparing two fitted models by likelihood can only ever mean comparing their SSEs."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Take the ratio of the reduced peak to the full peak. The $2\\pi/n$ and the $e^{-n/2}$ are identical in both and cancel, leaving a ratio of SSEs.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "L̂ = c · SSE^(−n/2),   c = (2π/n)^(−n/2) e^(−n/2)",
+            "Λ = L̂_R / L̂_F = [[c]] SSE_R^(−n/2) / [[c]] SSE_F^(−n/2)",
+            "  = (SSE_F / SSE_R)^(n/2)",
+            "W = −2 log Λ = n log(SSE_R / SSE_F)"
+           ],
+           "caption": "two peaks, one ratio"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Now rewrite $F$ in the same currency. $F$ is a strictly increasing function of $SSE_R/SSE_F$, hence a decreasing function of $\\Lambda$: small $\\Lambda$ and large $F$ are the same event.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "F = [(SSE_R − SSE_F)/q] / [SSE_F/(n − p)]",
+            "  = ((n − p)/q) · (SSE_R/SSE_F − 1)",
+            "  = ((n − p)/q) · (Λ^(−2/n) − 1)"
+           ],
+           "caption": "the GLRT and the F test reject the same samples"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So the two references must give the same rejection region — but only one is exact. Take $n=30$, $p=4$, $q=2$, $SSE_R=150$, $SSE_F=120$: $F=3.25$ and $W=30\\log1.25=6.69$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "exact:  F = 3.25  on F(2, 26)   →  p = 0.055",
+            "Wilks:  W = 6.69  on χ²₂          →  p = 0.035"
+           ],
+           "caption": "one sample, one test, two reference laws"
+          },
+          "ask": {
+           "q": "Which p-value should you report?",
+           "opts": [
+            "0.055, from the exact F",
+            "0.035, from Wilks",
+            "their average"
+           ],
+           "correct": 0,
+           "why": "Wilks is a large-n approximation; under normality the F law is exact at every n. At n = 30 the χ² cut really rejects 7.4% of true nulls, not 5%."
+          },
+          "steps": 2
+         },
+         {
+          "say": "Why Wilks is too eager here: on the $F$ scale it uses the cut $\\chi^2_{2,0.95}/2=3.00$, as if $\\sigma^2$ were known. The $F$ pays for estimating $\\sigma^2$ on only $n-p=26$ df, and its cut is $3.37$. Our $3.25$ falls between them.",
+          "fig": {
+           "kind": "curve",
+           "dist": "f",
+           "loc": 0.0,
+           "scale": 1.0,
+           "marks": [
+            {
+             "x": 3.0,
+             "label": "3.00 Wilks"
+            },
+            {
+             "x": 3.37,
+             "label": "3.37 exact"
+            }
+           ],
+           "df": [
+            2,
+            26
+           ],
+           "shade": 3.25,
+           "caption": "F(2, 26): the shaded tail past 3.25 is the exact p = 0.055"
+          }
+         },
+         {
+          "say": "As $n$ grows the two agree: $W=n\\log(1+qF/(n-p))\\approx qF$, and $qF_{q,\\infty}$ is exactly $\\chi^2_q$. The same $F=3.25$ at $n=300$ gives Wilks $0.0385$ and exact $0.0402$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "W = n log(1 + qF/(n − p))",
+            "  ≈ qF       for large n",
+            "q · F(q, ∞) = χ²_q"
+           ],
+           "caption": "Wilks is the F test with σ² treated as known"
+          },
+          "steps": 3
+         },
+         {
+          "say": "That is the payoff. For logistic or Poisson regression there is no exact $F$, and the drop in deviance on $\\chi^2_q$ is the nested test. Under normality it is the $F$ test, just with the exact law swapped out for the asymptotic one.",
+          "ask": {
+           "q": "Comparing two nested logistic regressions, the test you use is:",
+           "opts": [
+            "the drop in deviance against χ²_q",
+            "the nested F on SSEs",
+            "a t test on each added coefficient, one at a time"
+           ],
+           "correct": 0,
+           "why": "Deviance is −2 log-likelihood, so its drop is exactly W. With no normal errors there is no exact F, and Wilks is what remains."
+          }
+         }
+        ],
+        "names": [
+         "via the extra sum of squares",
+         "via the likelihood ratio"
+        ]
+       }
       },
       {
        "id": "meaning",
