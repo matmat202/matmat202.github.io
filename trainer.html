@@ -25281,6 +25281,122 @@ const EMBEDDED={
      "needs": [
       "toolkit"
      ]
+    },
+    {
+     "id": "mx-choose-6",
+     "kind": "mcq",
+     "stem": "Four diets, six animals each; the one-way $F$ test rejects. You now want an interval for EVERY pairwise difference of means with 95% simultaneous coverage. Which procedure?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Tukey's HSD",
+       "f": "Correct. All six pairs ($4\\cdot3/2$), equal $n_i$, one bound from the studentized range: Tukey's intervals are exact for this family and the narrowest of the valid choices."
+      },
+      {
+       "t": "Six two-sample $t$ intervals at 95% each",
+       "f": "Each covers 95% alone, but together they miss at least once far more than 5% of the time — the familywise rate is what the question asks you to control."
+      },
+      {
+       "t": "Bonferroni at $0.05/6$",
+       "f": "Valid, but conservative: it ignores that the six differences share their means, so its intervals are wider than Tukey's for exactly this family."
+      },
+      {
+       "t": "Scheffé's method",
+       "f": "Valid for EVERY contrast, not just pairs, and it pays for that generality with the widest intervals; for pairs alone Tukey is sharper."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "anova"
+     ],
+     "table": {
+      "head": [
+       "diet",
+       "$n_i$",
+       "$\\bar y_i$",
+       "$s_i$"
+      ],
+      "rows": [
+       [
+        "A",
+        "6",
+        "21.0",
+        "3.1"
+       ],
+       [
+        "B",
+        "6",
+        "24.5",
+        "2.8"
+       ],
+       [
+        "C",
+        "6",
+        "22.8",
+        "3.6"
+       ],
+       [
+        "D",
+        "6",
+        "27.1",
+        "3.3"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "mx-choose-7",
+     "kind": "mcq",
+     "stem": "With $n=30$ you fit $Y$ on $x_1,x_2$ (intercept included), then on $x_1,\\dots,x_4$. Neither new slope is significant alone. Which test asks whether $x_3,x_4$ TOGETHER improve the fit?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The extra-sum-of-squares $F$ on $(2,\\,25)$ df",
+       "f": "Correct. $F=\\frac{(120-96)/2}{96/25}=3.125$: the drop in SSE per added parameter over the full model's MSE. Two individually weak predictors can be jointly significant when they are correlated."
+      },
+      {
+       "t": "The two separate $t$ tests already answer it",
+       "f": "Each $t$ asks about one slope with the OTHER held in; correlated predictors can each look negligible while together they explain a lot. A joint hypothesis needs a joint test."
+      },
+      {
+       "t": "Keep the larger model if $R^2$ rose",
+       "f": "$R^2$ never falls when a column is added — it rose here, 0.60 to 0.68, and would rise for pure noise too. It cannot be a test."
+      },
+      {
+       "t": "Pearson's $\\chi^2$ on the residuals",
+       "f": "The residuals are continuous and the question is about nested linear models; the nested comparison is an $F$, the regression form of the ANOVA template."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "regression"
+     ],
+     "table": {
+      "head": [
+       "model",
+       "$p$",
+       "SSE",
+       "$R^2$"
+      ],
+      "rows": [
+       [
+        "reduced",
+        "3",
+        "120",
+        "0.60"
+       ],
+       [
+        "full",
+        "5",
+        "96",
+        "0.68"
+       ]
+      ]
+     }
     }
    ],
    "exams": [
@@ -25320,7 +25436,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 36,
+     "questions": 38,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -25683,7 +25799,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 182,
+   "item_count": 184,
    "authored_items": 21,
    "builds_on": [
     {
