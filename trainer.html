@@ -15081,7 +15081,111 @@ const EMBEDDED={
         {
          "say": "So which means differ gets an answer with a mechanism: pick orthogonal contrasts BEFORE looking, and $SSB$ is shared out with nothing counted twice. Pick them after looking and it becomes a multiple-comparisons problem, which is the next lecture."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A shares $SSB$ out by projecting onto perpendicular axes. This version builds every contrast from the simplest test there is: two groups compared, where a group may be several groups merged."
+         },
+         {
+          "say": "Means $5,8,9$, four per group. Throw group 2 away and run a one-way ANOVA on groups 1 and 3 alone: its between-group SS is exactly the linear contrast's.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "two groups of r:  SSB = r (ȳ₃ − ȳ₁)² / 2",
+            "= 4 × 16 / 2 = 32",
+            "SS(−1, 0, 1) = ψ² / Σ(cᵢ²/r) = 16 / 0.5 = 32"
+           ],
+           "caption": "a contrast is a two-group comparison"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now merge groups 1 and 3 into one group of eight with mean $7$, and compare it with group 2. Two groups again, of sizes 8 and 4, so the two-group SS is $\\tfrac{8\\cdot4}{12}(8-7)^2=2.67$.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            5,
+            8,
+            9
+           ],
+           "labels": [
+            "group 1",
+            "group 2",
+            "group 3"
+           ],
+           "caption": "merge the outer two, compare with the middle"
+          },
+          "ask": {
+           "q": "Pooled {1, 3} against group 2, equal groups. As a contrast this comparison is:",
+           "opts": [
+            "(1, −2, 1)",
+            "(−1, 1, 0)",
+            "(1, 1, −2)"
+           ],
+           "correct": 0,
+           "why": "The pooled mean is (ȳ₁ + ȳ₃)/2, so the difference is (ȳ₁ + ȳ₃)/2 − ȳ₂ — the weights (1, −2, 1) halved. Its SS is 2.67 either way: the quadratic contrast is this merged comparison."
+          }
+         },
+         {
+          "say": "Why the two pieces add to $SSB$: the one-way identity, applied twice. Split the three groups into $\\{1,3\\}$ and $\\{2\\}$; the within-$\\{1,3\\}$ part is itself a two-group SSB.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "SSB = between {1,3} and {2}  +  within {1,3}",
+            "    = 2.67  +  32",
+            "    = 34.67"
+           ],
+           "caption": "total = between + within, once per branch"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Any tree of splits works. Four groups with means $4,6,7,11$, five each: split $\\{1,2\\}$ from $\\{3,4\\}$, then each pair. Three branches, three single-df pieces, and they fill $SSB=130$ exactly.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "{1,2} vs {3,4}:  10·10/20 × (9 − 5)² = 80",
+            "1 vs 2:  5 × 2² / 2 = 10",
+            "3 vs 4:  5 × 4² / 2 = 40",
+            "80 + 10 + 40 = 130 = SSB"
+           ],
+           "caption": "a tree's branches are orthogonal contrasts"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Every group against group 1 is NOT a tree: group 1 sits in both comparisons. Groups 1 v 2 give $18$ and 1 v 3 give $32$, which sum to $50$ against $SSB=34.67$. Each piece is still a valid one-df test, $F=SS(c)/MSW=t^2$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "1 v 2:  4 × 3² / 2 = 18",
+            "1 v 3:  4 × 4² / 2 = 32",
+            "18 + 32 = 50 > 34.67"
+           ],
+           "caption": "reuse a group and the pieces overlap"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A gets orthogonality from perpendicular axes. This version gets it from a tree of two-group comparisons — the same pieces, built from the test you already trust.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: projections onto perpendicular axes",
+            "B: two-group splits, merged where needed",
+            "same 32 + 2.67, same Pythagoras"
+           ],
+           "caption": "two roads to one decomposition"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via perpendicular axes",
+         "via merged groups"
+        ]
+       }
       },
       {
        "id": "tukey",
@@ -18198,7 +18302,113 @@ const EMBEDDED={
         {
          "say": "This is the deep form of a rule from earlier in the unit: a margin is not a stratum. Collapsing over a variable tied to both the rows and the outcome changes the question the table answers, and here it changed the answer too."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A shows the reversal in three tables and reads each pooled rate as a weighted average. This version lets the weight move: each treatment's success rate becomes a straight line in the case mix."
+         },
+         {
+          "say": "Let $w$ be the share of small stones a treatment receives. Its pooled success is a mix of its two stratum rates — linear in $w$, with the large-stone rate as intercept.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "rate(w) = w · p_small + (1 − w) · p_large",
+            "A(w) = 0.730 + 0.201 w",
+            "B(w) = 0.688 + 0.179 w",
+            "A was given w = 0.25,  B was given w = 0.77"
+           ],
+           "caption": "two straight lines, read at two different places"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Read both lines at ONE mix — the whole study's, $w=0.51$ — and A wins, $0.833$ to $0.779$. The raw pooled rates read A's line at $0.25$ and B's at $0.77$.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.78,
+            0.826,
+            0.833,
+            0.779
+           ],
+           "labels": [
+            "A raw",
+            "B raw",
+            "A at 0.51",
+            "B at 0.51"
+           ],
+           "caption": "raw pooled rates, then both at the study's mix"
+          },
+          "ask": {
+           "q": "Now read both lines at any other common mix w from 0 to 1. A − B is:",
+           "opts": [
+            "positive for every w",
+            "positive only near w = 0.51",
+            "negative once w is large"
+           ],
+           "correct": 0,
+           "why": "Both rates are straight lines in w, and A is above at w = 0 (0.730 against 0.688) and at w = 1 (0.931 against 0.867). A line above another at both ends is above it everywhere between."
+          }
+         },
+         {
+          "say": "The pooled gap splits in two. Walk from A's point to B's: first change the treatment at A's mix, then slide along B's line to B's mix. The second step is the case mix, and it is twice the size of the first.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "treatment at w = 0.25:  0.780 − 0.732 = +0.048",
+            "mix, along B's line:  0.179 × (0.77 − 0.25) = 0.094",
+            "pooled A − B = 0.048 − 0.094 = −0.046"
+           ],
+           "caption": "the reversal is the mix term winning"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So the size of any reversal is bounded by the slope times the mix gap. Randomise the treatment and both arms get the same mix in expectation: the mix term vanishes and the pool is safe.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "|mix term| ≤ |p_small − p_large| × |w_A − w_B|",
+            "randomised:  E[w_A] = E[w_B]",
+            "⇒  pooled gap ≈ treatment gap"
+           ],
+           "caption": "why a trial may pool and a registry may not"
+          },
+          "steps": 3
+         },
+         {
+          "say": "The same fix for odds: Mantel–Haenszel pools the stratum $2\\times2$ tables with common weights. It puts A ahead, while the raw pooled table's odds ratio says the opposite.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "OR_MH = Σ (aᵢdᵢ/nᵢ) / Σ (bᵢcᵢ/nᵢ)",
+            "stratified:  OR_MH = 1.45   (A better)",
+            "pooled table:  OR = 0.75   (B better)"
+           ],
+           "caption": "weights shared across arms, as in the line picture"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A explains the reversal with two weighted averages. This version draws them as lines, so a fair comparison is reading both at one $w$, and the reversal is a mix term you can measure.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: two averages with different weights",
+            "B: two lines read at different w",
+            "same counts, same reversal, one fix"
+           ],
+           "caption": "two roads to one paradox"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via weighted averages",
+         "via the mix line"
+        ]
+       }
       }
      ]
     },
