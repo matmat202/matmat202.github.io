@@ -17531,7 +17531,129 @@ const EMBEDDED={
           "caption": "a limit the small table has not reached"
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A says the margins are the only estimates the data offers, and multiplies them. This version asks a different question — which cell probabilities make THIS table likeliest — and finds the margins are not chosen at all. They are forced."
+         },
+         {
+          "say": "Write the likelihood under independence and something happens on the second line: each cell count meets its own row and column, and the sum regroups into one term per margin.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "under H₀:   P(row i, col j) = pᵢ qⱼ",
+            "log L = Σᵢⱼ nᵢⱼ (log pᵢ + log qⱼ)",
+            "      = Σᵢ Rᵢ log pᵢ  +  Σⱼ Cⱼ log qⱼ",
+            "every cell count has gone; only the margins are left"
+           ],
+           "caption": "the likelihood sees the margins and nothing else"
+          },
+          "steps": 4
+         },
+         {
+          "say": "So try row splits on the 30/20 margin and see which the data prefers. An even split is about a third as likely as the margin's own 0.6, and so is 0.7 on the other side.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.37,
+            1.0,
+            0.32
+           ],
+           "labels": [
+            "p = 0.5",
+            "p = 0.6",
+            "p = 0.7"
+           ],
+           "caption": "how likely the table is under each row split, against the best"
+          },
+          "ask": {
+           "q": "The row split that makes this table likeliest is:",
+           "opts": [
+            "0.6, which is the row margin divided by n",
+            "0.5, because the null says the rows are alike",
+            "whichever split the first row's cells suggest"
+           ],
+           "correct": 0,
+           "why": "Maximising 30 log p + 20 log(1 − p) gives 0.6, and a grid of 9801 candidates agrees to four places. The null says rows and columns are independent, not that the rows are equally common — and no single cell gets a say, because the cells cancelled out of the likelihood on the previous slide."
+          }
+         },
+         {
+          "say": "That maximum is one line of calculus, and it lands on the margin proportion for every row and every column at once.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "maximise 30 log p + 20 log(1 − p)",
+            "derivative 30/p − 20/(1 − p) = 0",
+            "30(1 − p) = 20p,   so p = 30/50 = 0.6",
+            "same for the columns: 0.2, 0.3, 0.5"
+           ],
+           "caption": "the margin proportion is the maximiser"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Put the two maximisers back and Version A's formula appears, with Version A's own worked number. Nothing was assumed about unbiasedness anywhere.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Eᵢⱼ = n · p̂ᵢ · q̂ⱼ = n (Rᵢ/n)(Cⱼ/n) = RᵢCⱼ/n",
+            "E₁₁ = 50 × 0.6 × 0.2 = 6",
+            "and the margins of E equal the margins of O, by construction"
+           ],
+           "caption": "the same fitted counts, derived rather than offered"
+          },
+          "steps": 3
+         },
+         {
+          "say": "The separation has a consequence Version A never states. Any table with these margins gives the SAME fitted counts — this one does, and it is about as far from independent as a table can get.",
+          "fig": {
+           "kind": "grid",
+           "obs": [
+            [
+             10,
+             15,
+             5
+            ],
+            [
+             0,
+             0,
+             20
+            ]
+           ],
+           "rowlab": [
+            "row 1",
+            "row 2"
+           ],
+           "collab": [
+            "A",
+            "B",
+            "C"
+           ],
+           "mode": "observed",
+           "caption": "margins 30/20 and 10/15/25 again, so E is unchanged"
+          }
+         },
+         {
+          "say": "That is why $E$ carries no evidence by itself and $O-E$ carries all of it. The same derivation also hands over the statistic: compare the best null likelihood with the unrestricted one.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "the null fit uses E, the free fit uses O",
+            "2 log(ratio) = 2 Σ O log(O/E) = G² = 2.269",
+            "X² = Σ (O − E)²/E = 2.111",
+            "X² is the quadratic approximation near O = E"
+           ],
+           "caption": "one derivation, the fitted counts and the test"
+          },
+          "steps": 4
+         }
+        ],
+        "names": [
+         "via the two margins",
+         "via the likelihood"
+        ]
+       }
       },
       {
        "id": "simplex",
