@@ -19275,7 +19275,136 @@ const EMBEDDED={
           "why": "The rise is exactly the event |t| > 1, and under the null that happens about 32% of the time. It is evidence of nothing; significance needs |t| near 2."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A read $R^2$ as the squared cosine of an angle. This version draws no triangle: it compares two fits by the error each leaves, and that turns A's stated rule about adjusted $R^2$ into a one-line derivation."
+         },
+         {
+          "say": "The yardstick is the dumbest fit there is, $\\hat Y=\\bar Y$ for everyone. Its error is $SSTO$. $R^2$ is the share of THAT error your model removes.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "mean-only fit:  Ŷ = Ȳ,  SSE = SSTO",
+            "R² = (SSTO − SSE) / SSTO",
+            "   = 1 − SSE/SSTO,  0 ≤ R² ≤ 1"
+           ],
+           "caption": "proportional reduction in error"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now compare a reduced fit with $p-1$ columns to the full fit with one column more. The extra sum of squares for a single column is its $F$, which is $t^2$ — so the gap in error is $t^2$ units of $s^2=SSE_F/(n-p)$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "SSE_R − SSE_F = t² · SSE_F/(n − p)",
+            "SSE_R = SSE_F (1 + t²/(n − p))",
+            "so SSE_R ≥ SSE_F, equal iff t = 0"
+           ],
+           "caption": "one column, one t: an exact identity"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Adjusted $R^2$ divides each sum of squares by its degrees of freedom, so it rises exactly when $SSE/(n-p)$ falls. Substitute the identity and $SSE_F$ cancels.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "adj R² = 1 − s² / (SSTO/(n−1))",
+            "rises ⇔ SSE_F/(n−p) < SSE_R/(n−p+1)",
+            "⇔ n−p+1 < n−p+t²  ⇔  t² > 1"
+           ],
+           "caption": "A’s rule, derived"
+          },
+          "ask": {
+           "q": "The added column has t = 0.8. Adjusted R²:",
+           "opts": [
+            "falls, since t² = 0.64 < 1",
+            "rises, since R² rose",
+            "is unchanged"
+           ],
+           "correct": 0,
+           "why": "R² always rises, but adjusted R² rises only when t² > 1. At t = 0.8 the lost degree of freedom costs more than the error the column removed."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Tested on 2,000 datasets ($n=30$, one real predictor, one noise column): the identity held every time, and adjusted $R^2$ rose exactly when $t^2>1$ — a third of the time, against $6\\%$ that were significant.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.344,
+            0.326,
+            0.059
+           ],
+           "labels": [
+            "adj R² rose",
+            "P(|t₂₇| > 1)",
+            "|t| > 2.05"
+           ],
+           "caption": "share of noise columns, 2,000 datasets"
+          }
+         },
+         {
+          "say": "The gap is two cut-offs on one null curve. Under $H_0$ the added column's $t$ follows $t_{27}$: adjusted $R^2$ asks only for $|t|>1$, a test at $5\\%$ asks for $|t|>2.05$.",
+          "fig": {
+           "kind": "curve",
+           "dist": "t",
+           "loc": 0.0,
+           "scale": 1.0,
+           "marks": [
+            {
+             "x": -2.05,
+             "label": "−2.05"
+            },
+            {
+             "x": -1.0,
+             "label": "−1"
+            },
+            {
+             "x": 1.0,
+             "label": "1"
+            },
+            {
+             "x": 2.05,
+             "label": "2.05"
+            }
+           ],
+           "df": 27,
+           "shade": 1.0,
+           "caption": "t > 1 holds 16%; −1 mirrors it: 33% in all"
+          }
+         },
+         {
+          "say": "Make the reduced fit the mean-only model and the same comparison is the overall $F$ test, written in $R^2$. So $R^2$ alone says nothing about significance: $n$ and $p$ decide it.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "F = [R²/(p−1)] / [(1−R²)/(n−p)]",
+            "R² .10, n 200, p 2:  F = 22.0",
+            "R² .50, n 5, p 3:  F = 1.0"
+           ],
+           "caption": "P = 5×10⁻⁶ against P = 0.50"
+          },
+          "ask": {
+           "q": "Which is stronger evidence that the predictors matter?",
+           "opts": [
+            "R² = 0.10 with n = 200",
+            "R² = 0.50 with n = 5, p = 3"
+           ],
+           "correct": 0,
+           "why": "F weighs R² against the degrees of freedom left for error. Two hundred points make a small R² decisive; five points leave two error df and F = 1."
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the angle",
+         "via the error removed"
+        ]
+       }
       },
       {
        "id": "leverage",
