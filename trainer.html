@@ -12739,6 +12739,60 @@ const EMBEDDED={
          "correct": 0
         },
         {
+         "id": "es-complete-pois",
+         "kind": "mcq",
+         "stem": "Not on the sheet: $X_1,\\dots,X_n$ iid Poisson$(\\lambda)$, $T=\\sum X_i\\sim$ Poisson$(n\\lambda)$. You suppose $E_\\lambda h(T)=\\sum_t h(t)e^{-n\\lambda}(n\\lambda)^t/t!=0$ for EVERY $\\lambda>0$. Which step finishes the proof that $T$ is complete?",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "Multiply by $e^{n\\lambda}>0$: the power series $\\sum_t h(t)\\,n^t\\lambda^t/t!$ vanishes for every $\\lambda>0$, so every coefficient is $0$, and since $n^t/t!>0$, $h=0$ for every $t$",
+           "f": "Correct — the review's 'power series coefficients' argument (part1.tex:191), not on the sheet. A power series that is zero on an interval is the zero series, so each coefficient $h(t)n^t/t!$ is $0$."
+          },
+          {
+           "t": "Since $e^{-n\\lambda}>0$, every term $h(t)(n\\lambda)^t/t!$ must be $0$ on its own",
+           "f": "The terms can have either sign — $h$ is arbitrary — so at one $\\lambda$ they can cancel. It is the identity across ALL $\\lambda$, read as a power series, that forces each coefficient to vanish."
+          },
+          {
+           "t": "Put $\\lambda\\to0$: the sum tends to $h(0)$, so $h(0)=0$, and that is all completeness needs",
+           "f": "That gives $h(0)=0$ only. Completeness needs $h(t)=0$ for EVERY $t$ — the coefficient argument delivers all of them at once."
+          },
+          {
+           "t": "$T$ is the MLE's numerator and the family is regular, so $T$ is complete",
+           "f": "Neither the MLE nor regularity gives completeness. It is a property of the family of laws of $T$, checked by the coefficient argument (or by citing a full-rank exponential family)."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-complete-unif",
+         "kind": "mcq",
+         "stem": "Not on the sheet: $X_1,\\dots,X_n$ iid Uniform$(0,\\theta)$, $T=X_{(n)}$ with density $nt^{n-1}/\\theta^n$ on $(0,\\theta)$. You suppose $E_\\theta h(T)=0$ for EVERY $\\theta>0$. There is no polynomial here. What finishes the proof?",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "The hypothesis says $\\int_0^\\theta h(t)\\,t^{n-1}\\,dt=0$ for all $\\theta$; differentiate in $\\theta$ to get $h(\\theta)\\theta^{n-1}=0$, so $h=0$ (almost everywhere)",
+           "f": "Correct — the review's technique for $X_{(n)}$ (part1.tex:194): the parameter is the upper LIMIT, so the fundamental theorem of calculus turns the identity into $h$ itself."
+          },
+          {
+           "t": "Expand $t^{n-1}$ as a polynomial and set its coefficients to zero",
+           "f": "The polynomial $t^{n-1}$ is fixed and known; the unknown is $h$, which sits inside an integral. The coefficient argument has nothing to act on — the parameter enters through the limit."
+          },
+          {
+           "t": "Uniform is a one-parameter exponential family, so $T$ is complete",
+           "f": "It is not an exponential family: its support depends on $\\theta$. That is exactly why the review gives it its own argument."
+          },
+          {
+           "t": "Take $\\theta=1$: then $\\int_0^1 h(t)t^{n-1}dt=0$, which forces $h=0$",
+           "f": "One integral being zero allows any $h$ with positive and negative parts that balance. The identity for EVERY $\\theta$ is what pins $h$ down pointwise."
+          }
+         ],
+         "correct": 0
+        },
+        {
          "id": "es-unif-suff",
          "kind": "mcq",
          "stem": "$X_1,\\dots,X_n\\text{ iid Uniform}(0,\\theta)$. Why is $X_{(n)}$, and not $\\bar X$, the statistic to build on?",
@@ -16772,6 +16826,33 @@ const EMBEDDED={
           {
            "t": "Holm never rejects more than Bonferroni, so it inherits Bonferroni's control",
            "f": "Backwards: Holm rejects everything Bonferroni does and often more. Its control has to be argued directly, which is what the $\\alpha/m_0$ step does."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "an-tukey-why",
+         "kind": "mcq",
+         "stem": "Not on the sheet: WHY do Tukey's intervals $\\bar Y_{i\\cdot}-\\bar Y_{j\\cdot}\\pm q_{k,N-k;1-\\alpha}\\sqrt{MSW/r}$ cover EVERY $\\mu_i-\\mu_j$ at once with probability $1-\\alpha$, whatever the means are? Write $e_i=\\bar Y_{i\\cdot}-\\mu_i$.",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "Each pair's error is $|e_i-e_j|\\le\\max_l e_l-\\min_l e_l$, so all intervals cover iff the range of the $e$'s over $\\sqrt{MSW/r}$ is at most $q$ — and the $e_i$ are iid $N(0,\\sigma^2/r)$ whatever the $\\mu_i$, so that ratio IS a studentised range",
+           "f": "Correct (part2.tex:67). One bound on the range handles every pair, including pairs picked after seeing the data, and the $e_i$ do not depend on the means."
+          },
+          {
+           "t": "It is Bonferroni over the $k(k-1)/2$ pairs, with $q$ the matching $t$ quantile",
+           "f": "Bonferroni would be a union bound and only $\\ge1-\\alpha$. Tukey's coverage is EXACTLY $1-\\alpha$ because all pairs fail together precisely when the range is large — no union bound anywhere."
+          },
+          {
+           "t": "Under $H_0$ all means are equal, so the $\\bar Y_{i\\cdot}$ are iid and their range is a studentised range",
+           "f": "That argument works only under the null. Working with $e_i=\\bar Y_{i\\cdot}-\\mu_i$ removes the means, so the coverage holds whatever they are — which is what makes these confidence intervals, not just a test."
+          },
+          {
+           "t": "The $F$ test controls the FWER, and Tukey is only run after a significant $F$",
+           "f": "No significant $F$ is needed first (part2.tex:78). Tukey's control comes from the range bound on its own."
           }
          ],
          "correct": 0
@@ -23725,7 +23806,9 @@ const EMBEDDED={
       "lesson": "umvue",
       "why": "Polynomial or power-series coefficients: if $E_\\theta g(T)=0$ for all $\\theta$, every coefficient vanishes. A proof, so nothing to look up.",
       "ids": [
-       "es-complete-poly"
+       "es-complete-poly",
+       "es-complete-pois",
+       "es-complete-unif"
       ]
      },
      {
@@ -23743,7 +23826,8 @@ const EMBEDDED={
       "lesson": "tukey",
       "why": "The intervals are printed; WHY one bound covers every pair (the max of the studentised differences) and why Holm's steps hold the rate are arguments you produce.",
       "ids": [
-       "an-holm-why"
+       "an-holm-why",
+       "an-tukey-why"
       ]
      },
      {
@@ -23787,7 +23871,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 165,
+   "item_count": 168,
    "authored_items": 21,
    "builds_on": [
     {
