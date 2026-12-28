@@ -26845,6 +26845,131 @@ const EMBEDDED={
       ]
      },
      "cue": "a quick consistent starting value when the MLE has no closed form → the method of moments"
+    },
+    {
+     "id": "mx-choose-31",
+     "kind": "mcq",
+     "stem": "Twelve patients each have blood pressure measured before and after a drug; the table summarises the twelve differences, whose histogram looks normal. Did the drug change blood pressure on average?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The paired $t$ test",
+       "f": "Correct. One sample of differences, near-normal, the question about its MEAN: $t=\\bar d/(s_d/\\sqrt n)=2.5/(3.0/\\sqrt{12})=2.89$ on 11 df, $p\\approx0.015$. Differencing removes each patient's own baseline, the largest source of variation."
+      },
+      {
+       "t": "The two-sample $t$ with pooled variance",
+       "f": "It treats before and after as 24 unrelated people. The between-patient spread then lands in the SE, and the pairing that removes it is thrown away."
+      },
+      {
+       "t": "The sign test",
+       "f": "Valid, but it keeps only the SIGN of each difference. With normal-looking differences that wastes power: its efficiency against the $t$ is $2/\\pi\\approx0.64$."
+      },
+      {
+       "t": "McNemar's test",
+       "f": "McNemar is for a YES/NO outcome measured twice. Blood pressure is continuous, and dichotomising it would throw away almost everything."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "testing"
+     ],
+     "table": {
+      "head": [
+       "",
+       "$n$",
+       "$\\bar d$",
+       "$s_d$"
+      ],
+      "rows": [
+       [
+        "differences",
+        "12",
+        "2.5",
+        "3.0"
+       ]
+      ]
+     },
+     "cue": "paired, differences near-normal, the question is their mean → the paired $t$ test"
+    },
+    {
+     "id": "mx-choose-32",
+     "kind": "mcq",
+     "stem": "Two hundred draws from a Cauchy distribution with unknown centre $\\theta$ and known scale 1. You want the consistent estimator of $\\theta$ with the smallest asymptotic variance. Which?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "The maximum likelihood estimator",
+       "f": "Correct. The Cauchy is a regular family, so the MLE is consistent and asymptotically efficient: its variance reaches the Cramér–Rao bound $1/(nI(\\theta))=2/n=0.01$, an SE of 0.100. There is no closed form; Newton from the median converges fast."
+      },
+      {
+       "t": "The sample mean",
+       "f": "The mean of $n$ Cauchy draws is itself standard Cauchy: it does not settle down as $n$ grows, so it is not even consistent. The LLN needs a finite mean, and the Cauchy has none."
+      },
+      {
+       "t": "The sample median",
+       "f": "Consistent, and a fine starting value, but its asymptotic variance is $\\pi^2/(4n)=0.0123$, an SE of 0.111: efficiency $8/\\pi^2\\approx0.81$ against the MLE."
+      },
+      {
+       "t": "The method of moments",
+       "f": "Matching the first moment needs a mean to match, and the Cauchy has none: there is no moment equation to solve."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "estimation"
+     ],
+     "cue": "a regular model, large $n$, the smallest asymptotic variance → the maximum likelihood estimator"
+    },
+    {
+     "id": "mx-choose-33",
+     "kind": "mcq",
+     "stem": "Forty daily counts of failures are modelled as Poisson$(\\lambda)$; the table gives the total and the number of zero days. You want the UNBIASED estimator of $P(X=0)=e^{-\\lambda}$ with the smallest variance. Which?",
+     "src": "mixed/interleave",
+     "tag": "select",
+     "note": "",
+     "options": [
+      {
+       "t": "Rao–Blackwellise $1\\{X_1=0\\}$ on $T=\\sum X_i$: $(1-1/n)^{T}$",
+       "f": "Correct. $T$ is complete and sufficient, so $E[1\\{X_1=0\\}\\mid T]=(1-1/n)^T$ is the UMVUE (Lehmann–Scheffé): $(39/40)^{120}=0.0479$. At $\\lambda=3$ its variance is $e^{-2\\lambda}(e^{\\lambda/n}-1)=0.00019$."
+      },
+      {
+       "t": "The MLE, $e^{-\\bar x}$",
+       "f": "$e^{-3}=0.0498$ is consistent but BIASED upward: $e^{-x}$ is convex, so by Jensen $E\\,e^{-\\bar X}>e^{-\\lambda}$. The question asked for unbiased."
+      },
+      {
+       "t": "The fraction of zero days",
+       "f": "Unbiased, $2/40=0.050$, but it is not a function of $T$, so Rao–Blackwell improves it: at $\\lambda=3$ its variance $p(1-p)/n=0.00118$ is six times the UMVUE's."
+      },
+      {
+       "t": "$1\\{X_1=0\\}$ alone",
+       "f": "Unbiased, but it uses one day of forty and can only say 0 or 1; it is the STARTING point of Rao–Blackwell, not the end."
+      }
+     ],
+     "correct": 0,
+     "needs": [
+      "estimation"
+     ],
+     "table": {
+      "head": [
+       "",
+       "$n$",
+       "$\\sum x$",
+       "zero days"
+      ],
+      "rows": [
+       [
+        "days",
+        "40",
+        "120",
+        "2"
+       ]
+      ]
+     },
+     "cue": "unbiased with the smallest variance, a complete sufficient statistic in hand → Rao–Blackwellise an unbiased estimator on it"
     }
    ],
    "exams": [
@@ -26884,7 +27009,7 @@ const EMBEDDED={
       "regression"
      ],
      "minutes": 110,
-     "questions": 61,
+     "questions": 64,
      "note": "The review says ANOVA, categorical data and regression carry about 70% of the final's points, and the draw below follows that."
     }
    ],
@@ -27247,7 +27372,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 207,
+   "item_count": 210,
    "authored_items": 21,
    "builds_on": [
     {
