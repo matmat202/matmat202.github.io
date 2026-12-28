@@ -5603,7 +5603,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5616,6 +5616,8 @@ function adoptMerged(merged){
   S.slip = recallMerge(merged.slip || {}, keepSlip);
   S.wlast = recallMerge(merged.wlast || {}, keepW);
   S.pairs = recallMerge(merged.pairs || {}, keepPairs);
+  /* LOCAL ONLY like S.pairs: sync.py drops it, so the device's own marks must survive. */
+  S.marks = reportMerge(merged.marks || {}, keepMarks);
   save();
 }
 
@@ -6042,6 +6044,7 @@ function home(){
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
+     ${markRows(C).length?`<button id="go-marks">Slides to come back to (${markRows(C).length})</button>`:""}
      ${noteRows().length?`<button id="go-notes">Your notes (${noteRows().length})</button>`:""}
      ${reportRows().length?`<button id="go-reports">Questions you reported (${reportRows().length})</button>`:""}
      ${shakyCount()?`<button id="go-shaky">Right but unsure (${shakyCount()})</button>`:""}
@@ -6123,6 +6126,8 @@ function home(){
   if(gc) gc.onclick=()=>{view={name:"courses"};render();};
   const gm=document.getElementById("go-misses");
   if(gm) gm.onclick=()=>{view={name:"misses"};render();};
+  const gmk=document.getElementById("go-marks");
+  if(gmk) gmk.onclick=()=>{view={name:"marks"};render();};
   const gno=document.getElementById("go-notes");
   if(gno) gno.onclick=()=>{view={name:"notes"};render();};
   const grp=document.getElementById("go-reports");
@@ -8936,13 +8941,19 @@ function teachView(){
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
    <p class="src">${esc(provLine(C))} <button class="link print-hide" id="tf-print">Print the whole lesson</button></p>
-   ${slideHash(sess.key, sess.ver, i) ? `<p class="src print-hide"><button class="link" id="tf-link">Copy a link to this slide</button>${
+   ${slideHash(sess.key, sess.ver, i) ? `<p class="src print-hide">${markBtnHtml(slideHash(sess.key, sess.ver, i))} · <button class="link" id="tf-link">Copy a link to this slide</button>${
      ((lessonForKey(C, sess.key) || {}).l || {items: []}).items.length ? ` · <button class="link" id="tf-wsheet">Print the questions</button>` : ""}</p>` : ""}
    <div id="print-deck"></div>`;
   const tp = document.getElementById("tf-print");
   if(tp) tp.onclick = () => { printFill(); window.print(); };
   const tw = document.getElementById("tf-wsheet");
   if(tw) tw.onclick = () => { view = {name: "worksheet", key: sess.key, back: {name: "read", s: i, k: 0}}; render(); };
+  const tm = document.getElementById("tf-mark");
+  /* In place, not render(): a re-render replays the slide's figure animation. */
+  const markFlip = () => { const h = slideHash(sess.key, sess.ver, i), b = document.getElementById("tf-mark");
+    slideMarkSet(h, !slideMarked(h)); if(!b) return; b.outerHTML = markBtnHtml(h);
+    const b2 = document.getElementById("tf-mark"); if(b2){ b2.onclick = markFlip; try{ b2.focus(); }catch(e){} } };
+  if(tm) tm.onclick = markFlip;
   const tl = document.getElementById("tf-link");
   if(tl) tl.onclick = () => {
     copyLink(tl, WIN.location.href.split("#")[0] + slideHash(sess.key, sess.ver, i), "tf-linkurl", "link to this slide");
@@ -9444,6 +9455,57 @@ function notesView(){
   };
   document.getElementById("note-back").onclick = () => { view = {name: "home"}; render(); };
 }
+/* SLIDES TO COME BACK TO. "Slides to revisit" is derived from MISSES, so it can only point at
+   a slide once a question has gone wrong; the reader often knows sooner -- "I did not follow
+   this step" -- and had nowhere to say so but a browser bookmark. A mark is keyed by the
+   slide's own link (slideHash: course/unit/lesson/version/slide), so it opens exactly what a
+   copied link opens and needs no second resolver. Shape of S.notes: {ts, off}, a tombstone
+   on unmark so a merge cannot resurrect it. LOCAL ONLY (sync.py drops unknown keys;
+   adoptMerged keeps them). Listed in COURSE order, not newest first: going back through
+   them is a re-read, and a re-read goes in the order the course teaches. */
+function slideMarked(h){ const r = (S.marks || {})[h]; return !!(h && r && !r.off); }
+function slideMarkSet(h, on){ if(!h) return; (S.marks = S.marks || {})[h] = {ts: Date.now(), off: !on}; save(); }
+function markBtnHtml(h){
+  return slideMarked(h)
+    ? `<button class="link marked" id="tf-mark" aria-pressed="true">★ Marked to come back to · Unmark</button>`
+    : `<button class="link" id="tf-mark" aria-pressed="false">Mark this slide to come back to</button>`;
+}
+function markRows(c){
+  const out = [];
+  if(!c || !DATA) return out;
+  for(const h in (S.marks || {})){
+    if(!slideMarked(h)) continue;
+    const x = slideFromHash(DATA, h);
+    if(!x || x.c !== c.id || x.kind !== "slide") continue;
+    const ui = c.units.findIndex(u => u.id === x.u), u = c.units[ui];
+    const li = u.lessons.findIndex(l => l.id === x.l), l = u.lessons[li];
+    const deck = x.ver === "b" ? l.alt.deck : l.teach;
+    const names = (l.alt && l.alt.names && l.alt.names.length === 2) ? l.alt.names : ["Version A", "Version B"];
+    out.push({h, x, u, l, sl: deck[x.s], n: deck.length, ord: [ui, li, x.ver === "b" ? 1 : 0, x.s],
+              ver: l.alt && l.alt.deck && l.alt.deck.length ? names[x.ver === "b" ? 1 : 0] : ""});
+  }
+  const cmp = (a, b) => { for(let k = 0; k < 4; k++) if(a.ord[k] !== b.ord[k]) return a.ord[k] - b.ord[k]; return 0; };
+  return out.sort(cmp);
+}
+function marksView(){
+  const rows = markRows(C);
+  el.innerHTML = `
+   <h1>Slides to come back to</h1>
+   <p class="sub">Slides you marked while reading, in the order the course teaches them.
+     Mark or unmark one from the line under any slide.</p>
+   ${rows.length ? rows.map((r, n) => `
+     <div class="card markrow" data-h="${esc(r.h)}"><div class="src">${tex(r.u.name)} — ${tex(r.l.name)} · slide ${r.x.s + 1} of ${r.n}${r.ver ? ` · ${esc(r.ver)}` : ""}</div>
+       <div class="stem" style="font-size:15px">${tex(r.sl.say)}</div>
+       <div class="rowbtns"><button class="primary" data-mo="${n}">Open this slide</button>
+         <button data-moff="${n}">Unmark</button></div>
+     </div>`).join("") : `<div class="card">No slides marked. Under any slide of a lesson,
+       “Mark this slide to come back to” keeps it here.</div>`}
+   <div class="rowbtns"><button id="marks-back">Back</button></div>`;
+  el.querySelectorAll("button[data-moff]").forEach(b => b.onclick = () => { slideMarkSet(rows[+b.dataset.moff].h, false); render(); });
+  el.querySelectorAll("button[data-mo]").forEach(b => b.onclick = () => {
+    const x = rows[+b.dataset.mo].x; sess = null; view = {name: "home"}; findOpen(x); if(view.name === "home") render(); });
+  document.getElementById("marks-back").onclick = () => { view = {name: "home"}; render(); };
+}
 function shakyItems(){ return flaggedItems(isShaky); }
 function cockyItems(){ return flaggedItems(isCocky); }
 function shakyView(){
@@ -9583,6 +9645,7 @@ function renderView(){
   if(view.name==="worksheet") return worksheetView();
   if(view.name==="reports") return reportsView();
   if(view.name==="notes") return notesView();
+  if(view.name==="marks") return marksView();
   if(view.name==="calib") return calibView();
   if(view.name==="which") return whichView();
   if(view.name==="exams") return examsView();
