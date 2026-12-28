@@ -14223,6 +14223,33 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "ht-np-snr",
+         "kind": "mcq",
+         "stem": "Not on the sheet: two level-$\\alpha$ one-sided tests of $H_0:\\theta=0$ vs $\\theta>0$. Test A uses $T_A\\sim N(3\\theta,\\,4)$; test B uses $T_B\\sim N(\\theta,\\,\\tfrac12)$. Which is more powerful at every $\\theta>0$?",
+         "src": "exam/not on the sheet",
+         "tag": "derive",
+         "note": "",
+         "options": [
+          {
+           "t": "A: its signal-to-noise $m/\\sqrt v=3/2=1.5$ beats B's $1/\\sqrt{1/2}\\approx1.41$, and power is $1-\\Phi(z_{1-\\alpha}-\\theta\\,m/\\sqrt v)$",
+           "f": "Correct — the review's 'comparing two level-$\\alpha$ tests by power' rule (part1.tex:233). Only the ratio $m/\\sqrt v$ enters the power, so A wins despite its larger variance."
+          },
+          {
+           "t": "B: its variance $\\tfrac12$ is eight times smaller than A's",
+           "f": "Variance alone means nothing — rescaling a statistic changes it without changing the test. Divide the mean slope by the SD: $3/2$ for A against $\\sqrt2\\approx1.41$ for B."
+          },
+          {
+           "t": "Neither: both have level $\\alpha$, so they have the same power",
+           "f": "Level fixes the rejection rate at $\\theta=0$ only. Away from the null the power is $1-\\Phi(z_{1-\\alpha}-\\theta\\,m/\\sqrt v)$, which differs with $m/\\sqrt v$."
+          },
+          {
+           "t": "It depends on $\\alpha$: at a small enough $\\alpha$ the lower-variance test B overtakes A",
+           "f": "The power $1-\\Phi(z_{1-\\alpha}-\\theta\\,m/\\sqrt v)$ is increasing in $m/\\sqrt v$ at EVERY $\\alpha$ and every $\\theta>0$, so the larger signal-to-noise wins uniformly; $\\alpha$ never reverses the order."
+          }
+         ],
+         "correct": 0
+        },
+        {
          "id": "ht-glrt-t",
          "kind": "mcq",
          "stem": "The GLRT for a normal mean with $\\sigma$ UNKNOWN turns out to be:",
@@ -19504,6 +19531,24 @@ const EMBEDDED={
          ]
         },
         {
+         "id": "ca-pearson-both",
+         "kind": "num",
+         "stem": "Not on the sheet: groups of $50$ and $50$ with $30$ and $20$ successes. Under $H_0$: equal proportions, the pooled $\\hat p=\\tfrac12$ gives fitted counts $25$ in every cell. Compute Pearson's $X^2$ over the $2\\times2$ table.",
+         "answer": 4,
+         "tol": 0.01,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "All four deviations are $\\pm5$ ($d=n_1n_2(\\hat p_1-\\hat p_2)/n=2500\\cdot0.2/100=5$, part2.tex:132), so $X^2=4\\cdot25/25=4$, which equals the pooled $z^2=(0.2/\\sqrt{0.25\\cdot0.04})^2=2^2$. Answering $2$ sums only the two success cells — the review's 'always include both the success and the failure cells'.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 2.0,
+           "what": "only the two success cells",
+           "why": "Pearson sums ALL four cells: the failure deviations are ±5 too."
+          }
+         ]
+        },
+        {
          "id": "ca-pois-exact",
          "kind": "num",
          "stem": "Two machines run for equal time and produce $X=12$ and $Y=3$ defects, modelled as independent Poisson counts. Find the exact one-sided $p$-value for $H_0$: equal rates, against machine 1 having the higher rate (4 dp).",
@@ -21798,6 +21843,24 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "re-pz-groupmean",
+         "kind": "num",
+         "stem": "Not on the sheet: $Z$ is the two group-indicator columns for groups $A=\\{1,2,3\\}$ and $B=\\{4,5\\}$, and $x=(1,3,5,2,6)^\\top$. Compute $\\|M_Zx\\|^2=\\|x-P_Zx\\|^2$.",
+         "answer": 16,
+         "tol": 0.01,
+         "src": "exam/not on the sheet",
+         "tag": "compute",
+         "f": "$P_Z$ replaces each entry by its group mean (part3.tex:68): $P_Zx=(3,3,3,4,4)$, so $M_Zx=(-2,0,2,-2,2)$ and $\\|M_Zx\\|^2=8+8=16$ — the within-group sum of squares, exactly as in one-way ANOVA. Answering $17.2$ centres at the grand mean $3.4$, which projects onto the ones vector alone, not onto Col($Z$).",
+         "unit": "",
+         "traps": [
+          {
+           "v": 17.2,
+           "what": "centred at the grand mean",
+           "why": "P_Z takes GROUP means: 3 for A, 4 for B."
+          }
+         ]
         }
        ],
        "teach": [
@@ -23817,7 +23880,8 @@ const EMBEDDED={
       "lesson": "np",
       "why": "The lemma is printed, the workflow is not: write the LR, reduce it to a statistic, find the cut-off at level $\\alpha$, then the power.",
       "ids": [
-       "ht-chi2-2-tail"
+       "ht-chi2-2-tail",
+       "ht-np-snr"
       ]
      },
      {
@@ -23836,7 +23900,8 @@ const EMBEDDED={
       "lesson": "exact",
       "why": "The hypergeometric law is printed, but enumerating the tables at least as extreme, and expanding $X^2$ over both cells, is arithmetic you do.",
       "ids": [
-       "ca-fisher-tail"
+       "ca-fisher-tail",
+       "ca-pearson-both"
       ]
      },
      {
@@ -23845,7 +23910,8 @@ const EMBEDDED={
       "lesson": "projection",
       "why": "Symmetric and idempotent is the check, and nothing on the sheet does it for you.",
       "ids": [
-       "re-hpz"
+       "re-hpz",
+       "re-pz-groupmean"
       ]
      },
      {
@@ -23871,7 +23937,7 @@ const EMBEDDED={
      }
     ]
    },
-   "item_count": 168,
+   "item_count": 171,
    "authored_items": 21,
    "builds_on": [
     {
