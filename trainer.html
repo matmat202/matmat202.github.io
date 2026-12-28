@@ -11288,7 +11288,111 @@ const EMBEDDED={
         {
          "say": "Restrict to unbiased estimators and MSE is just variance, so two questions are left: how small can the variance possibly be, and how do you find the estimator that achieves the smallest? The next two lectures answer one each."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A draws the error as curves. This version takes the smallest real case — four coin flips, five possible counts — and computes every estimator's mean squared error exactly, by listing outcomes."
+         },
+         {
+          "say": "Two ways to estimate $p$ from $X$ heads in 4 flips: the plain fraction, and one that pretends there was an extra head and an extra tail. Write down what each reports for every possible $X$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "X = 0, 1, 2, 3, 4 heads",
+            "X/4 reports 0, .25, .5, .75, 1",
+            "(X+1)/6 reports .167, .333, .5, .667, .833",
+            "at p = 1/2 the counts have chances 1, 4, 6, 4, 1 in 16"
+           ],
+           "caption": "five outcomes, two estimators"
+          },
+          "steps": 4
+         },
+         {
+          "say": "At a fair coin, weight each squared error by its probability and add. The pulled-in estimator never lands on 0 or 1, and that is where the plain fraction spends most of its error.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0625,
+            0.0278
+           ],
+           "labels": [
+            "X/4",
+            "(X+1)/6"
+           ],
+           "caption": "exact MSE at p = 1/2"
+          },
+          "ask": {
+           "q": "At p = 1/2, which estimator has the smaller mean squared error?",
+           "opts": [
+            "(X+1)/6, the biased one",
+            "X/4, because it is unbiased",
+            "They tie, since both are centred at 1/2"
+           ],
+           "correct": 0,
+           "why": "Both happen to be unbiased at p = 1/2, so this is pure variance: (X+1)/6 moves only 4/6 as far as X/4 for each extra head, so its variance is (4/6)² = 0.44 of the fraction's. 1/36 against 1/16."
+          }
+         },
+         {
+          "say": "Now a coin that lands heads one time in twenty. The shrunk estimator is still pulled toward $1/2$, which is now far from the truth, and its bias costs more than its small variance saves.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "X/4: bias 0, variance 0.0119, MSE 0.0119",
+            "(X+1)/6: bias 0.15, variance 0.0053",
+            "its MSE = 0.0053 + 0.15² = 0.0053 + 0.0225 = 0.0278"
+           ],
+           "caption": "p = 1/20: the plain fraction wins"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Do the sum for a general $p$ and something odd falls out: the shrunk estimator's bias and variance trade off perfectly, and its error does not depend on $p$ at all.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "MSE of X/4  =  p(1 − p)/4",
+            "MSE of (X+1)/6  =  [4p(1 − p) + (1 − 2p)²] / 36",
+            "  =  [4p − 4p² + 1 − 4p + 4p²] / 36",
+            "  =  1/36  for every p"
+           ],
+           "caption": "one estimator's error is flat"
+          },
+          "steps": 4
+         },
+         {
+          "say": "So the two error curves cross. Neither estimator is better at every $p$, and no amount of data from one coin tells you which side of the crossing you are on.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "p(1 − p)/4 = 1/36   when   p = 0.127  or  0.873",
+            "between them (74.5% of the range):  (X+1)/6 wins",
+            "near 0 or 1:  X/4 wins",
+            "worst case:  1/16 for X/4,  1/36 for (X+1)/6"
+           ],
+           "caption": "MSE is a function of p, not a number"
+          },
+          "steps": 4
+         },
+         {
+          "say": "That is why judging needs a rule as well as a yardstick. Guard the worst case and you pick $(X+1)/6$; insist on no bias and you pick $X/4$ — which is the road the next two lectures take.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: a tight biased curve can beat a wide unbiased one",
+            "B: here it does, but only for some p",
+            "choose by worst case, or restrict to unbiased"
+           ],
+           "caption": "two roads to judging an estimator"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the error curves",
+         "via four coin flips"
+        ]
+       }
       },
       {
        "id": "crlb",
