@@ -1574,9 +1574,11 @@ function tfGrid(s, t) {
    negative value the zero line is the bottom and every coordinate is what it always was.
    data-neg counts the bars drawn below zero, so a gate can check the sign is shown. */
 function tfBars(s, t) {
-  const v = s.values, top = 22, bot = TF_H - 30;
+  const v = s.values, top = 22, vals = Array.isArray(s.vals) && s.vals.length === v.length ? s.vals : null;
   const max = Math.max.apply(null, v.concat(s.err ? v.map((x, i) => x + s.err[i]) : []));
   const min = Math.min.apply(null, [0].concat(v, s.err ? v.map((x, i) => x - s.err[i]) : []));
+  /* value labels under a negative bar need a row of their own above the category labels */
+  const bot = TF_H - 30 - (vals && min < 0 ? 14 : 0);
   const hi = Math.max(max, 0), span = (hi - min) || 1;
   const Y = (x) => bot - ((x - min) / span) * (bot - top);
   const y0 = Y(0);
@@ -1596,11 +1598,14 @@ function tfBars(s, t) {
     return `<rect x="${(TF_PAD + i * w + w * 0.18).toFixed(1)}" y="${Math.min(yv, y0).toFixed(1)}"
       width="${(w * 0.64).toFixed(1)}" height="${Math.abs(y0 - yv).toFixed(1)}" fill="var(--key)"
       opacity="0.85" rx="2"${x < 0 ? ' data-neg="1"' : ""}/>${e}
-      <text x="${cx.toFixed(1)}" y="${bot + 13}" text-anchor="middle" font-size="12"
+      ${vals ? `<text class="tf-bv" x="${cx.toFixed(1)}" y="${(x < 0 ? yv + 12 : yv - 4).toFixed(1)}"
+       text-anchor="middle" font-size="11" fill="var(--ink-2)" font-family="var(--f)"
+       opacity="${k.toFixed(2)}">${tfEsc(vals[i])}</text>` : ""}
+      <text x="${cx.toFixed(1)}" y="${TF_H - 30 + 13}" text-anchor="middle" font-size="12"
        fill="var(--ink-3)" font-family="var(--f)">${tfEsc(s.labels[i])}</text>`;
   }).join("");
   return tfSvg(`${tfBaseline(min < 0 ? +y0.toFixed(1) : bot)}${body}`,
-    `data-kind="bars" data-bars="${v.length}" data-max="${max}" data-neg="${v.filter(x => x < 0).length}"
+    `data-kind="bars" data-bars="${v.length}" data-max="${max}" data-neg="${v.filter(x => x < 0).length}" data-vals="${vals ? vals.length : 0}"
      aria-label="${tfEsc(s.caption || "comparative bars")}"`, s.caption);
 }
 
@@ -9850,7 +9855,12 @@ const EMBEDDED={
             "uniform",
             "exponential"
            ],
-           "caption": "corr(X̄, s²) for pairs: 0, 0 and 0.64"
+           "vals": [
+            "0",
+            "0",
+            "0.64"
+           ],
+           "caption": "corr(X̄, s²) for simulated pairs"
           },
           "ask": {
            "q": "Uniform pairs: corr(X̄, s²) = 0. Are X̄ and s² independent?",
@@ -11448,6 +11458,10 @@ const EMBEDDED={
            "labels": [
             "X/4",
             "(X+1)/6"
+           ],
+           "vals": [
+            "1/16",
+            "1/36"
            ],
            "caption": "exact MSE at p = 1/2"
           },
