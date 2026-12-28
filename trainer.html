@@ -355,6 +355,7 @@ sup,sub{font-size:.72em}
 .ovlt{display:inline-block;border-top:1px solid currentColor;padding-top:1px}
 footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--ink-3);
   font-size:12px;color:var(--ink-3);font-family:var(--fm)}
+.ovl{text-decoration:overline;text-decoration-thickness:.07em;text-underline-offset:0}
 </style>
 <div class="wrap" id="app"></div>
 <script>
@@ -410,7 +411,14 @@ function math(s){
     if(c==="\\"){
       let j=i+1; while(j<s.length&&/[A-Za-z]/.test(s[j]))j++;
       const cmd=s.slice(i+1,j);
-      if(cmd in ACC){ const [g,k]=grp(s,j); o+=math(g)+ACC[cmd]; i=k; continue; }
+      /* The mark goes INSIDE the element it modifies: "<i>X</i>" + U+0304 left the macron
+         starting a new run outside the italic, and Chromium drew NO bar on an option's
+         2X-bar (seen at 3x zoom, 2026-12-28) while a monospace header happened to show one.
+         \bar is an OVERLINE, not U+0304: inside the <i> the UI font drew the macron beside
+         the italic X, not over it. The other accents keep the mark, inside the element. */
+      if(cmd==="bar"){ const [g,k]=grp(s,j); o+=`<span class="ovl">${math(g)}</span>`; i=k; continue; }
+      if(cmd in ACC){ const [g,k]=grp(s,j), m=math(g);
+        o+= m.endsWith("</i>") ? m.slice(0,-4)+ACC[cmd]+"</i>" : m+ACC[cmd]; i=k; continue; }
       /* A radical OVER A STACKED FRACTION needs a border, not an overline. text-decoration
          draws on the text's own line box, so over an inline-block fraction the bar covers the
          numerator and stops dead above the rule. Only 3 of the 90 roots in the content hold a
