@@ -13909,7 +13909,118 @@ const EMBEDDED={
           "why": "It rejects one flat hypothesis and says nothing about pairs. Reading a pattern off a significant F is the step the multiple-comparison machinery exists to replace."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A splits each deviation at the group mean and watches a cross term vanish. This version never subtracts a mean at all: every sum of squares is built from DIFFERENCES between pairs of observations."
+         },
+         {
+          "say": "The identity everything rests on: a sample's sum of squares about its mean is its sum of squared pairwise differences, divided by $n$. On $\\{4,5,6\\}$:",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Σ (Yᵢ − Ȳ)² = (1/n) · Σ over pairs (Yᵢ − Yⱼ)²",
+            "pairs: 1, 2, 1  →  1 + 4 + 1 = 6",
+            "6 / 3 = 2 = 1 + 0 + 1"
+           ],
+           "caption": "no mean needed"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Sort the 36 pairs of the review's nine values. Pairs inside a group make SSW; all of them together make SST; the leftover is between-group, and it collapses onto the three group MEANS.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "all 36 pairs:  432 / 9 = 48 = SST",
+            "within:  2 + 2 + 2 = 6 = SSW",
+            "means 5, 6, 10:  (n/k)(1 + 25 + 16) = 42 = SSB"
+           ],
+           "caption": "{4,5,6}, {5,6,7}, {9,10,11}"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Pairs also say what the two mean squares estimate. Two values from one group differ only by noise; two group means differ by noise shrunk by $n$, plus the real gap between their $\\mu$'s.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "E (Yᵢⱼ − Yᵢₗ)² = 2σ²   →  E MSW = σ²",
+            "E (Ȳᵢ − Ȳⱼ)² = 2σ²/n + (μᵢ − μⱼ)²",
+            "E MSB = σ² + n/(k(k−1)) · Σ (μᵢ − μⱼ)²"
+           ],
+           "caption": "checked: 11.00 vs 11, 3.99 vs 4 in 200,000 runs"
+          },
+          "ask": {
+           "q": "Under H₀, two group means of n observations each differ, on average squared, by:",
+           "opts": [
+            "2σ²/n",
+            "2σ²",
+            "0"
+           ],
+           "correct": 0,
+           "why": "Each mean has variance σ²/n and they are independent, so the difference has variance 2σ²/n. Only a real gap between the μ's adds to it — which is why MSB/MSW sits near 1 under H₀."
+          },
+          "steps": 3
+         },
+         {
+          "say": "So the ratio is a comparison of two kinds of pair. Here $MSB=42/2=21$ against $MSW=6/6=1$: means differ far more than noise alone would make them, and $F=21$ is well past $5.14$.",
+          "fig": {
+           "kind": "curve",
+           "dist": "f",
+           "loc": 0.0,
+           "scale": 1.0,
+           "marks": [
+            {
+             "x": 5.14,
+             "label": "5.14"
+            },
+            {
+             "x": 21,
+             "label": "F = 21"
+            }
+           ],
+           "df": [
+            2,
+            6
+           ],
+           "shade": 5.14,
+           "caption": "F₂,₆"
+          }
+         },
+         {
+          "say": "Unequal groups change only the weights. A pair of means counts in proportion to how many observation pairs it stands for, $n_in_j$, out of $N$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "SSB = Σᵢ<ⱼ (nᵢnⱼ/N)(Ȳᵢ − Ȳⱼ)²",
+            "equal n:  n²/(kn) = n/k",
+            "SSW: within-group pairs, each group / nᵢ"
+           ],
+           "caption": "the same picture with any group sizes"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A gets SST = SSB + SSW from a right angle. This version gets it by sorting pairs, and the same pairs explain why $F$ should be near 1 when nothing differs.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: deviations, cross term = 0",
+            "B: pairs within + pairs of means",
+            "same F, and E MSB vs E MSW"
+           ],
+           "caption": "two roads to one table"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the right angle",
+         "via pairwise differences"
+        ]
+       }
       },
       {
        "id": "ems",
