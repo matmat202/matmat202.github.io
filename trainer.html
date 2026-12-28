@@ -5612,7 +5612,7 @@ function recallMerge(a, b){
   return out;
 }
 function adoptMerged(merged){
-  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {}, keepPapers = S.papers || {}, keepSaid = S.said || {};
+  const keepAt = S.at || {}, keepRep = S.reports || {}, keepHist = S.examHist || {}, keepNotes = S.notes || {}, keepRecall = S.recall || {}, keepM = S.mhist || {}, keepSlip = S.slip || {}, keepW = S.wlast || {}, keepPairs = S.pairs || {}, keepMarks = S.marks || {}, keepPapers = S.papers || {}, keepSaid = S.said || {}, keepClick = S.click || {};
   S = Object.assign(DEFAULTS(), merged);
   S.examHist = histMerge(merged.examHist || {}, keepHist);
   /* A store that predates mhist returns none; the local series must survive that. */
@@ -5629,6 +5629,7 @@ function adoptMerged(merged){
   S.marks = reportMerge(merged.marks || {}, keepMarks);
   S.papers = recallMerge(merged.papers || {}, keepPapers);   // local only too: the printed paper lives on this device
   S.said = recallMerge(merged.said || {}, keepSaid);          // local only: say-back marks (never the text)
+  S.click = recallMerge(merged.click || {}, keepClick);       // local only: which version made a lesson click
   save();
 }
 
@@ -6055,6 +6056,7 @@ function home(){
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
+     ${clickRows(C).length?`<button id="go-clicks">Which way in clicked (${clickRows(C).length})</button>`:""}
      ${saidRows(C).length?`<button id="go-said">Say back the points you missed (${saidRows(C).length})</button>`:""}
      ${markRows(C).length?`<button id="go-marks">Slides to come back to (${markRows(C).length})</button>`:""}
      ${noteRows().length?`<button id="go-notes">Your notes (${noteRows().length})</button>`:""}
@@ -6141,6 +6143,8 @@ function home(){
   if(gm) gm.onclick=()=>{view={name:"misses"};render();};
   const gmk=document.getElementById("go-marks");
   if(gmk) gmk.onclick=()=>{view={name:"marks"};render();};
+  const gck=document.getElementById("go-clicks");
+  if(gck) gck.onclick=()=>{view={name:"clicks"};render();};
   const gsd=document.getElementById("go-said");
   if(gsd) gsd.onclick=()=>{view=saidStart();render();};
   const gno=document.getElementById("go-notes");
@@ -9071,6 +9075,7 @@ function teachView(){
    </div>
    ${last && k >= steps - 1 ? askTallyHtml(deck) : ""}
    ${last && k >= steps - 1 ? sayBackHtml() : ""}
+   ${last && k >= steps - 1 ? clickHtml() : ""}
    ${sess.beyond ? `<p class="tf-beyond">This lecture goes beyond your review document.
      The course's items all cite a box in it; this exposition does not.</p>` : ""}
    <p class="src">${esc(provLine(C))} <button class="link print-hide" id="tf-print">Print the whole lesson</button></p>
@@ -9174,6 +9179,7 @@ function teachView(){
      laptop they are the main way through. Bound to the document and cleared on the next
      render, which replaces el.innerHTML wholesale. */
   wireSayBack();
+  wireClick();
   document.onkeydown = ev => {
     if(view.name !== "read") return;
     if(ev.target && ev.target.tagName === "TEXTAREA") return;     // typing the say-back, not turning slides
@@ -9238,6 +9244,76 @@ function wireSayBack(){
   on("tf-say-miss", () => { sb.mark = sb.mark === false ? undefined : false; saidSet(sess.key, sb.mark); });
   const ta = document.getElementById("tf-say-text"), ck = document.getElementById("tf-say-check");
   if(ta) ta.oninput = () => { sb.text = ta.value; if(ck) ck.disabled = !ta.value.trim(); };
+}
+/* WHICH WAY IN MADE IT CLICK (2026-12-28). Every Stats 200 lesson ships two decks, and
+   until now the app never asked which one worked: the switch recorded which version was
+   being READ (S.ver), never which one TAUGHT. On the last slide of a lesson already read the
+   other way, one tap says which made it click -- or "Neither yet" -- kept per lesson in
+   S.click by the lesson's key: {v: "a"|"b"|"n", ts}, or v null once withdrawn (tapping the
+   chosen one again; a tombstone, newest ts wins). LOCAL ONLY like S.said: adoptMerged
+   carries it. Nothing reads it but the list home opens, "Which way in clicked", which
+   tallies the verdicts and copies or prints them -- feedback for whoever writes the decks.
+   Shown only once BOTH versions are read: a verdict on one reading is a preference for the
+   only way in you have seen, not a comparison. */
+function clickOf(key){ const r = (S.click || {})[key]; return r && r.v ? r.v : ""; }
+function clickSet(key, v){ if(!lessonForKey(C, key)) return; (S.click = S.click || {})[key] = {v: v || null, ts: Date.now()}; save(); }
+function clickHtml(){
+  if(!sess || !sess.teachB || !sess.key) return "";
+  if(!deckSeen(sess.key, sess.ver === "b" ? "a" : "b")) return "";
+  const cur = clickOf(sess.key), n = sess.verNames;
+  const opts = [["a", n[0]], ["b", n[1]], ["n", "Neither yet"]];
+  return `<div class="card tf-click print-hide" id="tf-click"><p class="src">You have read this lesson both ways. Which made it click?</p>
+    <div class="rowbtns">${opts.map(([v, t]) => `<button class="opt${cur === v ? " right" : ""}" data-click="${v}" aria-pressed="${cur === v}">${esc(t)}</button>`).join("")}</div>
+    ${cur ? `<p class="src" id="tf-click-fb">Kept${cur === "n" ? " — worth a third look before the exam" : ""}. Home lists every verdict under “Which way in clicked”.</p>` : ""}</div>`;
+}
+function wireClick(){
+  for(const b of el.querySelectorAll("#tf-click button[data-click]")) b.onclick = () => {
+    const v = b.dataset.click, y = scrollY;
+    clickSet(sess.key, clickOf(sess.key) === v ? null : v);
+    render(); scrollTo(0, y);
+  };
+}
+function clickRows(c){
+  const out = [];
+  if(!c) return out;
+  for(const u of c.units) for(const l of u.lessons){
+    const key = `${c.id}:${u.id}:${l.id}`, v = clickOf(key);
+    if(!v || !(l.alt && l.alt.deck && l.alt.deck.length)) continue;
+    const names = (l.alt.names && l.alt.names.length === 2) ? l.alt.names : ["Version A", "Version B"];
+    out.push({key, u, l, v, said: v === "n" ? "Neither yet" : `${names[v === "b" ? 1 : 0]} (${v.toUpperCase()})`,
+              other: v === "n" ? "" : names[v === "b" ? 0 : 1]});
+  }
+  return out;
+}
+function clickTally(rows){ const t = {a: 0, b: 0, n: 0}; for(const r of rows) t[r.v]++; return t; }
+function clickText(c, rows){
+  const t = clickTally(rows);
+  return `Which way in clicked — ${c.name}\nFirst version ${t.a} · second version ${t.b} · neither yet ${t.n}\n\n` +
+    rows.map((r, j) => `${j + 1}. ${r.u.name} — ${r.l.name}: ${r.said}${r.other ? ` over ${r.other}` : ""}`).join("\n");
+}
+function clickView(){
+  const rows = clickRows(C), t = clickTally(rows);
+  el.innerHTML = `
+   <h1>Which way in clicked</h1>
+   <p class="sub">Your verdicts from the last slide of lessons you read both ways. They change
+     nothing about your schedule; they say which kind of explanation works for you.</p>
+   ${rows.length ? `<p class="src" id="clk-tally"><b>First version ${t.a}</b> · <b>second version ${t.b}</b> · neither yet ${t.n}</p>
+   <div class="rowbtns print-hide" style="margin-bottom:14px"><button class="primary" id="clk-copy">Copy them as text</button><button id="clk-print">Print</button></div>
+   ${rows.map((r, j) => `<div class="card clkrow" data-k="${esc(r.key)}"><div class="src">${tex(r.u.name)}</div>
+       <b>${tex(r.l.name)}</b>: ${esc(r.said)}${r.other ? `<span class="src"> over ${esc(r.other)}</span>` : ""}
+       <div class="rowbtns print-hide"><button data-clko="${j}">${r.v === "n" ? "Read it again" : "Open the lesson"}</button></div></div>`).join("")}`
+   : `<div class="card">No verdicts yet. Read a lesson both ways and the last slide asks which made it click.</div>`}
+   <div class="rowbtns print-hide"><button id="clk-back">Back</button></div>`;
+  el.querySelectorAll("button[data-clko]").forEach(b => b.onclick = () => { const r = rows[+b.dataset.clko]; openLesson(r.u.id, r.l.id); });
+  const pr = document.getElementById("clk-print"); if(pr) pr.onclick = () => window.print();
+  const cp = document.getElementById("clk-copy");
+  if(cp) cp.onclick = () => {
+    const txt = clickText(C, rows);
+    const show = () => { const f = document.createElement("textarea"); f.id = "clk-text"; f.readOnly = true; f.value = txt;
+      f.rows = 8; f.style.width = "100%"; f.setAttribute("aria-label", "your verdicts as text"); cp.replaceWith(f); try{ f.focus(); f.select(); }catch(e){} };
+    try{ navigator.clipboard.writeText(txt).then(() => { cp.textContent = "Copied"; }, show); } catch(e){ show(); }
+  };
+  document.getElementById("clk-back").onclick = () => { view = {name: "home"}; render(); };
 }
 /* POINTS YOU COULD NOT SAY BACK (2026-12-28). "Missed it" on a deck's say-back used to
    vanish with the session. Now the MARK (never the text) is kept per lesson in S.said,
@@ -9873,6 +9949,7 @@ function renderView(){
   if(view.name==="worksheet") return worksheetView();
   if(view.name==="papermark") return paperMarkView();
   if(view.name==="reports") return reportsView();
+  if(view.name==="clicks") return clickView();
   if(view.name==="notes") return notesView();
   if(view.name==="marks") return marksView();
   if(view.name==="saidback") return saidView();
