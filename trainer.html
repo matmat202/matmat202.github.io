@@ -1568,30 +1568,39 @@ function tfGrid(s, t) {
      aria-label="${tfEsc(s.caption || (R + " by " + C + " table"))}"`, s.caption);
 }
 
-/* ---- bars: plain comparative bars, with optional error bars. */
+/* ---- bars: plain comparative bars, with optional error bars. A negative value hangs
+   BELOW a zero line instead of throwing an SVG negative-height error: a coefficient that
+   flips sign is exactly what a deck wants to draw (meaning#b, 2026-12-28). With no
+   negative value the zero line is the bottom and every coordinate is what it always was.
+   data-neg counts the bars drawn below zero, so a gate can check the sign is shown. */
 function tfBars(s, t) {
   const v = s.values, top = 22, bot = TF_H - 30;
   const max = Math.max.apply(null, v.concat(s.err ? v.map((x, i) => x + s.err[i]) : []));
+  const min = Math.min.apply(null, [0].concat(v, s.err ? v.map((x, i) => x - s.err[i]) : []));
+  const hi = Math.max(max, 0), span = (hi - min) || 1;
+  const Y = (x) => bot - ((x - min) / span) * (bot - top);
+  const y0 = Y(0);
   const w = (TF_W - 2 * TF_PAD) / v.length;
   const k = tfE(t);
   const body = v.map((x, i) => {
-    const h = (bot - tfY(x, max, top, bot)) * k;
+    const yv = y0 + (Y(x) - y0) * k;
     const cx = TF_PAD + i * w + w / 2;
     let e = "";
     if (s.err) {
-      const yTop = bot - (bot - tfY(x + s.err[i], max, top, bot)) * k;
-      const yBot = bot - (bot - tfY(Math.max(0, x - s.err[i]), max, top, bot)) * k;
+      const lo = min < 0 ? x - s.err[i] : Math.max(0, x - s.err[i]);
+      const yTop = y0 + (Y(x + s.err[i]) - y0) * k;
+      const yBot = y0 + (Y(lo) - y0) * k;
       e = `<line x1="${cx}" y1="${yTop.toFixed(1)}" x2="${cx}" y2="${yBot.toFixed(1)}"
         stroke="var(--ink)" stroke-width="1.4"/>`;
     }
-    return `<rect x="${(TF_PAD + i * w + w * 0.18).toFixed(1)}" y="${(bot - h).toFixed(1)}"
-      width="${(w * 0.64).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--key)"
-      opacity="0.85" rx="2"/>${e}
+    return `<rect x="${(TF_PAD + i * w + w * 0.18).toFixed(1)}" y="${Math.min(yv, y0).toFixed(1)}"
+      width="${(w * 0.64).toFixed(1)}" height="${Math.abs(y0 - yv).toFixed(1)}" fill="var(--key)"
+      opacity="0.85" rx="2"${x < 0 ? ' data-neg="1"' : ""}/>${e}
       <text x="${cx.toFixed(1)}" y="${bot + 13}" text-anchor="middle" font-size="12"
        fill="var(--ink-3)" font-family="var(--f)">${tfEsc(s.labels[i])}</text>`;
   }).join("");
-  return tfSvg(`${tfBaseline(bot)}${body}`,
-    `data-kind="bars" data-bars="${v.length}" data-max="${max}"
+  return tfSvg(`${tfBaseline(min < 0 ? +y0.toFixed(1) : bot)}${body}`,
+    `data-kind="bars" data-bars="${v.length}" data-max="${max}" data-neg="${v.filter(x => x < 0).length}"
      aria-label="${tfEsc(s.caption || "comparative bars")}"`, s.caption);
 }
 
@@ -21276,13 +21285,16 @@ const EMBEDDED={
          {
           "say": "Regress $y$ on $x$ alone and the slope is $+1.5$. Put $z$ in the model and the coefficient on $x$ is $-1.83$. Same data, same $x$: the sign flipped.",
           "fig": {
-           "kind": "algebra",
-           "lines": [
-            "y on x alone:  slope +1.5",
-            "y on x and z:  coefficient on x −1.83",
-            "same five rows, opposite sign"
+           "kind": "bars",
+           "values": [
+            1.5,
+            -1.83
            ],
-           "caption": "the coefficient on x, two models"
+           "labels": [
+            "y on x alone",
+            "y on x and z"
+           ],
+           "caption": "the coefficient on x: +1.5, then −1.83"
           },
           "ask": {
            "q": "Why can adding z flip the sign on x?",
