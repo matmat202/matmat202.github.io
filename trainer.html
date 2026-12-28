@@ -11811,7 +11811,110 @@ const EMBEDDED={
         {
          "say": "The technique transfers, and the review says to memorise it. Write $E_\\theta h(T)=0$ as a polynomial or power series in something that ranges over an interval. For a binomial, divide by $(1-p)^n$ to get a polynomial in $p/(1-p)$; for $X_{(n)}$, differentiate in $\\theta$."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A built the estimator by conditioning a crude one, then proved it best. This version does neither: it writes the unbiasedness equation for an UNKNOWN function $h(T)$ and solves it, like an identity between two power series."
+         },
+         {
+          "say": "Poisson data, $T=\\sum X_i\\sim\\mathrm{Pois}(n\\lambda)$, target $e^{-\\lambda}$. Unbiased for every $\\lambda$ is one equation; multiply through by $e^{n\\lambda}$ and both sides are series in $\\lambda$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "want  E h(T) = exp(−λ)  for all λ",
+            "Σₜ h(t) exp(−nλ)(nλ)ᵗ/t! = exp(−λ)",
+            "Σₜ h(t) nᵗ λᵗ/t! = exp((n−1)λ)"
+           ],
+           "caption": "unbiasedness, written out"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Expand the right side the same way. Two power series agree on an interval only if every coefficient agrees, so $h(t)$ is FORCED, one $t$ at a time — and there is no other choice, which is the completeness A proved separately.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "exp((n−1)λ) = Σₜ (n−1)ᵗ λᵗ / t!",
+            "match λᵗ:  h(t) nᵗ = (n−1)ᵗ",
+            "h(T) = (1 − 1/n)ᵀ  — A’s answer"
+           ],
+           "caption": "existence and uniqueness at once"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Compare the obvious plug-in, $e^{-\\bar X}=e^{-T/n}$. At $\\lambda=1$, $n=5$ its mean is $0.404$, against a target of $0.368$: it is biased, and $(1-1/n)^T$ is the correction that the coefficients dictate.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.3679,
+            0.3679,
+            0.404
+           ],
+           "labels": [
+            "exp(−λ)",
+            "E (1 − 1/n)ᵀ",
+            "E exp(−T/n)"
+           ],
+           "caption": "λ = 1, n = 5: exact means"
+          }
+         },
+         {
+          "say": "The method takes any target with a power series. For $P(X=1)=\\lambda e^{-\\lambda}$ the extra $\\lambda$ shifts the index by one, and the coefficients hand back an estimator nobody would guess.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Σₜ h(t) nᵗ λᵗ/t! = λ exp((n−1)λ)",
+            "   = Σₜ (n−1)ᵗ⁻¹ λᵗ / (t−1)!",
+            "h(T) = (T/n)(1 − 1/n)ᵀ⁻¹"
+           ],
+           "caption": "at λ = 1, n = 5: mean 0.368, exact"
+          },
+          "steps": 3
+         },
+         {
+          "say": "And it says when there is NO unbiased estimator. For $1/\\lambda$ the right side is $e^{n\\lambda}/\\lambda$, which blows up as $\\lambda\\to0$; a power series in $\\lambda$ stays finite there, so no $h$ can match it.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Σₜ h(t) nᵗ λᵗ/t! = exp(nλ) / λ",
+            "left: finite as λ → 0",
+            "right: → ∞  ⇒  no unbiased h(T)"
+           ],
+           "caption": "an equation with no solution"
+          },
+          "ask": {
+           "q": "An unbiased estimator of 1/λ from Poisson data:",
+           "opts": [
+            "does not exist",
+            "is n/T",
+            "is n/(T + 1)"
+           ],
+           "correct": 0,
+           "why": "n/T is infinite when T = 0, which has positive probability, and n/(T + 1) has mean 0.993 at λ = 1, n = 5. The coefficient equation has no solution, so every candidate is biased somewhere."
+          },
+          "steps": 3
+         },
+         {
+          "say": "The recipe, for any family whose sufficient statistic is complete: write the mean of $h(T)$ as a series, expand the target the same way, match. If the match exists it is the UMVUE; if it cannot, nothing unbiased exists.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "1. E h(T) = g(θ), as a series in θ",
+            "2. expand g(θ) in the same basis",
+            "3. match: h is forced, or impossible"
+           ],
+           "caption": "Lehmann–Scheffé, run as an equation"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via Rao–Blackwell",
+         "via matching coefficients"
+        ]
+       }
       }
      ]
     },
