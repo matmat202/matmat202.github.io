@@ -857,6 +857,13 @@ function mixedMisses(q){
     if(String(a)===key && Number.isInteger(a) && q.options[a] && a!==q.correct) t+=m[key]; }
   return t;
 }
+function quickRetryN(c){ return Math.min(QUICKN, c.mixed.filter(q=>mixedMisses(q)>0).length); }
+function retriedLine(){
+  const ids=new Set((sess.choose && sess.choose.retry)||[]);
+  if(!ids.size) return "";
+  const first=sess.answers.slice(0, sessN()).filter(x=>ids.has(x.q.id));
+  return `<p class="src" id="retried">Retried: ${first.filter(x=>x.ok).length} of ${first.length} right.</p>`;
+}
 function quickPick(c, k){
   const sh=shuffle(c.mixed), score=new Map(sh.map(q=>[q, mixedMisses(q)]));
   const missed=sh.filter(q=>score.get(q)>0).sort((x,y)=>score.get(y)-score.get(x));
@@ -870,7 +877,9 @@ function startChoose(ver, quick){
   startSession(q ? quickPick(C, QUICKN) : shuffle(C.mixed), q ? `Which analysis? Quick ${QUICKN}` : "Which analysis?",
     v==="b" ? "Unit first: for each question, name the unit whose tool it needs, then pick the method."
             : "No unit named: each question's first step is deciding which method applies.", false);
-  sess.choose = {ver: v, unit: {}, quick: q};
+  /* retry ids are read at the START: answering moves the miss counts, and a miss made in
+     this very drill is a new miss, not a retry */
+  sess.choose = {ver: v, unit: {}, quick: q, retry: q ? sess.items.filter(x=>mixedMisses(x)>0).map(x=>x.id) : []};
   if(view.name==="session") render();
   return true;
 }
@@ -5909,7 +5918,7 @@ function home(){
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
      ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})${chooseVer()==="b"?" · unit first":""}</button>`:""}
-     ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}</button>`:""}
+     ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}${quickRetryN(C)?` · ${quickRetryN(C)} to retry`:""}</button>`:""}
      ${C.mixed.length>=3&&C.mixed.some(q=>q.cue)?`<button id="go-choosehow" title="What in each question decides the method, all on one sheet">How to choose</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
@@ -8519,7 +8528,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${chooseMissCard()}
+   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
