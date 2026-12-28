@@ -6215,7 +6215,7 @@ function home(){
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
      ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})${warrantLastMissed(C).length?` · ${warrantLastMissed(C).length} missed last time`:""}</button>`:""}
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
-     ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})${diagLastMissed(C).length?` · ${diagLastMissed(C).length} missed last time`:""}</button>`:""}
+     ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})${diagLastMissed(C).length?` · ${diagLastMissed(C).length} missed last time`:""}${diagLastUnfixed(C).length?` · ${diagLastUnfixed(C).length} not fixed`:""}</button>`:""}
      ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -8351,8 +8351,17 @@ function slipsView(){
    home says how many were missed last time. DEVICE-LOCAL: adoptMerged carries it over a sync. */
 function diagLast(id){ return (S.dlast || {})[id] || null; }
 function diagLastMissed(c){ return diagItems(c).map(x => x.q.id).filter(id => { const r = diagLast(id); return !!r && !r.ok; }); }
+/* THE FIX IS REMEMBERED TOO (2026-12-28). Naming the slip right and then failing to correct
+   it (or pressing "Show it") is half a mark, and until now only the diagnosis was stored, so a
+   card whose FIX failed dealt as "last marked right" -- the bottom tier -- and the one step
+   still missing was the one least likely to come back. The record gains fix: 1 | 0 (0 = wrong
+   or shown), written when the fix box resolves; a record with fix === 0 deals in the top tier
+   beside the misses, home counts it as "k not fixed", the card says so, and the summary
+   offers to redo just those. Records written before this have no fix key and read as before. */
+function diagUnfixed(r){ return !!r && r.ok && r.fix === 0; }
+function diagLastUnfixed(c){ return diagItems(c).map(x => x.q.id).filter(id => diagUnfixed(diagLast(id))); }
 function diagDeal(ids){
-  const tier = id => { const r = diagLast(id); return !r ? 1 : r.ok ? 2 : 0; };
+  const tier = id => { const r = diagLast(id); return !r ? 1 : !r.ok || diagUnfixed(r) ? 0 : 2; };
   return [0, 1, 2].flatMap(t => shuffle(ids.filter(id => tier(id) === t)));
 }
 const DIAG_GENERIC = [
@@ -8373,9 +8382,11 @@ function diagItems(c){
 }
 /* One card: which value is shown (-1 = the right answer, else a trap index) and its options,
    each {t: text, ok}. Fixed when dealt so a re-render does not re-roll it. */
-function diagCard(q, rnd){
+function diagCard(q, rnd, mustFix){
   rnd = rnd || Math.random;
-  const show = q.traps.length && rnd() >= 0.25 ? Math.floor(rnd() * q.traps.length) : -1;
+  /* mustFix: last time the slip was named but not fixed, so the card shows a trap again --
+     a right-answer card asks for no fix and would quietly clear the record */
+  const show = q.traps.length && (mustFix || rnd() >= 0.25) ? Math.floor(rnd() * q.traps.length) : -1;
   const v = show < 0 ? q.answer : q.traps[show].v;
   const opts = q.traps.map((t, i) => ({t: t.what, ok: i === show}));
   opts.push({t: "Nothing: it is right", ok: show < 0, right: true});
@@ -8409,22 +8420,24 @@ function diagView(){
     const right = ids.filter(id => view.picks[id] !== undefined).length - missIds.length;
     const missedRight = missIds.filter(id => view.cards[id].show < 0).length;
     const fixIds = ids.filter(id => view.picks[id] !== undefined && diagNeedsFix(view.cards[id])), fixed = fixIds.filter(id => (view.fix[id] || {}).ok).length;
+    const unfixIds = fixIds.filter(id => !missIds.includes(id) && !(view.fix[id] || {}).ok);
     el.innerHTML = `<h1>Mark this answer</h1>
       <div class="card dg-sum"><p class="sh-q"><b>${right} of ${n}</b> answers marked right.${fixIds.length ? ` <span class="dg-fixed">${fixed} of ${fixIds.length} wrong ones fixed.</span>` : ""}</p>
       <p class="src">${missIds.length ? `${missedRight ? `${missedRight === 1 ? "One was" : missedRight + " were"} right and you called a slip: trust a check you can do. ` : ""}Each miss below opens its lesson.` : "Every slip named, and every right answer left alone."}</p>${
       missIds.length ? `<ul class="dg-miss">${slipMissRows(missIds.map(id => by.get(id))).map(r =>
         `<li>${tex(r.where)}${r.n > 1 ? ` (${r.n} answers)` : ""} <button class="link" data-du="${esc(r.u)}" data-dl="${esc(r.l)}">Open the lesson</button></li>`).join("")}</ul>` : ""}</div>
       <div class="rowbtns">${missIds.length ? `<button class="primary" id="dg-retry">Retry the ${missIds.length === 1 ? "one" : missIds.length} missed</button><button id="dg-again">Ten new ones</button>`
-        : `<button class="primary" id="dg-again">Ten new ones</button>`}${back}</div>`;
+        : `<button class="primary" id="dg-again">Ten new ones</button>`}${unfixIds.length ? `<button id="dg-refix">Fix the ${unfixIds.length === 1 ? "one" : unfixIds.length} not fixed</button>` : ""}${back}</div>`;
     document.onkeydown = null;
     { const rt = document.getElementById("dg-retry"); if(rt) rt.onclick = () => { view = diagStart(missIds); render(); }; }
+    { const rf = document.getElementById("dg-refix"); if(rf) rf.onclick = () => { view = diagStart(unfixIds); render(); }; }
     el.querySelectorAll(".dg-miss button[data-dl]").forEach(b => b.onclick = () => openLesson(b.dataset.du, b.dataset.dl));
     document.getElementById("dg-again").onclick = () => { view = diagStart(); render(); };
     document.getElementById("dg-back").onclick = () => { view = {name: "home"}; render(); };
     return;
   }
   const x = by.get(ids[view.i]), q = x.q;
-  const cd = view.cards[q.id] || (view.cards[q.id] = diagCard(q));
+  const cd = view.cards[q.id] || (view.cards[q.id] = diagCard(q, null, diagUnfixed(diagLast(q.id))));
   const pick = view.picks[q.id], done = pick !== undefined, ok = done && cd.opts[pick].ok;
   const fx = view.fix[q.id], needFix = done && diagNeedsFix(cd), fixDone = !needFix || !!fx, allDone = done && fixDone;
   const rows = cd.opts.map((o, k) => { const cls = !done ? "" : o.ok ? " right" : k === pick ? " wrong" : "";
@@ -8443,7 +8456,7 @@ function diagView(){
     if(allDone) fb += `<div class="rowbtns"><button class="primary" id="dg-next">${view.i + 1 < n ? "Next" : "See how it went"}</button></div>`;
   }
   el.innerHTML = `<h1>Mark this answer</h1>
-    <p class="sub">${view.i + 1} of ${n} · ${tex(x.where)}${!done && diagLast(q.id) && !diagLast(q.id).ok ? ' · <span class="sl-was">missed last time</span>' : ""}</p>
+    <p class="sub">${view.i + 1} of ${n} · ${tex(x.where)}${!done && diagLast(q.id) && !diagLast(q.id).ok ? ' · <span class="sl-was">missed last time</span>' : !done && diagUnfixed(diagLast(q.id)) ? ' · <span class="sl-was">slip named, not fixed last time</span>' : ""}</p>
     <div class="card"><p>${stemHtml(q)}</p>
       <p>An answer: <b class="dg-v">${esc(String(cd.v))}</b>. <b>What, if anything, went wrong?</b></p>
       <div class="opts" id="dg-opts">${rows}</div>
@@ -8453,9 +8466,10 @@ function diagView(){
     (S.dlast = S.dlast || {})[q.id] = {ts: Date.now(), ok: !!cd.opts[k].ok}; save(); render(); };
   el.querySelectorAll("#dg-opts .dgopt").forEach(b => b.onclick = () => choose(+b.dataset.k));
   { const fi = document.getElementById("dg-fixin");
-    if(fi){ const go = () => { const a = parseFloat(fi.value); if(!isFinite(a)) return; view.fix[q.id] = {a, ok: isRight(q, a)}; render(); };
+    if(fi){ const keep = ok => { const r = diagLast(q.id); if(r) S.dlast[q.id] = Object.assign({}, r, {ts: Date.now(), fix: ok ? 1 : 0}); save(); };
+      const go = () => { const a = parseFloat(fi.value); if(!isFinite(a)) return; view.fix[q.id] = {a, ok: isRight(q, a)}; keep(view.fix[q.id].ok); render(); };
       document.getElementById("dg-fixgo").onclick = go;
-      document.getElementById("dg-fixskip").onclick = () => { view.fix[q.id] = {skip: true}; render(); };
+      document.getElementById("dg-fixskip").onclick = () => { view.fix[q.id] = {skip: true}; keep(false); render(); };
       fi.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); go(); } });
       fi.focus(); } }
   const nx = document.getElementById("dg-next");
