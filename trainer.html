@@ -18117,7 +18117,92 @@ const EMBEDDED={
           "why": "The estimation arrow goes to zero and the CI collapses with it, but the PI tends to ±z·σ: a new observation scatters about the line however well the line is known."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A split the prediction error into two independent pieces and added their variances. This version asks a different question: what if the new point had been in the data all along — and then left out?"
+         },
+         {
+          "say": "Start in-sample. A fitted point's residual is $e_i=((I-H)\\varepsilon)_i$, so its variance is SMALLER than $\\sigma^2$: the point pulled the line toward itself, by its leverage.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "e = (I − H)ε",
+            "Var eᵢ = σ²(1 − hᵢᵢ)"
+           ],
+           "caption": "a residual flatters the fit"
+          },
+          "ask": {
+           "q": "Why is Var eᵢ below σ², not above it?",
+           "opts": [
+            "the fit used Yᵢ, so the line bends toward it",
+            "because the errors are normal",
+            "because σ² is estimated"
+           ],
+           "correct": 0,
+           "why": "Ŷᵢ already contains Yᵢ with weight hᵢᵢ, so part of εᵢ is absorbed into the fit. The higher the leverage, the more of its own error a point hides."
+          },
+          "steps": 2
+         },
+         {
+          "say": "Now refit WITHOUT point $i$ and predict it. That deleted residual is the honest prediction error, and it is the ordinary residual blown up by its leverage — no refitting needed.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "Yᵢ − xᵢᵀβ̂₍₋ᵢ₎ = eᵢ /(1 − hᵢᵢ)",
+            "Var = σ²(1 − hᵢᵢ)/(1 − hᵢᵢ)²",
+            "    = σ² /(1 − hᵢᵢ)"
+           ],
+           "caption": "the leave-one-out residual"
+          },
+          "steps": 3
+         },
+         {
+          "say": "A new $x_0$ is exactly a left-out point. Its leverage $h'$, IF it were added, follows from the $h_0$ it has now; and the two variances agree.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "h′ = x₀ᵀ(XᵀX + x₀x₀ᵀ)⁻¹x₀ = h₀/(1 + h₀)",
+            "1 − h′ = 1/(1 + h₀)",
+            "Var(Y₀ − x₀ᵀβ̂) = σ²/(1 − h′) = σ²(1 + h₀)"
+           ],
+           "caption": "Version A's answer, from the other side"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Worked, with the course's numbers: $h_0=0.15$ at $x_0$. Added to the data, that point would have leverage $0.15/1.15\\approx0.130$.",
+          "ask": {
+           "q": "What is 1/(1 − 0.130), the PI variance in units of σ²?",
+           "opts": [
+            "1.15, which is 1 + h₀",
+            "1.13",
+            "0.87, its in-sample residual variance"
+           ],
+           "correct": 0,
+           "why": "1/(1 − 0.15/1.15) = 1.15/(1.15 − 0.15) = 1.15 = 1 + h₀. The 0.87 is 1 − h′: the same point's residual, had it been fitted, understating its error."
+          }
+         },
+         {
+          "say": "This is why training residuals are optimistic. Each one hides a factor $(1-h_{ii})$ of its own error, so judging a model by them flatters it — and $e_i/(1-h_{ii})$, summed in squares, is the leave-one-out error, free from one fit.",
+          "ask": {
+           "q": "A point has leverage 0.5 and residual 2. Its deleted residual is:",
+           "opts": [
+            "4",
+            "2",
+            "1"
+           ],
+           "correct": 0,
+           "why": "e/(1 − h) = 2/0.5 = 4. A high-leverage point drags the line halfway to itself, so its residual shows only half of how badly the rest of the data predicts it."
+          }
+         }
+        ],
+        "names": [
+         "via two independent pieces",
+         "via the left-out point"
+        ]
+       }
       },
       {
        "id": "nested",
