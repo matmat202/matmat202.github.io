@@ -301,6 +301,7 @@ input[type=text].exprin{width:calc(100% - 96px);max-width:420px}
 @media (hover:hover) and (pointer:fine){.kbd{display:block}}
 .tch{display:none;margin:8px 0 0;font:12px var(--fm);color:var(--ink-3)}
 @media (pointer:coarse){.tch{display:block}}
+.tk-miss{font-weight:600}.tk-ok{opacity:.75}#bytask .revisit{list-style:none;padding-left:0}
 .revisit{margin:6px 0 0;padding-left:18px}.revisit li{margin:4px 0}.revisit .link{text-align:left}
 .calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
   margin:2px 0 2px;font-variant-numeric:tabular-nums}
@@ -8264,6 +8265,31 @@ function drillLabel(m, u){
   if(u) return `Practise the ${u} you did not reach`;
   return `Practise the ${m} you missed`;
 }
+/* BY TASK. A "Do them" run (or any session holding not-on-the-sheet items from two or more
+   of the review's nine tasks) ends with the first-pass answers grouped by those task lines,
+   in the review's own order, so the reader sees WHICH task to restudy -- a flat list of
+   missed stems does not say that two of them were the same skill. Rows come from the sheet's
+   `off[].ids` (a partition, content_test checks it). A task with a miss gets a button that
+   drills every question on that task, not only the ones in this session. Second tries are
+   not counted, for the reason the score does not count them. */
+function taskTally(){
+  const off = (C && C.sheet && C.sheet.off) || [];
+  if(!off.length || !sess) return null;
+  const first = sess.answers.slice(0, sessN());
+  const rows = off.map((r, k) => { const ids = new Set(r.ids || []), a = first.filter(x => ids.has(x.q.id));
+    return {k, t: r.t, n: a.length, right: a.filter(x => x.ok).length, ids: r.ids || []}; }).filter(r => r.n);
+  return rows.length >= 2 ? rows : null;
+}
+function taskCard(){
+  const rows = taskTally();
+  if(!rows) return "";
+  const miss = rows.filter(r => r.right < r.n).length;
+  return `<div class="card" id="bytask"><b>By task</b> <span class="src">· the review's do-it-yourself list, ${
+      miss ? `${miss} of ${rows.length} to restudy` : `all ${rows.length} held`}</span>
+    <ul class="revisit">${rows.map(r => `<li class="${r.right < r.n ? "tk-miss" : "tk-ok"}"><span class="src">${r.k + 1}.</span> ${tex(r.t)} <span class="src">· ${r.right} of ${r.n}</span>${
+      r.right < r.n ? ` <button class="link" data-tk="${r.k}">Drill this task (${r.ids.length})</button>` : ""}</li>`).join("")}</ul></div>`;
+}
+
 function resultsView(){
   stopClock();
   recordSitting();
@@ -8294,6 +8320,7 @@ function resultsView(){
    ${unitTallyLine()}
    ${kindExamLine()}
    ${pacingCard()}
+   ${taskCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
        e.n>1?` <span class="src">· ${e.n} misses</span>`:""}${sess.cross?` <span class="src">· ${esc(e.course)}</span>`:""}</li>`).join("")}</ul></div>`:""}
@@ -8324,6 +8351,10 @@ function resultsView(){
   const ug=document.getElementById("unitgo");
   if(ug){ const u=C.units.find(x=>x.id===ug.dataset.ud), its=unitItems(C, ug.dataset.ud, revLen()), t=sess.title;
           ug.onclick=()=>{ stopClock(); startSession(its, `${u.name} — weakest first`, `From ${t}: your weakest unit, its weakest questions first.`, false, "", ""); }; }
+  el.querySelectorAll("button[data-tk]").forEach(b=>b.onclick=()=>{
+    const r=C.sheet.off[+b.dataset.tk], all=courseItems(C), its=r.ids.map(id=>all.find(q=>q.id===id)).filter(Boolean);
+    stopClock(); startSession(shuffle(its), "Not on the sheet — task "+(+b.dataset.tk+1), r.t, false);
+  });
   if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k,"rl-"+k); });
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
@@ -23668,55 +23699,91 @@ const EMBEDDED={
       "t": "Linearising a NEW estimator and simplifying its variance in terms of $\\rho$ and $RS_x/S_y$",
       "unit": "sampling",
       "lesson": "ratio",
-      "why": "The sheet has the ratio estimator's formula, not the move. A new estimator needs the Taylor step done by hand, then the algebra into $\\rho$ and $RS_x/S_y$."
+      "why": "The sheet has the ratio estimator's formula, not the move. A new estimator needs the Taylor step done by hand, then the algebra into $\\rho$ and $RS_x/S_y$.",
+      "ids": [
+       "sm-product",
+       "sm-product-expr",
+       "sm-power-expr",
+       "sm-power-best"
+      ]
      },
      {
       "t": "Computing $E[\\delta\\mid T]$ by symmetry or counting",
       "unit": "estimation",
       "lesson": "umvue",
-      "why": "Rao--Blackwellising is a computation the sheet cannot do for you: the symmetry or the counting argument is the whole answer."
+      "why": "Rao--Blackwellising is a computation the sheet cannot do for you: the symmetry or the counting argument is the whole answer.",
+      "ids": [
+       "es-pois-zero-expr",
+       "es-pois-lam2-expr",
+       "es-bern-p2",
+       "es-bern-cond-expr"
+      ]
      },
      {
       "t": "Proving completeness",
       "unit": "estimation",
       "lesson": "umvue",
-      "why": "Polynomial or power-series coefficients: if $E_\\theta g(T)=0$ for all $\\theta$, every coefficient vanishes. A proof, so nothing to look up."
+      "why": "Polynomial or power-series coefficients: if $E_\\theta g(T)=0$ for all $\\theta$, every coefficient vanishes. A proof, so nothing to look up.",
+      "ids": [
+       "es-complete-poly"
+      ]
      },
      {
       "t": "Finding an NP rejection region and its power, and comparing two tests' power",
       "unit": "testing",
       "lesson": "np",
-      "why": "The lemma is printed, the workflow is not: write the LR, reduce it to a statistic, find the cut-off at level $\\alpha$, then the power."
+      "why": "The lemma is printed, the workflow is not: write the LR, reduce it to a statistic, find the cut-off at level $\\alpha$, then the power.",
+      "ids": [
+       "ht-chi2-2-tail"
+      ]
      },
      {
       "t": "The Tukey and Holm “why it controls FWER” arguments",
       "unit": "anova",
       "lesson": "tukey",
-      "why": "The intervals are printed; WHY one bound covers every pair (the max of the studentised differences) and why Holm's steps hold the rate are arguments you produce."
+      "why": "The intervals are printed; WHY one bound covers every pair (the max of the studentised differences) and why Holm's steps hold the rate are arguments you produce.",
+      "ids": [
+       "an-holm-why"
+      ]
      },
      {
       "t": "Listing tables and computing an exact conditional $p$-value; expanding Pearson with both cells",
       "unit": "categorical",
       "lesson": "exact",
-      "why": "The hypergeometric law is printed, but enumerating the tables at least as extreme, and expanding $X^2$ over both cells, is arithmetic you do."
+      "why": "The hypergeometric law is printed, but enumerating the tables at least as extreme, and expanding $X^2$ over both cells, is arithmetic you do.",
+      "ids": [
+       "ca-fisher-tail"
+      ]
      },
      {
       "t": "Projection algebra: identifying $P_Zv$, showing $H-P_Z$ is a projection, FWL invariances",
       "unit": "regression",
       "lesson": "projection",
-      "why": "Symmetric and idempotent is the check, and nothing on the sheet does it for you."
+      "why": "Symmetric and idempotent is the check, and nothing on the sheet does it for you.",
+      "ids": [
+       "re-hpz"
+      ]
      },
      {
       "t": "Variances and covariances of prediction errors that share estimation error",
       "unit": "regression",
       "lesson": "inference",
-      "why": "Two predictions from one fit share $\\hat\\beta$, so their errors covary. Write each error as noise plus estimation error and expand."
+      "why": "Two predictions from one fit share $\\hat\\beta$, so their errors covary. Write each error as noise plus estimation error and expand.",
+      "ids": [
+       "re-pred-cov",
+       "re-pred-diff-var"
+      ]
      },
      {
       "t": "Expected quadratic forms via traces",
       "unit": "regression",
       "lesson": "sse",
-      "why": "A trap of the two lists: $E[Y^\\top AY]=\\operatorname{tr}(A\\Sigma)+\\mu^\\top A\\mu$ IS printed (part1.tex:68), but applying it -- the rank of the projection, which $\\mu$ survives it -- is the work the review says to be ready for."
+      "why": "A trap of the two lists: $E[Y^\\top AY]=\\operatorname{tr}(A\\Sigma)+\\mu^\\top A\\mu$ IS printed (part1.tex:68), but applying it -- the rank of the projection, which $\\mu$ survives it -- is the work the review says to be ready for.",
+      "ids": [
+       "re-sse-expr",
+       "re-fit-norm-expr",
+       "re-sse-omitted"
+      ]
      }
     ]
    },
