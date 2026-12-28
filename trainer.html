@@ -10763,18 +10763,75 @@ const EMBEDDED={
          "tag": "compute",
          "f": "Neyman allocates $\\propto W_hS_h$: $(0.5)(2)=1$ and $(0.5)(8)=4$, so $1{:}4$, giving $10$ and $40$. The noisier stratum gets more, which is the whole point of Neyman over proportional.",
          "unit": "",
+         "table": {
+          "head": [
+           "stratum",
+           "$W_h$",
+           "$S_h$"
+          ],
+          "rows": [
+           [
+            "1",
+            "0.5",
+            "2"
+           ],
+           [
+            "2",
+            "0.5",
+            "8"
+           ]
+          ]
+         },
          "alt": [
           {
            "stem": "Two strata, $W=(0.4,0.6)$, $S=(5,10)$, total $n=40$, equal costs. How many units go to stratum 2 under Neyman allocation?",
            "answer": 30.0,
            "f": "Neyman allocates $\\propto W_hS_h$: $(0.4)(5)=2$ and $(0.6)(10)=6$, so $2{:}6$, giving $10$ and $30$. The noisier stratum gets more, which is the whole point of Neyman over proportional.",
-           "traps": []
+           "traps": [],
+           "table": {
+            "head": [
+             "stratum",
+             "$W_h$",
+             "$S_h$"
+            ],
+            "rows": [
+             [
+              "1",
+              "0.4",
+              "5"
+             ],
+             [
+              "2",
+              "0.6",
+              "10"
+             ]
+            ]
+           }
           },
           {
            "stem": "Two strata, $W=(0.5,0.5)$, $S=(2,10)$, total $n=60$, equal costs. How many units go to stratum 2 under Neyman allocation?",
            "answer": 50.0,
            "f": "Neyman allocates $\\propto W_hS_h$: $(0.5)(2)=1$ and $(0.5)(10)=5$, so $1{:}5$, giving $10$ and $50$. The noisier stratum gets more, which is the whole point of Neyman over proportional.",
-           "traps": []
+           "traps": [],
+           "table": {
+            "head": [
+             "stratum",
+             "$W_h$",
+             "$S_h$"
+            ],
+            "rows": [
+             [
+              "1",
+              "0.5",
+              "2"
+             ],
+             [
+              "2",
+              "0.5",
+              "10"
+             ]
+            ]
+           }
           }
          ]
         },
@@ -10788,6 +10845,25 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$\\operatorname{Var}_{prop}-\\operatorname{Var}_{Ney}=\\frac1n\\sum_hW_h(S_h-\\bar S)^2$ with $\\bar S=\\sum W_hS_h=5$: $\\frac{1}{50}(0.5\\cdot9+0.5\\cdot9)=0.18$. Check it both ways: proportional gives $\\frac1n\\sum W_hS_h^2=34/50=0.68$ and Neyman gives the Cauchy–Schwarz minimum $(\\sum W_hS_h)^2/n=25/50=0.50$. Answering $9$ forgets the $1/n$; the gap is a variance, so it shrinks with the sample.",
          "unit": "",
+         "table": {
+          "head": [
+           "stratum",
+           "$W_h$",
+           "$S_h$"
+          ],
+          "rows": [
+           [
+            "1",
+            "0.5",
+            "2"
+           ],
+           [
+            "2",
+            "0.5",
+            "8"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 9.0,
@@ -10806,7 +10882,26 @@ const EMBEDDED={
              "what": "the gap without the 1/n",
              "why": "Both variances carry 1/n, so their difference does too."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "stratum",
+             "$W_h$",
+             "$S_h$"
+            ],
+            "rows": [
+             [
+              "1",
+              "0.4",
+              "5"
+             ],
+             [
+              "2",
+              "0.6",
+              "10"
+             ]
+            ]
+           }
           },
           {
            "stem": "Same strata: $W=(0.5,0.5)$, $S=(2,10)$, $n=60$, FPC dropped. By how much does $\\operatorname{Var}\\bar y_{st}$ under PROPORTIONAL allocation exceed its value under Neyman allocation (2 dp)?",
@@ -10818,7 +10913,26 @@ const EMBEDDED={
              "what": "the gap without the 1/n",
              "why": "Both variances carry 1/n, so their difference does too."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "stratum",
+             "$W_h$",
+             "$S_h$"
+            ],
+            "rows": [
+             [
+              "1",
+              "0.5",
+              "2"
+             ],
+             [
+              "2",
+              "0.5",
+              "10"
+             ]
+            ]
+           }
           }
          ],
          "altKey": "sm-neyman"
@@ -15311,6 +15425,30 @@ const EMBEDDED={
          "tag": "compute",
          "f": "The grand mean is the SIZE-WEIGHTED one: $(2\\cdot2+3\\cdot4+5\\cdot6)/10=46/10=4.6$, not $(2+4+6)/3=4$. Then $SSB=2(2-4.6)^2+3(4-4.6)^2+5(6-4.6)^2=13.52+1.08+9.8=24.4$. Using the unweighted grand mean $4$ is the usual slip and gives $2(4)+3(0)+5(4)=28$.",
          "unit": "",
+         "table": {
+          "head": [
+           "group",
+           "$n_i$",
+           "$\\bar y_i$"
+          ],
+          "rows": [
+           [
+            "A",
+            "2",
+            "2"
+           ],
+           [
+            "B",
+            "3",
+            "4"
+           ],
+           [
+            "C",
+            "5",
+            "6"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 28.0,
@@ -15329,7 +15467,31 @@ const EMBEDDED={
              "what": "SSB about the UNWEIGHTED grand mean 4",
              "why": "The grand mean weights each group by its size: 34/10 = 3.4."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$n_i$",
+             "$\\bar y_i$"
+            ],
+            "rows": [
+             [
+              "A",
+              "4",
+              "1"
+             ],
+             [
+              "B",
+              "4",
+              "4"
+             ],
+             [
+              "C",
+              "2",
+              "7"
+             ]
+            ]
+           }
           },
           {
            "stem": "Three groups of sizes $(3,5,2)$ have means $(2,3,7)$. What is $SSB$?",
@@ -15341,7 +15503,31 @@ const EMBEDDED={
              "what": "SSB about the UNWEIGHTED grand mean 4",
              "why": "The grand mean weights each group by its size: 35/10 = 3.5."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$n_i$",
+             "$\\bar y_i$"
+            ],
+            "rows": [
+             [
+              "A",
+              "3",
+              "2"
+             ],
+             [
+              "B",
+              "5",
+              "3"
+             ],
+             [
+              "C",
+              "2",
+              "7"
+             ]
+            ]
+           }
           }
          ]
         },
@@ -15355,6 +15541,30 @@ const EMBEDDED={
          "tag": "compute",
          "f": "The review's shortcut: $SSW=\\sum_i(n_i-1)s_i^2=4\\cdot4+7\\cdot2+6\\cdot3=16+14+18=48$, on $N-k=17$ df, so $MSW=48/17\\approx2.82$. Answering $57$ multiplies by $n_i$ instead of $n_i-1$: each $s_i^2$ already divided its group's sum of squares by $n_i-1$, so that is what multiplies it back.",
          "unit": "",
+         "table": {
+          "head": [
+           "group",
+           "$n_i$",
+           "$s_i^2$"
+          ],
+          "rows": [
+           [
+            "A",
+            "5",
+            "4"
+           ],
+           [
+            "B",
+            "8",
+            "2"
+           ],
+           [
+            "C",
+            "7",
+            "3"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 57.0,
@@ -15373,7 +15583,31 @@ const EMBEDDED={
              "what": "Σ n_i s_i², not Σ (n_i − 1) s_i²",
              "why": "Each s_i² divided by n_i − 1, so (n_i − 1) multiplies it back."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$n_i$",
+             "$s_i^2$"
+            ],
+            "rows": [
+             [
+              "A",
+              "6",
+              "3"
+             ],
+             [
+              "B",
+              "4",
+              "5"
+             ],
+             [
+              "C",
+              "9",
+              "2"
+             ]
+            ]
+           }
           },
           {
            "stem": "Three groups of sizes $(10,7,5)$ have sample variances $s_i^2=(1.5,4,6)$. What is $SSW$?",
@@ -15385,7 +15619,31 @@ const EMBEDDED={
              "what": "Σ n_i s_i², not Σ (n_i − 1) s_i²",
              "why": "Each s_i² divided by n_i − 1, so (n_i − 1) multiplies it back."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$n_i$",
+             "$s_i^2$"
+            ],
+            "rows": [
+             [
+              "A",
+              "10",
+              "1.5"
+             ],
+             [
+              "B",
+              "7",
+              "4"
+             ],
+             [
+              "C",
+              "5",
+              "6"
+             ]
+            ]
+           }
           }
          ]
         }
@@ -16247,6 +16505,30 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$\\hat\\psi=-5+9=4$ and $\\sum c_i^2/r=2/4$, so $SS_c=16/0.5=32$. $SSB$ is $34.67$; the orthogonal quadratic contrast $(1,-2,1)$ carries the other $2.67$, and the two add back exactly.",
          "unit": "",
+         "table": {
+          "head": [
+           "group",
+           "$r$",
+           "$\\bar y_i$"
+          ],
+          "rows": [
+           [
+            "A",
+            "4",
+            "5"
+           ],
+           [
+            "B",
+            "4",
+            "8"
+           ],
+           [
+            "C",
+            "4",
+            "9"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 34.666667,
@@ -16275,7 +16557,31 @@ const EMBEDDED={
              "what": "the quadratic contrast's sum of squares",
              "why": "c = (−1, 0, 1) is the LINEAR contrast."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$r$",
+             "$\\bar y_i$"
+            ],
+            "rows": [
+             [
+              "A",
+              "5",
+              "3"
+             ],
+             [
+              "B",
+              "5",
+              "7"
+             ],
+             [
+              "C",
+              "5",
+              "9"
+             ]
+            ]
+           }
           },
           {
            "stem": "Three groups of $r=6$ with means $10,11,6$. What is the sum of squares of the linear contrast $c=(-1,0,1)$?",
@@ -16292,7 +16598,31 @@ const EMBEDDED={
              "what": "the quadratic contrast's sum of squares",
              "why": "c = (−1, 0, 1) is the LINEAR contrast."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$r$",
+             "$\\bar y_i$"
+            ],
+            "rows": [
+             [
+              "A",
+              "6",
+              "10"
+             ],
+             [
+              "B",
+              "6",
+              "11"
+             ],
+             [
+              "C",
+              "6",
+              "6"
+             ]
+            ]
+           }
           }
          ]
         },
@@ -16333,6 +16663,30 @@ const EMBEDDED={
          "tag": "compute",
          "f": "$\\hat\\psi=5+8-18=-5$ and $\\sum c_i^2/r=6/4$, so $SS_c=25/1.5=16.67$. It is orthogonal to $(-1,1,0)$, whose $SS$ is $9/(2/4)=18$, and $16.67+18=34.67=SSB$: a different orthogonal pair splits the same total differently. Answering $4.17$ divides $\\hat\\psi^2$ by $\\sum c_i^2$ and drops the $r$ — each $\\bar y_i$ has variance $\\sigma^2/r$, not $\\sigma^2$.",
          "unit": "",
+         "table": {
+          "head": [
+           "group",
+           "$r$",
+           "$\\bar y_i$"
+          ],
+          "rows": [
+           [
+            "A",
+            "4",
+            "5"
+           ],
+           [
+            "B",
+            "4",
+            "8"
+           ],
+           [
+            "C",
+            "4",
+            "9"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 4.166667,
@@ -16351,7 +16705,31 @@ const EMBEDDED={
              "what": "ψ̂²/Σc_i² with the r dropped",
              "why": "Each group mean has variance σ²/r, so SS_c = ψ̂²/Σ(c_i²/r)."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$r$",
+             "$\\bar y_i$"
+            ],
+            "rows": [
+             [
+              "A",
+              "5",
+              "3"
+             ],
+             [
+              "B",
+              "5",
+              "7"
+             ],
+             [
+              "C",
+              "5",
+              "9"
+             ]
+            ]
+           }
           },
           {
            "stem": "Three groups of $r=6$ with means $10,4,6$. What is the sum of squares of the contrast $c=(1,1,-2)$ (2 dp)?",
@@ -16363,7 +16741,31 @@ const EMBEDDED={
              "what": "ψ̂²/Σc_i² with the r dropped",
              "why": "Each group mean has variance σ²/r, so SS_c = ψ̂²/Σ(c_i²/r)."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$r$",
+             "$\\bar y_i$"
+            ],
+            "rows": [
+             [
+              "A",
+              "6",
+              "10"
+             ],
+             [
+              "B",
+              "6",
+              "4"
+             ],
+             [
+              "C",
+              "6",
+              "6"
+             ]
+            ]
+           }
           }
          ]
         }
@@ -17675,6 +18077,30 @@ const EMBEDDED={
          "tag": "compute",
          "f": "The mean ranks are $7/3,\\ 14/3,\\ 8$ against $(N+1)/2=5$, so $\\sum n_i(\\bar R_i-5)^2=3(\\tfrac{64}9+\\tfrac19+9)=48.67$, and $H=\\frac{12}{9\\cdot10}\\cdot48.67=6.49$. Against $\\chi^2_{2;.95}=5.99$ that rejects. Answering $48.67$ stops at SSB on the ranks and leaves out the $12/(N(N+1))$ that rescales it to the $\\chi^2$ yardstick.",
          "unit": "",
+         "table": {
+          "head": [
+           "group",
+           "$n_i$",
+           "ranks"
+          ],
+          "rows": [
+           [
+            "A",
+            "3",
+            "1, 2, 4"
+           ],
+           [
+            "B",
+            "3",
+            "3, 5, 6"
+           ],
+           [
+            "C",
+            "3",
+            "7, 8, 9"
+           ]
+          ]
+         },
          "traps": [
           {
            "v": 48.666667,
@@ -17693,7 +18119,31 @@ const EMBEDDED={
              "what": "SSB on the ranks, unscaled",
              "why": "H rescales it by 12/(N(N + 1)) so that it is referred to χ²(k − 1)."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$n_i$",
+             "ranks"
+            ],
+            "rows": [
+             [
+              "A",
+              "3",
+              "1, 2, 3"
+             ],
+             [
+              "B",
+              "3",
+              "4, 5, 6"
+             ],
+             [
+              "C",
+              "3",
+              "7, 8, 9"
+             ]
+            ]
+           }
           },
           {
            "stem": "Three groups of three; ranking all nine together gives group A ranks $\\{1,3,5\\}$, B $\\{2,4,7\\}$ and C $\\{6,8,9\\}$. What is the Kruskal–Wallis $H$ (2 dp)?",
@@ -17705,7 +18155,31 @@ const EMBEDDED={
              "what": "SSB on the ranks, unscaled",
              "why": "H rescales it by 12/(N(N + 1)) so that it is referred to χ²(k − 1)."
             }
-           ]
+           ],
+           "table": {
+            "head": [
+             "group",
+             "$n_i$",
+             "ranks"
+            ],
+            "rows": [
+             [
+              "A",
+              "3",
+              "1, 3, 5"
+             ],
+             [
+              "B",
+              "3",
+              "2, 4, 7"
+             ],
+             [
+              "C",
+              "3",
+              "6, 8, 9"
+             ]
+            ]
+           }
           }
          ]
         },
@@ -19025,18 +19499,72 @@ const EMBEDDED={
          "tag": "compute",
          "f": "The log-likelihood is $(2n_1+n_2)\\log\\theta+(n_2+2n_3)\\log(1-\\theta)$ plus a constant, so $\\hat\\theta=(2n_1+n_2)/(2N)=110/200=0.55$: count the A alleles. $G^2$ at the fit is only $0.01$ — these data sit almost on the curve.",
          "unit": "",
+         "table": {
+          "head": [
+           "genotype",
+           "AA",
+           "Aa",
+           "aa",
+           "total"
+          ],
+          "rows": [
+           [
+            "count",
+            "30",
+            "50",
+            "20",
+            "100"
+           ]
+          ]
+         },
          "alt": [
           {
            "stem": "Genotype counts AA, Aa, aa $=40,40,20$. Under Hardy–Weinberg $(\\theta^2,2\\theta(1-\\theta),(1-\\theta)^2)$, what is the MLE of $\\theta$?",
            "answer": 0.6,
            "f": "The log-likelihood is $(2n_1+n_2)\\log\\theta+(n_2+2n_3)\\log(1-\\theta)$ plus a constant, so $\\hat\\theta=(2n_1+n_2)/(2N)=120/200=0.6$: count the A alleles. $G^2$ at the fit is $2.77$ on 1 df.",
-           "traps": []
+           "traps": [],
+           "table": {
+            "head": [
+             "genotype",
+             "AA",
+             "Aa",
+             "aa",
+             "total"
+            ],
+            "rows": [
+             [
+              "count",
+              "40",
+              "40",
+              "20",
+              "100"
+             ]
+            ]
+           }
           },
           {
            "stem": "Genotype counts AA, Aa, aa $=10,60,30$. Under Hardy–Weinberg $(\\theta^2,2\\theta(1-\\theta),(1-\\theta)^2)$, what is the MLE of $\\theta$?",
            "answer": 0.4,
            "f": "The log-likelihood is $(2n_1+n_2)\\log\\theta+(n_2+2n_3)\\log(1-\\theta)$ plus a constant, so $\\hat\\theta=(2n_1+n_2)/(2N)=80/200=0.4$: count the A alleles. $G^2$ at the fit is $6.44$ on 1 df, past 3.84: the fit is rejected.",
-           "traps": []
+           "traps": [],
+           "table": {
+            "head": [
+             "genotype",
+             "AA",
+             "Aa",
+             "aa",
+             "total"
+            ],
+            "rows": [
+             [
+              "count",
+              "10",
+              "60",
+              "30",
+              "100"
+             ]
+            ]
+           }
           }
          ]
         },
@@ -24427,7 +24955,39 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "categorical"
-     ]
+     ],
+     "table": {
+      "head": [
+       "",
+       "A",
+       "B",
+       "C",
+       "total"
+      ],
+      "rows": [
+       [
+        "row 1",
+        "1",
+        "14",
+        "15",
+        "30"
+       ],
+       [
+        "row 2",
+        "6",
+        "29",
+        "35",
+        "70"
+       ],
+       [
+        "total",
+        "7",
+        "43",
+        "50",
+        "100"
+       ]
+      ]
+     }
     },
     {
      "id": "mx-choose-3",
