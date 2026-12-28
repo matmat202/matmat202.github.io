@@ -16886,7 +16886,112 @@ const EMBEDDED={
           "caption": "χ²₂ and its 5% point"
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A counts the cells you are free to choose. This version checks that count against the statistic: a $\\chi^2_\\nu$ averages exactly $\\nu$, so under the null $X^2$ should average its df. If the count were wrong, the average would show it."
+         },
+         {
+          "say": "Start with a $2\\times2$. Fix the margins and every residual is the same number up to sign — one free cell, one direction, so $X^2$ is a single squared quantity.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "observed (8, 22 / 2, 18),   expected (6, 24 / 4, 16)",
+            "O − E = (+2, −2 / −2, +2)",
+            "one number d = 2 fills all four cells",
+            "X² = d² × Σ 1/E = 4 × 0.521 = 2.08"
+           ],
+           "caption": "a 2×2 has exactly one free direction"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Now Version A's $2\\times3$ margins. Averaged over every table the null allows, $X^2$ comes out at $2.04$ — the counted df, not the number of cells.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            2.04,
+            2.0,
+            5.0
+           ],
+           "labels": [
+            "exact null mean",
+            "(r−1)(c−1)",
+            "rc − 1"
+           ],
+           "caption": "average X² over all 161 tables with A's margins"
+          },
+          "ask": {
+           "q": "Under the null, X² for this 2×3 table averages about:",
+           "opts": [
+            "2, its df",
+            "5, the cells left after the total",
+            "6, the number of cells"
+           ],
+           "correct": 0,
+           "why": "Each free direction contributes about 1 to the average, because a χ² on ν df has mean ν. Only two directions survive the margins, so the statistic averages 2."
+          }
+         },
+         {
+          "say": "That average is exact, not simulated: with both margins fixed the null is hypergeometric, and there are only 161 tables to list.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "161 tables share the margins (30, 20) × (10, 15, 25)",
+            "their null probabilities sum to 1",
+            "E X² = 2.041 = 2 × 50/49",
+            "P(X² > 5.99) = 0.051"
+           ],
+           "caption": "the whole null distribution, listed"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Let the margins be random instead and fit them, as in a real survey. Now Version A's goodness-of-fit count applies — and gives the same answer.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "6 cells − 1 total − 3 fitted rates = 2",
+            "200,000 simulated tables:  mean X² = 2.04",
+            "P(X² > 5.99) = 0.050"
+           ],
+           "caption": "fitted margins, same two directions"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Use the wrong df and the test quietly breaks. Read against $\\chi^2_5$, a nominal 5% test rejects almost never, and Version A's own table looks even less surprising.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "χ²₂ cutoff 5.99:   true size 5.1%",
+            "χ²₅ cutoff 11.07:  true size 0.4%",
+            "A's table, X² = 2.11:  p 0.35 on 2 df, 0.83 on 5"
+           ],
+           "caption": "the df is the test's calibration"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A gets the df by counting constraints. This version gets it by averaging the statistic, and the two agree: $2.04$ against $2$, the gap exactly $n/(n-1)$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: free cells minus constraints",
+            "B: the null average of X²",
+            "both say 2, and the size is right only at 2"
+           ],
+           "caption": "two roads to the degrees of freedom"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via counted constraints",
+         "via the null's average"
+        ]
+       }
       },
       {
        "id": "fitted",
