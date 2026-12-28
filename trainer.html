@@ -8253,7 +8253,8 @@ function diagStart(only){
 /* THEN FIX IT (2026-12-28). On a card that shows a trap value, naming the slip is half of what
    a marker does; the other half is the corrected number. So after the pick the feedback names
    the slip but WITHHOLDS the right answer, and a box asks for it (graded by isRight, the num
-   items' own check). "Show it" gives up; either way the answer and the worked f then appear.
+   items' own check). "Show it" gives up; either way the answer and the worked f then appear. A wrong fix is
+   diagnosed by slipLine, the same message a missed num item gets (often: the slip just named).
    A right-answer card has nothing to fix. view.fix[id] = {a, ok} | {skip: true}. Ungraded like
    the rest of the drill: S.dlast keeps the DIAGNOSIS only, since that is what the deal orders. */
 function diagNeedsFix(cd){ return cd.show >= 0; }
@@ -8297,7 +8298,7 @@ function diagView(){
         <div><input type="text" id="dg-fixin" inputmode="decimal" autocomplete="off" aria-label="the corrected answer">
         <button class="primary" id="dg-fixgo">Check</button> <button id="dg-fixskip">Show it</button></div></div>`;
     else if(needFix) fb += `<p class="dg-fixres ${fx.ok ? "right" : "wrong"}" style="margin-top:6px">${fx.skip ? "Shown, not fixed."
-        : fx.ok ? `<b>Fixed:</b> ${esc(String(fx.a))}.` : `<b>Not yet:</b> you gave ${esc(String(fx.a))}.`}</p>`;
+        : fx.ok ? `<b>Fixed:</b> ${esc(String(fx.a))}.` : `<b>Not yet:</b> you gave ${esc(String(fx.a))}. ${slipLine(q, fx.a)}`}</p>`;
     if(allDone) fb += `<div class="rowbtns"><button class="primary" id="dg-next">${view.i + 1 < n ? "Next" : "See how it went"}</button></div>`;
   }
   el.innerHTML = `<h1>Mark this answer</h1>
