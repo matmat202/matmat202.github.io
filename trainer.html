@@ -1142,7 +1142,7 @@ function recallMark(lid, had){
      so it joins "Say back the points you missed" (src "recall"). "I had it" clears a miss
      only when one stands, so a unit written out cleanly adds nothing to S.said. */
   const lkey = `${C.id}:${u.id}:${lid}`;
-  if(!had) saidSet(lkey, false, "recall"); else if(saidMissed(lkey)) saidSet(lkey, true, "recall");
+  if(!had) saidSet(lkey, false, "recall"); else if(saidMissed(lkey) || saidDue(lkey)) saidHad(lkey, "recall");
   if(u.lessons.every(l => typeof view.marks[l.id] === "boolean")){
     const miss = u.lessons.filter(l => view.marks[l.id] === false).map(l => l.id);
     (S.recall = S.recall || {})[recallKey(C, u)] = {ts: Date.now(), k: u.lessons.length - miss.length, n: u.lessons.length, miss};
@@ -6057,7 +6057,7 @@ function home(){
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
      ${clickRows(C).length?`<button id="go-clicks">Which way in clicked (${clickRows(C).length})</button>`:""}
-     ${saidRows(C).length?`<button id="go-said">Say back the points you missed (${saidRows(C).length})</button>`:""}
+     ${saidRows(C).length?`<button id="go-said">Say back the points you missed (${saidRows(C).length}${saidRows(C).some(r=>r.back)?` · ${saidRows(C).filter(r=>r.back).length} back for a check`:""})</button>`:""}
      ${markRows(C).length?`<button id="go-marks">Slides to come back to (${markRows(C).length})</button>`:""}
      ${noteRows().length?`<button id="go-notes">Your notes (${noteRows().length})</button>`:""}
      ${reportRows().length?`<button id="go-reports">Questions you reported (${reportRows().length})</button>`:""}
@@ -9240,7 +9240,7 @@ function wireSayBack(){
   const on = (id, f) => { const b = document.getElementById(id); if(b) b.onclick = keep(f); };
   on("tf-say", () => { sb.open = true; });
   on("tf-say-check", () => { if((sb.text || "").trim()) sb.shown = true; });
-  on("tf-say-had", () => { sb.mark = sb.mark === true ? undefined : true; saidSet(sess.key, sb.mark); });
+  on("tf-say-had", () => { sb.mark = sb.mark === true ? undefined : true; if(sb.mark) saidHad(sess.key); else saidSet(sess.key, undefined); });
   on("tf-say-miss", () => { sb.mark = sb.mark === false ? undefined : false; saidSet(sess.key, sb.mark); });
   const ta = document.getElementById("tf-say-text"), ck = document.getElementById("tf-say-check");
   if(ta) ta.oninput = () => { sb.text = ta.value; if(ck) ck.disabled = !ta.value.trim(); };
@@ -9324,21 +9324,42 @@ function clickView(){
    judge -- without the whole deck; "I had it" takes a lesson off the list. */
 function saidSet(key, had, src){ if(!lessonForKey(C, key)) return; const r = {ts: Date.now(), had: had === undefined ? null : had}; if(src) r.src = src; (S.said = S.said || {})[key] = r; save(); }
 function saidMissed(key){ const r = (S.said || {})[key]; return !!(r && r.had === false); }
+/* A POINT SAID BACK COMES BACK TO BE CHECKED (2026-12-28). One "I had it" used to take a
+   missed point off the list for good -- the drill's answer straight after reading it, which is
+   the least informative moment to trust. Now an "I had it" on a point that was MISSED (or is
+   already on its way back) climbs a short ladder: back after 1, then 3, then 7 days, and only
+   the fourth clean say-back retires it. A miss at any rung puts it back on the list, and the
+   ladder restarts. {ts, had: true, step, due} in S.said, same record, same newest-ts merge. An
+   "I had it" on a point never missed writes the plain {had: true} it always did. */
+const SAID_LADDER = [1, 3, 7];
+function saidHad(key, src){
+  const p = (S.said || {})[key];
+  if(!(p && (p.had === false || p.step))) return saidSet(key, true, src);
+  if(!lessonForKey(C, key)) return;
+  const step = (p.had === false ? 0 : p.step | 0) + 1, r = {ts: Date.now(), had: true, step};
+  if(step <= SAID_LADDER.length) r.due = r.ts + SAID_LADDER[step - 1] * 864e5;
+  if(src) r.src = src;
+  (S.said = S.said || {})[key] = r; save();
+}
+function saidDue(key){ const r = (S.said || {})[key]; return !!(r && r.had === true && r.due && r.due <= Date.now()); }
 function saidRows(c){
   const out = [];
   if(!c) return out;
   for(const u of c.units) for(const l of u.lessons){
     const key = `${c.id}:${u.id}:${l.id}`;
-    if(l.idea && saidMissed(key)) out.push({key, u, l, ts: S.said[key].ts});
+    if(l.idea && (saidMissed(key) || saidDue(key))) out.push({key, u, l, ts: S.said[key].ts, back: !saidMissed(key)});
   }
   return out;
 }
+function saidDays(ms){ const d = Math.round(ms / 864e5); return d === 1 ? "a day" : d + " days"; }
 function saidStart(){ return {name: "saidback", keys: saidRows(C).map(r => r.key), st: {}}; }
 function saidView(){
   const rows = view.keys.map(k => lessonForKey(C, k) && Object.assign({key: k}, lessonForKey(C, k))).filter(Boolean);
   const card = (r, n) => {
     const st = view.st[r.key] = view.st[r.key] || {};
-    const head = `<div class="src">${tex(r.u.name)} — ${tex(r.l.name)}${(S.said[r.key] || {}).ts ? ` · missed ${S.said[r.key].src === "recall" ? "writing the unit out, " : ""}${esc(recallAgo(S.said[r.key].ts))}` : ""}</div>`;
+    if(!("was" in st)) st.was = (S.said || {})[r.key] || null;      /* the record as the drill found it, for undo and the label */
+    const head = `<div class="src">${tex(r.u.name)} — ${tex(r.l.name)}${st.was && st.was.had === true && st.was.step ? ` · back for a check, said back ${esc(recallAgo(st.was.ts))}`
+      : (S.said[r.key] || {}).ts ? ` · missed ${S.said[r.key].src === "recall" ? "writing the unit out, " : ""}${esc(recallAgo(S.said[r.key].ts))}` : ""}</div>`;
     if(!st.shown) return `<div class="card saidrow" data-k="${esc(r.key)}">${head}
       <label for="sd-t${n}" class="src">This lesson's point, in your own words.</label>
       <textarea id="sd-t${n}" data-sdt="${n}" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin-top:6px">${esc(st.text || "")}</textarea>
@@ -9348,13 +9369,14 @@ function saidView(){
       <p class="src">Yours</p><div class="sd-mine" style="white-space:pre-wrap">${esc(st.text)}</div>
       <p class="src" style="margin-top:8px">The lesson's</p><div class="sd-idea">${tex(r.l.idea)}</div>
       <div class="rowbtns"><button class="opt${m === true ? " right" : ""}" data-sdh="${n}" aria-pressed="${m === true}">I had it</button><button class="opt${m === false ? " wrong" : ""}" data-sdm="${n}" aria-pressed="${m === false}">Still missed it</button><button data-sdo="${n}">Open the lesson</button></div>
-      ${m === true ? `<p class="src sd-fb">Off the list.</p>` : m === false ? `<p class="src sd-fb">Kept on the list. Opening the lesson re-reads the slides that build it.</p>` : ""}</div>`;
+      ${m === true ? `<p class="src sd-fb">${(S.said[r.key] || {}).due ? `Back for a check in ${saidDays(S.said[r.key].due - S.said[r.key].ts)}.` : `Off the list${(S.said[r.key] || {}).step ? " for good: said back on four separate days" : ""}.`}</p>` : m === false ? `<p class="src sd-fb">Kept on the list. Opening the lesson re-reads the slides that build it.</p>` : ""}</div>`;
   };
   const left = saidRows(C).length;
   el.innerHTML = `
    <h1>Say back the points you missed</h1>
    <p class="sub">Lessons whose point you could not say back, at the end of the deck or writing the unit out. Write
-     each one again before you see it; “I had it” takes it off the list. Nothing you type is saved.</p>
+     each one again before you see it; “I had it” sends it away and brings it back after 1, 3 and 7
+     days to check it stuck. Nothing you type is saved.</p>
    ${rows.length ? rows.map(card).join("") : `<div class="card">Nothing here. At the end of any
      lesson's slides, “Say the point back first” and then “Missed it” puts the lesson here; so does
      “Missed it” in a unit's “Write what you remember”.</div>`}
@@ -9367,9 +9389,13 @@ function saidView(){
     const c = el.querySelector(`button[data-sdc="${t.dataset.sdt}"]`); if(c) c.disabled = !t.value.trim(); });
   el.querySelectorAll("button[data-sdc]").forEach(b => b.onclick = keep(() => { const st = view.st[at(b, "sdc").key]; if((st.text || "").trim()) st.shown = true; }));
   el.querySelectorAll("button[data-sdh]").forEach(b => b.onclick = keep(() => { const r = at(b, "sdh"), st = view.st[r.key];
-    st.mark = st.mark === true ? undefined : true; saidSet(r.key, st.mark === true ? true : false); }));
+    st.mark = st.mark === true ? undefined : true;
+    if(st.mark === true){ if(st.was && st.was.had === true) S.said[r.key] = Object.assign({}, st.was, {ts: Date.now() - 1}); saidHad(r.key); }
+    else { (S.said = S.said || {})[r.key] = Object.assign({}, st.was || {had: false}, {ts: Date.now()}); save(); } }));
   el.querySelectorAll("button[data-sdm]").forEach(b => b.onclick = keep(() => { const r = at(b, "sdm"), st = view.st[r.key];
-    st.mark = st.mark === false ? undefined : false; saidSet(r.key, false); }));
+    st.mark = st.mark === false ? undefined : false;
+    if(st.mark === false) saidSet(r.key, false);
+    else { (S.said = S.said || {})[r.key] = Object.assign({}, st.was || {had: false}, {ts: Date.now()}); save(); } }));
   el.querySelectorAll("button[data-sdo]").forEach(b => b.onclick = () => { const r = at(b, "sdo"); openLesson(r.u.id, r.l.id); });
   document.getElementById("sd-back").onclick = () => { view = {name: "home"}; render(); };
 }
