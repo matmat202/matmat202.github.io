@@ -12090,7 +12090,124 @@ const EMBEDDED={
         {
          "say": "Behind every $p$-value is a test, and behind a good test is a choice of statistic and direction. The next lecture derives that choice rather than assuming it."
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A defines a $p$-value as a tail area and lists the ways it is misread. This version treats $p$ as what it is before you see the data: a random variable, with a distribution you can draw."
+         },
+         {
+          "say": "Write $p=1-F_0(T)$, the null's upper-tail area at the observed statistic. If $T$ is continuous, $F_0(T)$ is uniform under $H_0$ — the probability integral transform — and so is $p$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "p = 1 − F₀(T)",
+            "P(p ≤ u) = P(F₀(T) ≥ 1 − u) = u",
+            "under H₀:  p ~ Uniform(0, 1)"
+           ],
+           "caption": "the whole definition, as a distribution"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So rejecting when $p\\le\\alpha$ is a level-$\\alpha$ test, for every $\\alpha$ at once. Draw 100,000 null samples and the $p$-values spread flat.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0997,
+            0.0996,
+            0.0995,
+            0.1,
+            0.1001,
+            0.101,
+            0.1009,
+            0.1001,
+            0.1,
+            0.099
+           ],
+           "labels": [
+            "0",
+            ".1",
+            ".2",
+            ".3",
+            ".4",
+            ".5",
+            ".6",
+            ".7",
+            ".8",
+            ".9"
+           ],
+           "caption": "share of null p-values in each tenth"
+          },
+          "ask": {
+           "q": "Under H₀, with a continuous test statistic, P(p ≤ 0.05) is:",
+           "opts": [
+            "0.05, whatever n is",
+            "smaller when n is large",
+            "0.5"
+           ],
+           "correct": 0,
+           "why": "p is uniform under H₀ for every n, so a 5% cutoff fires 5% of the time — 0.0493 in the simulation. Large n changes what p does under the ALTERNATIVE, not under the null."
+          }
+         },
+         {
+          "say": "Under an alternative the same variable piles up near zero. One-sided $z$ with $\\delta=2.5$: power is the mass below $0.05$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "P(p ≤ 0.05) = 0.805   (power)",
+            "P(p ≤ 0.01) = 0.570",
+            "median p = 0.006"
+           ],
+           "caption": "δ = 2.5, 100,000 draws"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now the misreading made numeric. Of 1000 hypotheses, 900 nulls give 45 rejections at 5%; 100 real effects at power 0.8 give 80. Among the 125 rejections, the null is true in 45.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "false: 900 × 0.05 = 45",
+            "true:  100 × 0.8  = 80",
+            "P(H₀ | p ≤ 0.05) = 45 / 125 = 0.36"
+           ],
+           "caption": "p ≤ 0.05 is not P(H₀) = 0.05"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Uniform also prices extra looks. Twenty independent nulls give at least one $p\\le0.05$ about two times in three; testing each at $0.05/20$ brings it back under 5%. With discrete data $p$ is only SUPER-uniform: Bin(10, ½) rejects 1.1%.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "1 − 0.95²⁰ = 0.64",
+            "Bonferroni: 1 − 0.9975²⁰ = 0.049",
+            "discrete: P(p ≤ α) ≤ α"
+           ],
+           "caption": "checked by simulation: 0.643 and 0.048"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A pins down what $p$ is for one data set. This version gives its law: uniform under $H_0$, piled near 0 under an alternative — and every misreading is a confusion between the two.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: a tail area, computed under H₀",
+            "B: a variable, uniform under H₀",
+            "level, power, and the 0.36, from one law"
+           ],
+           "caption": "two roads to one number"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the tail area",
+         "via the uniform null"
+        ]
+       }
       },
       {
        "id": "np",
