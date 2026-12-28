@@ -879,6 +879,23 @@ function quickPick(c, k){
   const missed=sh.filter(q=>score.get(q)>0).sort((x,y)=>score.get(y)-score.get(x));
   return shuffle(missed.concat(sh.filter(q=>!score.get(q))).slice(0, k));
 }
+/* UNDER THE NULL (2026-12-28, courses/stats200_nulls.py): method given, name the law the
+   statistic follows under H0, df included. Graded and scheduled like any item (they are in
+   courseItems), never on an exam paper. Dealt last-missed first (lvl 0 after a seen answer is
+   exactly "your last answer was wrong", grade() resets lvl on a miss), then never tried, then
+   the rest, each tier shuffled. */
+function nullItems(c){ return (c && c.nulls) || []; }
+function nullMissedLast(c){ return nullItems(c).filter(q=>{ const it=S.items[q.id]; return !!it && it.seen>0 && it.lvl===0; }); }
+function nullDeal(c){
+  const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
+  return [0,1,2].flatMap(t=>shuffle(nullItems(c).filter(q=>tier(q)===t)));
+}
+function startNulls(){
+  const its=nullDeal(C); if(!its.length) return false;
+  startSession(its, "Under the null", "The method is given: name the law its statistic follows under H₀, degrees of freedom and all. Each wrong law is the df a named slip gives.", false);
+  if(view.name==="session") render();
+  return true;
+}
 function startChoose(ver, quick){
   if(!C.mixed.length) return false;
   const v = ver==="a"||ver==="b" ? ver : chooseVer();
@@ -5728,7 +5745,7 @@ function levelLine(c){
   return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
-  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[]);
+  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[]);
 }
 /* PROVENANCE, in the reader's words. "sourced" means every question cites a box in the
    user's own material; "authored" means someone wrote it for practice and the wrong
@@ -6090,6 +6107,7 @@ function home(){
      ${warrantItems(C).length?`<button id="go-warrants">Justify the steps (${warrantItems(C).length})${warrantLastMissed(C).length?` · ${warrantLastMissed(C).length} missed last time`:""}</button>`:""}
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
      ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})${diagLastMissed(C).length?` · ${diagLastMissed(C).length} missed last time`:""}</button>`:""}
+     ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
      ${missCount()?`<button id="go-misses">What you keep missing (${missCount()})</button>`:""}
@@ -6172,6 +6190,7 @@ function home(){
   if(gkd) gkd.onclick=()=>startKind(gkd.dataset.tag);
   { const gwd=document.getElementById("go-warrants"); if(gwd) gwd.onclick=()=>{ view=warrantsStart(); render(); }; }
   { const gsl=document.getElementById("go-slips"); if(gsl) gsl.onclick=()=>{ view=slipsStart(); render(); }; }
+  { const gnl=document.getElementById("go-null"); if(gnl) gnl.onclick=()=>startNulls(); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -28324,6 +28343,467 @@ const EMBEDDED={
      }
     ]
    },
+   "nulls": [
+    {
+     "id": "nl-oneway",
+     "kind": "mcq",
+     "stem": "One-way ANOVA: $k=4$ groups of $6$ each, so $N=24$. Under $H_0$ of equal means, $F=MSB/MSW$ follows",
+     "src": "anova/null law, part2.tex:39",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{3,20}$",
+       "f": "Correct. $SSB/\\sigma^2\\sim\\chi^2_{k-1}$ under $H_0$ and $SSW/\\sigma^2\\sim\\chi^2_{N-k}$ always, independent, so $F\\sim F_{k-1,N-k}=F_{3,20}$."
+      },
+      {
+       "t": "$F_{3,23}$",
+       "f": "$23=N-1$ is the TOTAL df. The error df is $N-k=20$: each group spends one df on its own mean."
+      },
+      {
+       "t": "$F_{4,20}$",
+       "f": "The numerator df is $k-1=3$, not $k$: the $k$ group means are compared about their grand mean, which costs one."
+      },
+      {
+       "t": "$F_{20,3}$",
+       "f": "Numerator and denominator are swapped: $MSB$ is on top, with $k-1$ df."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-sse",
+     "kind": "mcq",
+     "stem": "A regression with an intercept and $3$ predictors on $n=25$ observations, normal errors. $SSE/\\sigma^2$ follows",
+     "src": "regression/null law, part3.tex:35",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_{21}$",
+       "f": "Correct. $SSE/\\sigma^2\\sim\\chi^2_{n-p}$ with $p=4$ columns (intercept plus three), so $\\chi^2_{21}$."
+      },
+      {
+       "t": "$\\chi^2_{22}$",
+       "f": "$25-3=22$ forgets the intercept: $p$ counts every column of $X$, so $p=4$."
+      },
+      {
+       "t": "$\\chi^2_{24}$",
+       "f": "$n-1$ is right only for a model that fits the mean alone. Every fitted column costs a df."
+      },
+      {
+       "t": "$\\chi^2_{25}$",
+       "f": "That would be $\\|Y-X\\beta\\|^2/\\sigma^2$ at the TRUE $\\beta$. Fitting $\\hat\\beta$ projects out $p$ dimensions."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-coef-t",
+     "kind": "mcq",
+     "stem": "The same regression ($n=25$, intercept plus $3$ predictors, $\\sigma^2$ unknown). Under $H_0:\\beta_2=0$, $\\hat\\beta_2/\\operatorname{SE}(\\hat\\beta_2)$ follows",
+     "src": "regression/null law, part3.tex:36",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$t_{21}$",
+       "f": "Correct. The pivot $(a^\\top\\hat\\beta-a^\\top\\beta)/(s\\sqrt{a^\\top Va})\\sim t_{n-p}$, and $n-p=25-4=21$."
+      },
+      {
+       "t": "$N(0,1)$",
+       "f": "Only if $\\sigma$ were KNOWN. Estimating it by $s$ makes the pivot a $t$, with the residual df."
+      },
+      {
+       "t": "$t_{24}$",
+       "f": "$n-1$ is the one-sample $t$'s df. Here $s^2$ comes from the regression's residuals, on $n-p$ df."
+      },
+      {
+       "t": "$t_{22}$",
+       "f": "$25-3$ forgets the intercept column: $p=4$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-partial-f",
+     "kind": "mcq",
+     "stem": "Full model: intercept plus $5$ predictors, $n=40$. You test that two of the predictors have zero coefficients. The partial $F$ follows",
+     "src": "regression/null law, part3.tex:43",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{2,34}$",
+       "f": "Correct. $F=\\frac{(SSE_R-SSE_F)/q}{SSE_F/(n-p)}\\sim F_{q,n-p}$ with $q=2$ and $n-p=40-6=34$."
+      },
+      {
+       "t": "$F_{2,36}$",
+       "f": "$36$ is the REDUCED model's residual df. The denominator is $SSE_F/(n-p)$, from the full model: $40-6=34$."
+      },
+      {
+       "t": "$F_{4,34}$",
+       "f": "The numerator df is $q$, the number of constraints tested ($2$), not the reduced model's size."
+      },
+      {
+       "t": "$\\chi^2_2$",
+       "f": "That is the large-sample Wilks law with $\\sigma^2$ known. With $\\sigma^2$ estimated the exact law is $F$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-gof",
+     "kind": "mcq",
+     "stem": "A die is rolled $120$ times to test that all six faces have probability $1/6$. Pearson's $X^2$ follows, approximately",
+     "src": "categorical/null law, part2.tex:121",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_5$",
+       "f": "Correct. Fully specified null: $X^2\\to\\chi^2_{k-1}$, and $k=6$ faces give $\\chi^2_5$. The lost df is the constraint $\\sum O_j=n$."
+      },
+      {
+       "t": "$\\chi^2_6$",
+       "f": "The six counts must add to $120$, so only five are free: $k-1$."
+      },
+      {
+       "t": "$\\chi^2_{119}$",
+       "f": "The df counts CELLS, not rolls: $n$ only has to be large enough for the approximation."
+      },
+      {
+       "t": "$N(0,1)$",
+       "f": "$X^2$ is a sum of squares, never negative. $N(0,1)$ is the $Z$ of a two-cell table, whose SQUARE is $\\chi^2_1$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-gof-fit",
+     "kind": "mcq",
+     "stem": "Counts in $7$ categories ($0,1,\\dots,5$ and $6+$) are tested against a Poisson law whose $\\lambda$ is estimated by its MLE from the same data. $X^2$ follows, approximately",
+     "src": "categorical/null law, Categorical_Lecture.tex:266",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_5$",
+       "f": "Correct. With $d$ parameters fitted by MLE, $X^2\\to\\chi^2_{k-1-d}=\\chi^2_{7-1-1}=\\chi^2_5$."
+      },
+      {
+       "t": "$\\chi^2_6$",
+       "f": "$k-1=6$ is right only when $\\lambda$ is GIVEN. Each parameter fitted from the data costs one more df."
+      },
+      {
+       "t": "$\\chi^2_7$",
+       "f": "Seven cells, but the counts add to $n$ (one df) and $\\lambda$ was fitted (another)."
+      },
+      {
+       "t": "$\\chi^2_4$",
+       "f": "$k-1-d$ with $d=1$: one parameter, $\\lambda$, not two."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-rxc",
+     "kind": "mcq",
+     "stem": "A $3\\times4$ table of counts is tested for independence of row and column. $X^2$ follows, approximately",
+     "src": "categorical/null law, part2.tex:123",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_6$",
+       "f": "Correct. $X^2\\to\\chi^2_{(r-1)(c-1)}=\\chi^2_{2\\cdot3}=\\chi^2_6$: $(rc-1)-[(r-1)+(c-1)]=11-5$."
+      },
+      {
+       "t": "$\\chi^2_{11}$",
+       "f": "$rc-1=11$ is the df of a FULLY specified null. Independence fits the row and column margins: $(r-1)+(c-1)=5$ parameters."
+      },
+      {
+       "t": "$\\chi^2_5$",
+       "f": "$5$ is the number of fitted parameters, $(r-1)+(c-1)$. The df is what is LEFT: $11-5=6$."
+      },
+      {
+       "t": "$\\chi^2_{12}$",
+       "f": "The $12$ cells add to $n$, and the margins are fitted from the data."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-gsq",
+     "kind": "mcq",
+     "stem": "The same $3\\times4$ independence test, but with $G^2=2\\sum O\\log(O/E)$ instead of $X^2$. $G^2$ follows, approximately",
+     "src": "categorical/null law, part2.tex:167",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_6$",
+       "f": "Correct. $G^2=-2\\log\\Lambda\\to\\chi^2$ with the SAME df as $X^2$ (Wilks): $(3-1)(4-1)=6$."
+      },
+      {
+       "t": "$\\chi^2_{11}$",
+       "f": "$G^2$ is the GLRT for the same null, so its df is the same parameter count as $X^2$'s: $(r-1)(c-1)$."
+      },
+      {
+       "t": "$\\chi^2_1$",
+       "f": "One df belongs to a $2\\times2$ table. This one is $3\\times4$."
+      },
+      {
+       "t": "$N(0,1)$",
+       "f": "$G^2=-2\\log\\Lambda$ is a likelihood-ratio statistic: Wilks gives a $\\chi^2$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-wilks",
+     "kind": "mcq",
+     "stem": "Three independent Poisson samples. GLRT of $H_0:\\lambda_1=\\lambda_2=\\lambda_3$ against unrestricted means, large $n$. $-2\\log\\Lambda$ follows, approximately",
+     "src": "testing/null law, Checkpoint_Answers.tex:165",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_2$",
+       "f": "Correct. Wilks: $-2\\log\\Lambda\\to\\chi^2_d$ with $d=\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0=3-1=2$, for an interior null."
+      },
+      {
+       "t": "$\\chi^2_3$",
+       "f": "$3$ is $\\operatorname{dim}\\Theta$ alone. Wilks' df is the DIFFERENCE: the null still has one free common mean."
+      },
+      {
+       "t": "$\\chi^2_1$",
+       "f": "$1$ is $\\operatorname{dim}\\Theta_0$. The df is $\\operatorname{dim}\\Theta-\\operatorname{dim}\\Theta_0=3-1$."
+      },
+      {
+       "t": "$F_{2,\\infty}$",
+       "f": "No variance is being estimated, so no $F$: Wilks' limit is a $\\chi^2$."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-expon",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_8$ iid Exponential with rate $\\lambda$, and $T=\\sum X_i$. At $\\lambda=\\lambda_0$, $2\\lambda_0T$ follows EXACTLY",
+     "src": "testing/null law, Checkpoint_Answers.tex:153",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_{16}$",
+       "f": "Correct. $T\\sim\\text{Gamma}(n,\\lambda)$, so $2\\lambda T\\sim\\chi^2_{2n}=\\chi^2_{16}$ exactly. That is how the NP test's cut-off is found."
+      },
+      {
+       "t": "$\\chi^2_8$",
+       "f": "Each $2\\lambda_0X_i$ is $\\chi^2_2$ (an Exponential with mean $2$), so eight of them add to $\\chi^2_{16}$, not $\\chi^2_8$."
+      },
+      {
+       "t": "$\\chi^2_{15}$",
+       "f": "No df is lost: $\\lambda_0$ is given, nothing is estimated."
+      },
+      {
+       "t": "$N(16,32)$",
+       "f": "That is only the CLT approximation, and the question asks for the exact law. $T\\sim$ Gamma$(8,\\lambda)$ gives it exactly."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-paired",
+     "kind": "mcq",
+     "stem": "Ten subjects are measured before and after. Under $H_0$ of no mean change, $\\bar D/(S_D/\\sqrt{10})$ follows",
+     "src": "testing/null law, Checkpoint_Answers.tex:175",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$t_9$",
+       "f": "Correct. A paired test is a one-sample $t$ on the differences, on $n-1=9$ df."
+      },
+      {
+       "t": "$t_{18}$",
+       "f": "$n+m-2=18$ is the POOLED two-sample df. Paired data are one sample of $10$ differences."
+      },
+      {
+       "t": "$t_{10}$",
+       "f": "$S_D$ is estimated about $\\bar D$, which costs one df: $n-1=9$."
+      },
+      {
+       "t": "$t_{19}$",
+       "f": "There are $10$ differences, not $20$ observations: the pairing makes it one sample."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-pooled",
+     "kind": "mcq",
+     "stem": "Two independent normal samples, $n=7$ and $m=9$, with EQUAL variances. Under $H_0:\\mu_X=\\mu_Y$, the pooled $T_p$ follows",
+     "src": "testing/null law, part1.tex:250",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$t_{14}$",
+       "f": "Correct. $T_p\\sim t_{n+m-2}=t_{14}$, given equal variances."
+      },
+      {
+       "t": "$t_{16}$",
+       "f": "$n+m=16$ forgets that each sample's mean is estimated: two df are spent."
+      },
+      {
+       "t": "$t_{15}$",
+       "f": "Two means are estimated, not one: $n+m-2$."
+      },
+      {
+       "t": "$t_6$",
+       "f": "$\\min(n,m)-1$ is a conservative stand-in for WELCH's df. With equal variances the pooled df is exact."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-rcbd",
+     "kind": "mcq",
+     "stem": "A randomised complete block design with $a=4$ treatments and $b=5$ blocks, one observation per cell. Under $H_0$ of every $\\tau_i=0$, $F_{trt}$ follows",
+     "src": "anova/null law, part2.tex:94",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{3,12}$",
+       "f": "Correct. $F_{trt}=\\frac{SS_{trt}/(a-1)}{SSE/[(a-1)(b-1)]}\\sim F_{3,12}$, whatever the block effects are."
+      },
+      {
+       "t": "$F_{3,16}$",
+       "f": "$16=N-a$ is the one-way error df, which leaves the blocks in the error. Blocks cost $b-1=4$ more: $(a-1)(b-1)=12$."
+      },
+      {
+       "t": "$F_{4,12}$",
+       "f": "$4=b-1$ is the BLOCK df. The treatment numerator is $a-1=3$."
+      },
+      {
+       "t": "$F_{3,19}$",
+       "f": "$19=N-1$ is the total df, not the error df."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-interact",
+     "kind": "mcq",
+     "stem": "A two-way layout, $a=3$ by $b=4$, with $r=2$ replicates per cell, fitted with an interaction. Under no interaction, $F_{int}$ follows",
+     "src": "anova/null law, part2.tex:104",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$F_{6,12}$",
+       "f": "Correct. $SS_{int}$ has $(a-1)(b-1)=6$ df and pure error $ab(r-1)=12$, so $F_{int}\\sim F_{6,12}$."
+      },
+      {
+       "t": "$F_{5,12}$",
+       "f": "$5=(a-1)+(b-1)$ is the main-effect df. The interaction's is the PRODUCT: $(a-1)(b-1)=6$."
+      },
+      {
+       "t": "$F_{6,17}$",
+       "f": "$17$ is the additive model's error df. With the interaction fitted, only pure error is left: $ab(r-1)=12$."
+      },
+      {
+       "t": "$F_{6,23}$",
+       "f": "$23=N-1$ is the total df."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-kw",
+     "kind": "mcq",
+     "stem": "Kruskal–Wallis on $k=3$ groups of sizes $5$, $6$ and $7$. Under $H_0$ of one common distribution, $H$ follows, approximately",
+     "src": "anova/Kruskal–Wallis, part2.tex:83",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_2$",
+       "f": "Correct. $H\\to\\chi^2_{k-1}=\\chi^2_2$."
+      },
+      {
+       "t": "$F_{2,15}$",
+       "f": "That is the ANOVA $F$ for these sizes. $H$ is built from ranks with KNOWN null variance, so its limit is a $\\chi^2$."
+      },
+      {
+       "t": "$\\chi^2_3$",
+       "f": "$k-1$: the rank means are compared about the known centre $(N+1)/2$ and add to a fixed total."
+      },
+      {
+       "t": "$\\chi^2_{17}$",
+       "f": "The df counts GROUPS, not observations."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-s2",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_{12}$ iid $N(\\mu,\\sigma^2)$, both unknown. $(n-1)S^2/\\sigma^2$ follows",
+     "src": "toolkit/null law, part1.tex:49",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$\\chi^2_{11}$",
+       "f": "Correct. The normal sampling theorem: $(n-1)S^2/\\sigma^2\\sim\\chi^2_{n-1}=\\chi^2_{11}$, independent of $\\bar X$."
+      },
+      {
+       "t": "$\\chi^2_{12}$",
+       "f": "That is $\\sum(X_i-\\mu)^2/\\sigma^2$ about the TRUE mean. Centring at $\\bar X$ projects out one dimension."
+      },
+      {
+       "t": "$t_{11}$",
+       "f": "$t$ is a normal over $\\sqrt{\\chi^2/\\text{df}}$. A sum of squared deviations alone is a $\\chi^2$."
+      },
+      {
+       "t": "$\\chi^2_{10}$",
+       "f": "Only $\\mu$ is estimated, so one df is lost, not two."
+      }
+     ],
+     "correct": 0
+    },
+    {
+     "id": "nl-pair-t",
+     "kind": "mcq",
+     "stem": "One-way ANOVA, $k=5$ groups of $6$ ($N=30$). For ONE pair chosen in advance, $(\\bar Y_{i\\cdot}-\\bar Y_{j\\cdot})/\\sqrt{MSW(1/6+1/6)}$ follows, under $\\mu_i=\\mu_j$,",
+     "src": "anova/null law, part2.tex:50",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$t_{25}$",
+       "f": "Correct. $T_{ij}\\sim t_{N-k}=t_{25}$: it borrows $\\sigma^2$'s estimate from every group."
+      },
+      {
+       "t": "$t_{10}$",
+       "f": "$n_i+n_j-2=10$ would pool only the two groups. $MSW$ uses ALL $k$ groups, so the df is $N-k$."
+      },
+      {
+       "t": "$t_{29}$",
+       "f": "$29=N-1$ is the total df. $MSW$ has $N-k=25$."
+      },
+      {
+       "t": "$F_{4,25}$",
+       "f": "That is the overall ANOVA $F$. One pair is one contrast: a $t$ (whose square is $F_{1,25}$)."
+      }
+     ],
+     "correct": 0
+    }
+   ],
    "item_count": 213,
    "authored_items": 21,
    "builds_on": [
