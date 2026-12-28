@@ -842,14 +842,32 @@ function weakItems(c, n){
 const CHOOSEKEY="trainer.choosever";
 function chooseVer(){ try{ return localStorage.getItem(CHOOSEKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
 function setChooseVer(v){ try{ if(v==="b") localStorage.setItem(CHOOSEKEY,"b"); else localStorage.removeItem(CHOOSEKEY); }catch(e){} }
-function startChoose(ver){
+/* QUICK 10 (2026-12-28). The full drill outgrew one sitting (27 items in Stats 200), so a
+   short one takes QUICKN mixed items: the ones this device has got wrong before first (most
+   wrong picks first, from the same S.items[id].miss counter the swaps line reads), the rest
+   at random, then shuffled so the missed ones do not come in a block. Everything after the
+   start is the ordinary drill: A/B version, results, sheet, banking per question. */
+const QUICKN=10;
+function mixedMisses(q){
+  const m=(S.items[q.id]||{}).miss||{}; let t=0;
+  for(const key of Object.keys(m)){ const a=+key;
+    if(String(a)===key && Number.isInteger(a) && q.options[a] && a!==q.correct) t+=m[key]; }
+  return t;
+}
+function quickPick(c, k){
+  const sh=shuffle(c.mixed), score=new Map(sh.map(q=>[q, mixedMisses(q)]));
+  const missed=sh.filter(q=>score.get(q)>0).sort((x,y)=>score.get(y)-score.get(x));
+  return shuffle(missed.concat(sh.filter(q=>!score.get(q))).slice(0, k));
+}
+function startChoose(ver, quick){
   if(!C.mixed.length) return false;
   const v = ver==="a"||ver==="b" ? ver : chooseVer();
+  const q = !!quick && C.mixed.length>QUICKN;
   setChooseVer(v);
-  startSession(shuffle(C.mixed), "Which analysis?",
+  startSession(q ? quickPick(C, QUICKN) : shuffle(C.mixed), q ? `Which analysis? Quick ${QUICKN}` : "Which analysis?",
     v==="b" ? "Unit first: for each question, name the unit whose tool it needs, then pick the method."
             : "No unit named: each question's first step is deciding which method applies.", false);
-  sess.choose = {ver: v, unit: {}};
+  sess.choose = {ver: v, unit: {}, quick: q};
   if(view.name==="session") render();
   return true;
 }
@@ -5888,6 +5906,7 @@ function home(){
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
      ${weakLessons(C).length?'<button id="go-weak">Weakest lessons</button>':""}
      ${C.mixed.length>=3?`<button id="go-choose" title="Questions that name no unit: deciding which method applies is the question">Which analysis? (${C.mixed.length})${chooseVer()==="b"?" · unit first":""}</button>`:""}
+     ${C.mixed.length>QUICKN?`<button id="go-quick" title="${QUICKN} of them, the ones you have missed before first">Quick ${QUICKN}</button>`:""}
      ${C.mixed.length>=3&&C.mixed.some(q=>q.cue)?`<button id="go-choosehow" title="What in each question decides the method, all on one sheet">How to choose</button>`:""}
      ${crossCourses().length>1?`<button id="go-cross">Across ${crossCourses().length} courses</button>`:""}
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
@@ -5952,6 +5971,7 @@ function home(){
   document.getElementById("go-mixed").onclick=()=>startMixed();
   { const gw=document.getElementById("go-weak"); if(gw) gw.onclick=()=>startWeak(); }
   { const gch=document.getElementById("go-choose"); if(gch) gch.onclick=()=>startChoose(); }
+  { const gq=document.getElementById("go-quick"); if(gq) gq.onclick=()=>startChoose(undefined, true); }
   { const gh=document.getElementById("go-choosehow"); if(gh) gh.onclick=()=>{ view={name:"choosehow", miss:[], from:"home"}; render(); }; }
   { const gf=document.getElementById("go-fcast"); if(gf) gf.onclick=()=>startForecast(); }
   /* The unit that slipped most since the trend's baseline: its weakest items first, the
@@ -8530,7 +8550,7 @@ function resultsView(){
   const chw=document.getElementById("choosehow");
   if(chw && sess.choose) chw.onclick=()=>{ view={name:"choosehow", miss: chooseMissIds()}; render(); };
   const csw=document.getElementById("chooseswap");
-  if(csw && sess.choose){ const v=sess.choose.ver==="b"?"a":"b"; csw.onclick=()=>{ stopClock(); startChoose(v); }; }
+  if(csw && sess.choose){ const v=sess.choose.ver==="b"?"a":"b"; csw.onclick=()=>{ stopClock(); startChoose(v, sess.choose.quick); }; }
   const kg=document.getElementById("kindgo");
   if(kg) kg.onclick=()=>{ stopClock(); startKind(kg.dataset.tag); };
   const ug=document.getElementById("unitgo");
