@@ -13976,7 +13976,112 @@ const EMBEDDED={
           "caption": "the large-sample approximation to the U statistic's null"
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A states the pooled, Welch, paired and rank formulas side by side. This version takes ONE small dataset and runs every analysis on it, so the difference between them is a number you can see."
+         },
+         {
+          "say": "Five people, scored before and after a course. Subtract within each person and the ten numbers collapse to five differences that barely vary.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "before = (12, 15, 11, 18, 14),   after = (14, 18, 12, 21, 15)",
+            "D = after − before = (2, 3, 1, 3, 1)",
+            "D̄ = 2,   s_D = 1",
+            "paired:  t = 2 / (1/√5) = 4.47  on 4 df"
+           ],
+           "caption": "one sample of five differences"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Now forget who is who and treat the columns as two independent samples. The means still differ by $2$, but the standard error is four and a half times larger: $t=1.0$ on 8 df, nowhere near significant.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            2.0,
+            2.0,
+            0.447
+           ],
+           "labels": [
+            "pooled SE",
+            "Welch SE",
+            "paired SE"
+           ],
+           "caption": "the same difference of 2, three yardsticks"
+          },
+          "ask": {
+           "q": "The same ten numbers give t = 4.47 on 4 df or t = 1.0 on 8 df. The right one is:",
+           "opts": [
+            "the paired t = 4.47",
+            "the two-sample t = 1.0",
+            "whichever has more df"
+           ],
+           "correct": 0,
+           "why": "Each person was measured twice, so the columns are not independent. The two-sample SE counts the person-to-person spread that the differences cancel; more df does not rescue a wrong variance."
+          }
+         },
+         {
+          "say": "Where did the spread go? Into the covariance. People who start high finish high, $\\rho=0.98$, and Version A's cross term removes almost all of the variance.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "s_X² = 7.5,   s_Y² = 12.5,   cov = 9.5",
+            "s_D² = 7.5 + 12.5 − 2 × 9.5 = 1",
+            "ρ = 9.5 / √(7.5 × 12.5) = 0.98"
+           ],
+           "caption": "pairing gains exactly the covariance"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Pairing even costs degrees of freedom — five differences give 4, not 8 — and the cutoff widens. It wins anyway, because the SE fell by far more than the cutoff rose.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "paired:  t₄ cutoff 2.776,   |t| = 4.47:  reject",
+            "two-sample:  t₈ cutoff 2.306,   |t| = 1.0:  keep",
+            "fewer df, wider cutoff, still the stronger test"
+           ],
+           "caption": "df are counted in differences"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Ranks, by listing. Three per group, ranks 1 to 6: under the null every one of the twenty labellings is equally likely, and $U$ = rank sum minus 6 takes each value this often.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "u = 0, 1, …, 9",
+            "20 · P(U = u) = 1 1 2 3 3 3 3 2 1 1",
+            "mean 4.5 = nm/2,   variance 5.25 = nm(n+m+1)/12",
+            "most extreme two-sided p = 2/20 = 0.10"
+           ],
+           "caption": "the whole null distribution of U"
+          },
+          "steps": 4
+         },
+         {
+          "say": "So Version A's formulas are not assumptions here but counts. And the last line is a warning: with three per group, no rank test can ever reach 5%.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: the yardsticks, stated",
+            "B: one dataset, every analysis run",
+            "pair when you can; with tiny groups, ranks cannot reject"
+           ],
+           "caption": "two roads to the two-sample toolkit"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the yardsticks",
+         "via five pairs"
+        ]
+       }
       }
      ]
     },
