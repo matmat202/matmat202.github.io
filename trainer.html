@@ -895,7 +895,28 @@ function chooseMissCard(){
   return `<div class="card" id="choosemiss"><b>Method choices</b>${unitLine}${rows.length
     ? `<ul class="revisit">${rows.join("")}</ul>` : `<p class="src">Every method chosen right.</p>`}
     ${swapsLine()}${abLine()}
-    <div class="rowbtns"><button id="chooseswap">${other}</button></div></div>`;
+    <div class="rowbtns"><button id="chooseswap">${other}</button>${C.mixed.some(q=>q.cue)?`<button id="choosehow">How to choose</button>`:""}</div></div>`;
+}
+/* HOW TO CHOOSE. The drill trains the decision one question at a time; nothing showed the
+   decisions side by side, which is how a cue is LEARNED -- "paired + wild value" next to
+   "independent + wild value" is the contrast. Each mixed item carries an authored `cue`
+   (what in the stem decides it -> the method); the sheet lists them grouped by the unit the
+   tool comes from, in course order, and marks the ones this drill missed. A course whose
+   mixed items carry no cue has no sheet. */
+function chooseMissIds(){
+  return sess && sess.choose ? sess.answers.slice(0, sessN()).filter(x=>!x.ok).map(x=>x.q.id) : [];
+}
+function chooseHowView(){
+  const miss=new Set(view.miss||[]), its=C.mixed.filter(q=>q.cue);
+  const groups=C.units.map(u=>({u, qs: its.filter(q=>(q.needs||[])[0]===u.id)})).filter(g=>g.qs.length);
+  const loose=its.filter(q=>!C.units.some(u=>u.id===(q.needs||[])[0]));
+  if(loose.length) groups.push({u:{id:"", name:"Across units"}, qs:loose});
+  el.innerHTML=`<h1>How to choose</h1>
+    <p class="sub">What in the question decides the method, for each of the ${its.length} "Which analysis?" questions, grouped by the unit the tool comes from.${miss.size?` Marked: the ${miss.size} you missed this drill.`:""}</p>
+    ${groups.map(g=>`<div class="card howgrp" data-u="${esc(g.u.id)}"><b>${tex(g.u.name)}</b><ul class="revisit">${
+      g.qs.map(q=>`<li class="howcue${miss.has(q.id)?" howmiss":""}" data-q="${esc(q.id)}">${tex(q.cue)}${miss.has(q.id)?` <span class="src">· missed</span>`:""}</li>`).join("")}</ul></div>`).join("")}
+    <div class="rowbtns"><button class="primary" id="howback">${sess&&sess.choose?"Back to results":"Back to units"}</button></div>`;
+  document.getElementById("howback").onclick=()=>{ view = sess&&sess.choose ? {name:"session"} : {name:"home"}; render(); };
 }
 /* THE A/B READOUT. Two versions are only worth having if the user can see which one
    works for them, so every finished drill banks {drills, right, n} under its version --
@@ -8489,6 +8510,8 @@ function resultsView(){
   const dm=document.getElementById("drillmiss");
   if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
+  const chw=document.getElementById("choosehow");
+  if(chw && sess.choose) chw.onclick=()=>{ view={name:"choosehow", miss: chooseMissIds()}; render(); };
   const csw=document.getElementById("chooseswap");
   if(csw && sess.choose){ const v=sess.choose.ver==="b"?"a":"b"; csw.onclick=()=>{ stopClock(); startChoose(v); }; }
   const kg=document.getElementById("kindgo");
@@ -9382,6 +9405,7 @@ applyText();
 function renderView(){
   if(view.name==="session"&&sess) return sessionView();
   if(view.name==="read"&&sess) return teachView();
+  if(view.name==="choosehow") return chooseHowView();
   if(view.name==="courses") return coursesView();
   if(view.name==="plan") return planView();
   if(view.name==="misses") return missView();
@@ -25186,7 +25210,8 @@ const EMBEDDED={
         "1, 1, 2, 2, 2, 2, 3, 6"
        ]
       ]
-     }
+     },
+     "cue": "two independent groups, $n$ small, skewed with an outlier → Mann–Whitney (rank-sum)"
     },
     {
      "id": "mx-choose-2",
@@ -25248,7 +25273,8 @@ const EMBEDDED={
         "100"
        ]
       ]
-     }
+     },
+     "cue": "counts in a table, an expected count under 5 → an exact conditional test, not $\\chi^2$"
     },
     {
      "id": "mx-choose-3",
@@ -25324,7 +25350,8 @@ const EMBEDDED={
         "-5"
        ]
       ]
-     }
+     },
+     "cue": "the same subjects twice → paired analysis on the differences"
     },
     {
      "id": "mx-choose-4",
@@ -25373,7 +25400,8 @@ const EMBEDDED={
         "900"
        ]
       ]
-     }
+     },
+     "cue": "known strata with very different spreads → stratify, Neyman allocation $n_h\\propto W_hS_h$"
     },
     {
      "id": "mx-choose-5",
@@ -25403,7 +25431,8 @@ const EMBEDDED={
      "correct": 0,
      "needs": [
       "toolkit"
-     ]
+     ],
+     "cue": "a smooth function of an asymptotically normal estimator → the delta method"
     },
     {
      "id": "mx-choose-6",
@@ -25467,7 +25496,8 @@ const EMBEDDED={
         "3.3"
        ]
       ]
-     }
+     },
+     "cue": "every pairwise difference after a one-way $F$, equal $n_i$ → Tukey's HSD"
     },
     {
      "id": "mx-choose-7",
@@ -25519,7 +25549,8 @@ const EMBEDDED={
         "0.68"
        ]
       ]
-     }
+     },
+     "cue": "do several added predictors help TOGETHER → the extra-sum-of-squares $F$"
     },
     {
      "id": "mx-choose-8",
@@ -25583,7 +25614,8 @@ const EMBEDDED={
         "100"
        ]
       ]
-     }
+     },
+     "cue": "a lurking variable (the hospital) drives both who got T and who recovered → compare within each hospital, then combine"
     },
     {
      "id": "mx-choose-9",
@@ -25641,7 +25673,8 @@ const EMBEDDED={
         "4.7"
        ]
       ]
-     }
+     },
+     "cue": "Uniform$(0,\\theta)$, unbiased and never below the data → $\\frac{n+1}{n}X_{(n)}$"
     },
     {
      "id": "mx-choose-10",
@@ -25711,7 +25744,8 @@ const EMBEDDED={
         "15.0"
        ]
       ]
-     }
+     },
+     "cue": "paired, $n$ small, one wild difference → Wilcoxon signed-rank"
     },
     {
      "id": "mx-choose-11",
@@ -25773,7 +25807,8 @@ const EMBEDDED={
         "25"
        ]
       ]
-     }
+     },
+     "cue": "one categorical variable against proportions fixed in advance → $\\chi^2$ goodness of fit"
     },
     {
      "id": "mx-choose-12",
@@ -25823,7 +25858,8 @@ const EMBEDDED={
         "70, 74, 75, 79, 83"
        ]
       ]
-     }
+     },
+     "cue": "$k>2$ independent groups, $n$ small, a far value → Kruskal–Wallis"
     }
    ],
    "exams": [
