@@ -21133,7 +21133,105 @@ const EMBEDDED={
           "why": "Sharing nothing kills the S₁₂ factor. Significance is about precision and does not control what the predictors have in common."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A draws Frisch–Waugh–Lovell as a projection splitting in two. This version runs it on five rows of numbers, small enough to do by hand, where every identity comes out exact rather than on average."
+         },
+         {
+          "say": "Here is the data. $z$ climbs steadily, $x$ climbs with it in steps, and $y$ was built to rise with $z$ but FALL with $x$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "z = 0, 1, 2, 3, 4",
+            "x = 1, 1, 3, 3, 5",
+            "y = −1, 3, 2, 6, 7"
+           ],
+           "caption": "five rows, two predictors"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Regress $y$ on $x$ alone and the slope is $+1.5$. Put $z$ in the model and the coefficient on $x$ is $-1.83$. Same data, same $x$: the sign flipped.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "y on x alone:  slope +1.5",
+            "y on x and z:  coefficient on x −1.83",
+            "same five rows, opposite sign"
+           ],
+           "caption": "the coefficient on x, two models"
+          },
+          "ask": {
+           "q": "Why can adding z flip the sign on x?",
+           "opts": [
+            "Alone, x gets credit for z's effect, because x and z rise together",
+            "Adding a predictor always reverses the others",
+            "Five rows are too few for a stable sign"
+           ],
+           "correct": 0,
+           "why": "x and z move together, so the short regression credits x with part of z's strong positive effect. Once z is in the model, x keeps only what it does when z is held fixed, and that is negative."
+          }
+         },
+         {
+          "say": "FWL says what “holding $z$ fixed” computes. Step one: regress $x$ on $z$ and keep the residual $\\tilde x$. That residual is the part of $x$ that $z$ cannot predict.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "slope of x on z:  Sxz/Szz = 10/10 = 1",
+            "fitted x = 0.6 + z,  residual x̃ = x − fitted",
+            "x̃ = .4, −.6, .4, −.6, .4   (sums to 0)"
+           ],
+           "caption": "step one: take z out of x"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Step two: regress $y$ on $\\tilde x$, a simple one-variable slope. It reproduces the multiple-regression coefficient exactly — not approximately, to the last digit.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "x̃ᵀy = .4(−1) − .6(3) + .4(2) − .6(6) + .4(7) = −2.2",
+            "x̃ᵀx̃ = 3(.16) + 2(.36) = 1.2",
+            "slope = −2.2/1.2 = −11/6 = −1.83 = the long b on x"
+           ],
+           "caption": "step two: one simple slope"
+          },
+          "steps": 3
+         },
+         {
+          "say": "The flip has an exact accounting. The short slope is the long one plus $z$'s coefficient times the slope of $z$ on $x$ — Version A's bias formula, holding in-sample with no expectation needed.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "long fit:  b on x = −11/6,  b on z = 56/15",
+            "slope of z on x:  Sxz/Sxx = 10 ÷ 11.2 = 25/28",
+            "short = −11/6 + (56/15)(25/28) = −11/6 + 10/3 = 3/2"
+           ],
+           "caption": "omitted-variable bias, exactly"
+          },
+          "steps": 3
+         },
+         {
+          "say": "So a coefficient's meaning is fixed by what else is in the model. Version A sees that as geometry; here it is two small regressions and one line of arithmetic.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: the coefficient sees only x̃, the part of x outside Col(Z)",
+            "B: −2.2/1.2 on five rows gives that same −11/6",
+            "drop z and +10/3 of its effect lands on x"
+           ],
+           "caption": "two roads to holding z fixed"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the split projection",
+         "via five rows"
+        ]
+       }
       },
       {
        "id": "r2",
