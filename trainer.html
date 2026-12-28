@@ -901,15 +901,15 @@ function backDeal(c){
   const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
   return [0,1,2].flatMap(t=>shuffle(backItems(c).filter(q=>tier(q)===t)));
 }
-function startBacks(ver){
-  const its=backDeal(C);
+function startBacks(ver, only){
+  const its=only&&only.length ? shuffle(only) : backDeal(C);
   if(!its.length) return false;
   const v = ver==="a"||ver==="b" ? ver : backVer();
   setBackVer(v);
   startSession(its, v==="b" ? "Back to the design — typed" : "Back to the design",
     v==="b" ? "The law and the kind of design are given: TYPE the sizes that produce it under H₀. Any sizes whose df land on the law are right."
             : "The law is given: pick the design whose sizes produce it under H₀. Work the df formula backwards — the df are never the sizes themselves.", false);
-  sess.backv = {ver: v, banked: false};
+  sess.backv = {ver: v, banked: false, off: []};
   if(view.name==="session") render();
   return true;
 }
@@ -975,6 +975,7 @@ function wireBack(q){
     const L=BACKLAW[q.typed.fam](...r.args), hit=backLawKey(L)===backLawKey(q.typed.target);
     const j=q.typed.designs.findIndex(d=>d.fam===q.typed.fam && d.args.join(",")===r.args.join(","));
     sess.backTyped={i: sess.i, args: r.args, law: L};
+    if(j<0 && !hit && sess.backv){ sess.backv.off=sess.backv.off||[]; sess.backv.off.push({id: q.id, args: r.args, law: L}); }
     sess.backDone=sess.i;
     el.querySelectorAll("#backbox button, #backbox input").forEach(x=>x.disabled=true);
     answer(q, j>=0 ? j : hit ? q.correct : -1); };
@@ -1013,7 +1014,25 @@ function backCard(){
   return `<div class="card" id="backab"><b>Two ways to work back to the design</b>
     <p class="src" id="backabread">${part("a", "Designs shown")} · ${part("b", "Typed")}</p>
     <p class="src">Typed is harder by design: nothing to eliminate, and any sizes whose df land on the law count.</p>
-    <div class="rowbtns"><button id="backswap">${sess.backv.ver==="b" ? "Try it with the designs shown" : "Try it typed"}</button></div></div>`;
+    <div class="rowbtns"><button id="backswap">${sess.backv.ver==="b" ? "Try it with the designs shown" : "Try it typed"}</button></div></div>${backOffCard()}`;
+}
+/* DESIGNS NO SLIP NAMES (2026-12-28): the typed drill's twin of "Laws no slip names". A typed
+   design no option lists, whose law is wrong, is graded a = -1 and its feedback can only state
+   the law it gives; the results card lists each (first try per item) and re-drills them typed. */
+function backOffList(){
+  const seen=new Set(), out=[];
+  for(const o of (sess.backv && sess.backv.off) || []){
+    if(seen.has(o.id)) continue; seen.add(o.id);
+    const q=backItems(C).find(x=>x.id===o.id); if(q) out.push({q, args: o.args, law: o.law});
+  }
+  return out;
+}
+function backOffCard(){
+  const L=backOffList(); if(!L.length) return "";
+  return `<div class="card" id="backoff"><b>Designs no slip names (${L.length})</b>
+    <p class="src">You typed sizes none of the listed slips use, so the card could only show the law they give. Work out which df formula you inverted:</p>
+    <ul>${L.map(o=>`<li>${tex(backText(o.q.typed, o.args))} gives ${tex(lawTeX(backLawKey(o.law)))}; the law was ${tex(lawTeX(backLawKey(o.q.typed.target)))}</li>`).join("")}</ul>
+    <div class="rowbtns"><button id="backoffgo">Again, typed: ${L.length===1?"this one":`these ${L.length}`}</button></div></div>`;
 }
 function startNulls(ver, only){
   const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
@@ -9298,6 +9317,8 @@ function resultsView(){
   if(nsw && sess.nullv){ const v=sess.nullv.ver==="b"?"a":"b"; nsw.onclick=()=>{ stopClock(); startNulls(v); }; }
   const bsw=document.getElementById("backswap");
   if(bsw && sess.backv){ const v=sess.backv.ver==="b"?"a":"b"; bsw.onclick=()=>{ stopClock(); startBacks(v); }; }
+  const bog=document.getElementById("backoffgo");
+  if(bog && sess.backv){ const its=backOffList().map(o=>o.q); bog.onclick=()=>{ stopClock(); startBacks("b", its); }; }
   const ofg=document.getElementById("offgo");
   if(ofg && sess.nullv){ const its=offList().map(o=>o.q); ofg.onclick=()=>{ stopClock(); startNulls("b", its); }; }
   const csw=document.getElementById("chooseswap");
