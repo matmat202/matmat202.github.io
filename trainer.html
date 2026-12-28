@@ -10911,7 +10911,111 @@ const EMBEDDED={
           "why": "Design bias averages over which units are sampled, values fixed; the model averages over ε, sample fixed. Both statements are true at once."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A linearises the ratio estimator with the delta method. This version expands nothing: it takes a population small enough to list EVERY sample, and counts."
+         },
+         {
+          "say": "Six farms, helper $x$ = last census's acreage, known total, so $\\bar X=4.67$. Draw three without replacement: there are only twenty samples, each equally likely, and we can compute both estimators on all of them.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "x = (2, 3, 4, 5, 6, 8),   y = (2, 3, 3, 5, 5, 7)",
+            "C(6, 3) = 20 samples, each with probability 1/20",
+            "ȳ ranges 2.67 to 5.67",
+            "ŷᴿ = X̄ · ȳ/x̄ ranges 3.89 to 4.67"
+           ],
+           "caption": "the whole sampling distribution, by listing"
+          },
+          "steps": 4
+         },
+         {
+          "say": "Average the squared error over the twenty: $\\bar y$ has $0.561$, the ratio estimator $0.035$ — sixteen times smaller. The delta-method formula of Version A predicts $0.030$.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.561,
+            0.0346,
+            0.0304
+           ],
+           "labels": [
+            "Var ȳ",
+            "MSE ŷᴿ exact",
+            "delta formula"
+           ],
+           "caption": "all 20 samples, n = 3 of N = 6"
+          },
+          "ask": {
+           "q": "Exact MSE 0.0346 against the delta formula's 0.0304. The gap is:",
+           "opts": [
+            "the bias and higher-order terms that linearising drops",
+            "rounding in the twenty values",
+            "because the samples are not equally likely"
+           ],
+           "correct": 0,
+           "why": "The formula keeps only the first-order term of ȳ/x̄. The exact MSE also carries the squared bias and the curvature of the ratio, both of order 1/n, which is why the gap shrinks as n grows."
+          }
+         },
+         {
+          "say": "The bias is visible too, and small: the twenty values of $\\hat y^{R}$ average $4.178$ against the true $4.167$. With two farms per sample it is twice as large.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "n = 3:  E ŷᴿ − Ȳ = 4.178 − 4.167 = 0.012",
+            "n = 2:  bias = 0.026",
+            "Var ȳ is exact: (1 − f)/n · Sᵧ² = 0.561"
+           ],
+           "caption": "biased, but the bias falls fast"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Now a second population. The helper is still strongly correlated with $y$, $\\rho=0.94$ — but one farm is huge, so $x$ varies far more than $y$. Listed over twenty samples, the ratio estimator LOSES by a factor of twenty-two.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "x = (1, 2, 3, 4, 6, 14),   y = (4, 4, 5, 5, 6, 7)",
+            "MSE ŷᴿ = 5.03     Var ȳ = 0.228",
+            "need ρ > ½ · CV(x)/CV(y) = 2.09: impossible"
+           ],
+           "caption": "high correlation, wrong shape"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Find the worst sample: the three smallest farms. Their $\\bar x=2$ is far below $\\bar X=5$, while $\\bar y$ barely moves, so scaling by $\\bar X/\\bar x$ more than doubles it. Here $y$ is nowhere near proportional to $x$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "sample {1, 2, 3}:  x̄ = 2,   ȳ = 4.33",
+            "ŷᴿ = 5 × 4.33 / 2 = 10.83",
+            "true Ȳ = 5.17"
+           ],
+           "caption": "dividing by a small x̄ amplifies it"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Version A gets the ratio estimator's variance from a linear approximation. This version gets it by listing every sample — and finds the same rule: a helper pays only when $y$ is close to proportional to $x$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "A: the delta method, to first order",
+            "B: every sample, counted exactly",
+            "same 16× win, same ρ-against-CV rule"
+           ],
+           "caption": "two roads to one estimator"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the delta method",
+         "via every sample"
+        ]
+       }
       }
      ]
     },
