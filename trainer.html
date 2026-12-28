@@ -17471,7 +17471,115 @@ const EMBEDDED={
           "why": "The class is linear AND unbiased. A biased estimator can beat OLS in mean squared error -- ridge regression does exactly that -- and the theorem is silent about it."
          }
         }
-       ]
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A compared whole covariance matrices at once. This version estimates ONE number at a time and finds the best linear unbiased rule directly: it turns out to be the shortest vector meeting a constraint."
+         },
+         {
+          "say": "Say we want $\\theta=a^\\top\\beta$ (one coefficient, or any combination) and try a linear rule $c^\\top Y$. Unbiasedness and variance each become plain geometry about the weight vector $c$.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "E[cᵀY] = cᵀXβ = (Xᵀc)ᵀβ",
+            "unbiased for every β  ⇔  Xᵀc = a",
+            "Var(cᵀY) = cᵀ(σ²I)c = σ²‖c‖²"
+           ],
+           "caption": "unbiased is a linear constraint; variance is a length"
+          },
+          "ask": {
+           "q": "So the best linear unbiased rule uses the weights c that:",
+           "opts": [
+            "are shortest among all c with Xᵀc = a",
+            "make every weight equal",
+            "make Xᵀc as large as possible"
+           ],
+           "correct": 0,
+           "why": "Variance is σ²‖c‖² and unbiasedness is the constraint Xᵀc = a, so minimum variance means minimum length on that constraint set. Equal weights are the answer only when X is a column of ones."
+          },
+          "steps": 3
+         },
+         {
+          "say": "The constraint set is a flat: one solution $c^*$ plus anything in the null space of $X^\\top$, which is the space perpendicular to Col($X$). The shortest point of a flat is the one perpendicular to it, so $c^*$ lies IN Col($X$).",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "c* = Xw ,   Xᵀc* = XᵀXw = a",
+            "w = (XᵀX)⁻¹a ,   c* = X(XᵀX)⁻¹a",
+            "c*ᵀY = aᵀ(XᵀX)⁻¹XᵀY = aᵀβ̂"
+           ],
+           "caption": "the shortest weights are exactly OLS"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Every rival is $c=c^*+d$ with $X^\\top d=0$, so $d\\perp c^*$. Pythagoras does the rest: the rival pays OLS's variance plus the squared length of its detour.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "‖c‖² = ‖c*‖² + ‖d‖²",
+            "Var(cᵀY) = Var(aᵀβ̂) + σ²‖d‖²",
+            "         ≥ Var(aᵀβ̂),  equal only when d = 0"
+           ],
+           "caption": "any detour off Col(X) only adds length"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Worked: a line through the origin, $x=(1,2,3)$, so $a=1$ and the constraint is $\\sum c_ix_i=1$. Four rules meet it. OLS has $c=x/14$; the others are $\\sum y/\\sum x$, the mean of the ratios $y_i/x_i$, and $y_3/3$ alone.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0714,
+            0.0833,
+            0.1512,
+            0.1111
+           ],
+           "labels": [
+            "OLS",
+            "Σy/Σx",
+            "mean yᵢ/xᵢ",
+            "y₃/3"
+           ],
+           "caption": "variance of each unbiased rule, in units of σ²"
+          }
+         },
+         {
+          "say": "Read one detour off the chart. $\\sum y/\\sum x$ puts $1/6$ on each point, so $\\|c\\|^2=3/36=1/12$, against OLS's $1/14$.",
+          "ask": {
+           "q": "How much variance does Σy/Σx add over OLS, in units of σ²?",
+           "opts": [
+            "1/12 − 1/14 ≈ 0.0119, the squared length of d",
+            "none: both are unbiased",
+            "1/6, its weight on each point"
+           ],
+           "correct": 0,
+           "why": "d = c − c* = (1/6 − 1/14, 1/6 − 2/14, 1/6 − 3/14), and ‖d‖² = 0.0119 = 1/12 − 1/14 exactly: Pythagoras, on numbers. Being unbiased is the entry ticket, not a tie."
+          }
+         },
+         {
+          "say": "Since $a$ was arbitrary, OLS wins for EVERY combination at once, which is Version A's matrix statement. And watch where $\\sigma^2I$ was used: in measuring length. If $\\operatorname{Var}\\varepsilon_i\\propto x_i$, length is measured differently and $\\sum y/\\sum x$ becomes the shortest, the ratio lesson's BLUE."
+         },
+         {
+          "say": "So the theorem's fine print is visible in the picture.",
+          "ask": {
+           "q": "Which assumption makes 'smallest variance' mean 'shortest c'?",
+           "opts": [
+            "Var ε = σ²I: equal variance, uncorrelated",
+            "normal errors",
+            "X has full column rank"
+           ],
+           "correct": 0,
+           "why": "Var(cᵀY) = cᵀ Var(ε) c, which is σ²‖c‖² only when Var ε = σ²I. Normality is never used; full rank only makes (XᵀX)⁻¹ exist, so c* is unique."
+          }
+         }
+        ],
+        "names": [
+         "via the difference D",
+         "via the shortest weights"
+        ]
+       }
       },
       {
        "id": "inference",
