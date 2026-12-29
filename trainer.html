@@ -11144,6 +11144,7 @@ function missView(){
      threshold the code does not apply, and the number beside the home button counts those
      single picks too, so the claim was wrong in the direction that matters. */
   const drill=missDrill(kept, revLen());
+  const ow=missOtherWay(kept);
   el.innerHTML = `
    <h1>What you keep missing</h1>
    <p class="sub">Ranked by how often you gave the same wrong answer — an option, a number or a
@@ -11174,6 +11175,7 @@ function missView(){
          <div class="src">You once ${r.broke?"broke the order at step "+(r.opt.at+1):r.warrant?"justified step "+(r.opt.at+1)+" with":r.trap?"typed":"chose"}
          ${r.broke?"":`<s>${r.trap?esc(String(r.opt.v)):tex(r.opt.t)}</s>`} &times;${r.count}</div></div>`).join("")}
      </details>`:""}
+   ${otherWayCard("missow", ow, "misses")}
    ${drill.length>top.length?`<p class="src" id="missmore">The cards show the ${top.length} you
      return to most; the button covers ${drill.length}.</p>`:""}
    <div class="rowbtns"><button class="primary" id="miss-back">Back</button></div>`;
@@ -11186,7 +11188,32 @@ function missView(){
   const mg=document.getElementById("miss-go");
   if(mg) mg.onclick=()=>startSession(drill, "What you keep missing",
     "Each of these you have answered with the same wrong answer before. The explanation names the mistake — read it even when you get it right.", false);
+  wireOtherWay("missow", ow);
   document.getElementById("miss-back").onclick=()=>{view={name:"home"};render();};
+}
+/* THE OTHER WAY IN, FROM THE MISS LIST (2026-12-29). A wrong answer you keep giving is a belief,
+   and a belief formed while reading the lesson one way is the case a second telling exists for.
+   Home's "Read it another way" ranks by owMissed (rung-0 questions); this list ranks by repeated
+   WRONG ANSWERS, so it can name a lesson home ranks low. Offered: lessons read as A and not as B
+   (otherWayDecks -- current course only, as it is) with at least one still-kept row here; ranked
+   by rows on this list, stable on otherWayDecks' own order; at most 3. Corrected rows do not
+   count: a belief already beaten needs no second telling. */
+/* The card and its wiring, shared by the miss list and the two flag lists (2026-12-29):
+   `what` names the rows ("misses", "guesses", "confident misses"). */
+function otherWayCard(id, ow, what){
+  if(!ow.length) return "";
+  return `<div class="card" id="${id}"><div class="src">Read only one way so far &mdash; the
+       ${ow.length===1?"lesson":"lessons"} behind these ${what}:</div>
+       <div class="rowbtns">${ow.map((t,i)=>`<button class="missow" data-i="${i}">${esc(t.l.name.replace(/\$/g,""))}
+         <span class="src">· told the other way · ${t.n===1?"1 question":t.n+" questions"} here</span></button>`).join("")}</div></div>`;
+}
+function wireOtherWay(id, ow){
+  document.querySelectorAll(`#${id} .missow`).forEach(x=>x.onclick=()=>openOtherWay(ow[+x.dataset.i]));
+}
+function missOtherWay(kept){
+  const ids=new Set(kept.map(r=>r.q.id));
+  return otherWayDecks().map(t=>({...t, n:(t.l.items||[]).filter(q=>ids.has(q.id)).length}))
+    .filter(t=>t.n>0).sort((x,y)=>y.n-x.n).slice(0,3);
 }
 
 /* The other half of "what you keep missing": answers that were right and should not be
@@ -11479,7 +11506,7 @@ function marksView(){
 function shakyItems(){ return flaggedItems(isShaky); }
 function cockyItems(){ return flaggedItems(isCocky); }
 function shakyView(){
-  const rows=shakyItems();
+  const rows=shakyItems(), ow=missOtherWay(rows);
   el.innerHTML = `
    <h1>Right but unsure</h1>
    <p class="sub">Answers you got right but marked as a guess. They were scheduled as near
@@ -11492,7 +11519,9 @@ function shakyView(){
        <div class="stem" style="font-size:15px">${stemHtml(r.q)}</div>
      </div>`).join(""):`<div class="card">Nothing flagged. After a right answer, press
        “I guessed” when you could not have said why.</div>`}
+   ${otherWayCard("shakyow", ow, "guesses")}
    <div class="rowbtns"><button id="shaky-back">Back</button></div>`;
+  wireOtherWay("shakyow", ow);
   const go=document.getElementById("shaky-go");
   if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,revLen()), "Right but unsure",
     "Each of these you answered right once without being sure. Answer it again — and only leave the guess flag off if you could explain it.", false);
@@ -11526,7 +11555,7 @@ function calVerdict(){
     you have is only weakly informative so far. A bigger gap is the thing to watch for.`;
 }
 function calibView(){
-  const rows=cockyItems();
+  const rows=cockyItems(), ow=missOtherWay(rows);
   const sure=calBucket("sure"), unsure=calBucket("unsure");
   const line=(b,label)=>{
     const pct = b.n>=CAL_MIN ? `${Math.round(100*b.right/b.n)}%` : "—";
@@ -11554,12 +11583,14 @@ function calibView(){
        <div class="src">${tex(r.where)}</div>
        <div class="stem" style="font-size:15px">${stemHtml(r.q)}</div>
      </div>`).join("")}
+   ${otherWayCard("calow", ow, "confident misses")}
    <div class="rowbtns">${recTotal()?'<button id="cal-which">Which course is this?</button>':""}<button id="cal-back">Back</button></div>`;
   const cw=document.getElementById("cal-which");
   if(cw) cw.onclick=()=>{view={name:"which"};render();};
   const go=document.getElementById("cal-go");
   if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,revLen()), "Confident and wrong",
     "You expected to get each of these and did not. Answer again — and predict again first.", false);
+  wireOtherWay("calow", ow);
   document.getElementById("cal-back").onclick=()=>{view={name:"home"};render();};
 }
 
