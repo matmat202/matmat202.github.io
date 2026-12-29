@@ -11207,6 +11207,10 @@ function otherWayCard(id, ow, what){
        <div class="rowbtns">${ow.map((t,i)=>`<button class="missow" data-i="${i}">${esc(t.l.name.replace(/\$/g,""))}
          <span class="src">· told the other way · ${t.n===1?"1 question":t.n+" questions"} here</span></button>`).join("")}</div></div>`;
 }
+function wirePrintList(id, rows, title, back){
+  const b=document.getElementById(id);
+  if(b) b.onclick=()=>{ view={name:"worksheet", items:rows.map(r=>r.q), title, back:{name:back}}; render(); };
+}
 function wireOtherWay(id, ow){
   document.querySelectorAll(`#${id} .missow`).forEach(x=>x.onclick=()=>openOtherWay(ow[+x.dataset.i]));
 }
@@ -11512,7 +11516,7 @@ function shakyView(){
    <p class="sub">Answers you got right but marked as a guess. They were scheduled as near
      misses; one confident right answer takes an item off this list.</p>
    ${rows.length?`<div class="rowbtns" style="margin-bottom:14px">
-       <button class="primary" id="shaky-go">Review these (${Math.min(rows.length,revLen())})</button></div>`:""}
+       <button class="primary" id="shaky-go">Review these (${Math.min(rows.length,revLen())})</button><button id="shaky-print">Print all ${rows.length}</button></div>`:""}
    ${rows.length?rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">?</span>
        <div class="src">${tex(r.where)}</div>
@@ -11522,6 +11526,10 @@ function shakyView(){
    ${otherWayCard("shakyow", ow, "guesses")}
    <div class="rowbtns"><button id="shaky-back">Back</button></div>`;
   wireOtherWay("shakyow", ow);
+  /* PRINTED, the whole list as shown (2026-12-29). The review button draws a shuffled revLen()
+     slice; paper has no session length, so it takes every row, in the order on screen -- the
+     label says "all N" so the two numbers cannot be read as one set. Back returns here. */
+  wirePrintList("shaky-print", rows, "Right but unsure", "shaky");
   const go=document.getElementById("shaky-go");
   if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,revLen()), "Right but unsure",
     "Each of these you answered right once without being sure. Answer it again — and only leave the guess flag off if you could explain it.", false);
@@ -11577,7 +11585,7 @@ function calibView(){
    <p class="sub">The gap worth closing. One confident right answer takes an item off this
      list${rows.length?"":" — there is nothing on it"}.</p>
    ${rows.length?`<div class="rowbtns" style="margin-bottom:14px">
-       <button class="primary" id="cal-go">Review these (${Math.min(rows.length,revLen())})</button></div>`:""}
+       <button class="primary" id="cal-go">Review these (${Math.min(rows.length,revLen())})</button><button id="cal-print">Print all ${rows.length}</button></div>`:""}
    ${rows.map(r=>`
      <div class="card"><span class="exno q" aria-hidden="true">!</span>
        <div class="src">${tex(r.where)}</div>
@@ -11591,6 +11599,7 @@ function calibView(){
   if(go) go.onclick=()=>startSession(shuffle(rows.map(r=>r.q)).slice(0,revLen()), "Confident and wrong",
     "You expected to get each of these and did not. Answer again — and predict again first.", false);
   wireOtherWay("calow", ow);
+  wirePrintList("cal-print", rows, "Confident and wrong", "calib");
   document.getElementById("cal-back").onclick=()=>{view={name:"home"};render();};
 }
 
