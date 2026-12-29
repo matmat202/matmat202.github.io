@@ -1276,6 +1276,26 @@ function bndCard(){
     ${off.length?`<p class="src" id="bndoff">Built with no listed slip: ${off.map(({q, o})=>tex(bndBound(q.bnd, o.side, o.p))).join("; ")}</p>`:""}
     <div class="rowbtns"><button id="bndswap">${sess.bndv.ver==="b" ? "Try it with the bounds shown" : "Try building it"}</button></div></div>`;
 }
+/* WHERE THE SIZE LIVES (2026-12-28, courses/stats200_size.py): the size of a test over a
+   COMPOSITE null is a supremum over the null SET, and monotonicity of the power function is what
+   collapses it to one point -- the boundary when the rejection tail matches the null's shape, and
+   the FAR edge when it does not, in which case the test is not level alpha at all. A plain MCQ
+   drill: all four options and their slips are computed in the module by sverdict(), so there is
+   nothing for the page to grade and no port to hold. */
+function sizeItems(c){ return (c && c.sizes) || []; }
+function sizeMissedLast(c){ return sizeItems(c).filter(q=>{ const it=S.items[q.id]; return !!it && it.seen>0 && it.lvl===0; }); }
+function sizeDeal(c){
+  const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
+  return [0,1,2].flatMap(t=>shuffle(sizeItems(c).filter(q=>tier(q)===t)));
+}
+function startSizes(only){
+  const its=only&&only.length ? shuffle(only) : sizeDeal(C);
+  if(!its.length) return false;
+  startSession(its, "Where the size lives",
+    "The null is a SET, so the size is a supremum over it. Monotone power collapses that to one point — which one depends on the null's shape AND the tail the test rejects in.", false);
+  if(view.name==="session") render();
+  return true;
+}
 function startNulls(ver, only){
   const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
   const v = ver==="a"||ver==="b" ? ver : nullVer();
@@ -6263,7 +6283,7 @@ function levelLine(c){
   return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
-  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[], c.bounds||[]);
+  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[], c.bounds||[], c.sizes||[]);
 }
 /* PROVENANCE, in the reader's words. "sourced" means every question cites a box in the
    user's own material; "authored" means someone wrote it for practice and the wrong
@@ -6628,6 +6648,7 @@ function home(){
      ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
      ${pivItems(C).length?`<button id="go-piv" title="The pivot and its law are given: put the quantiles in the right ends of the 95% interval">Pivot to interval (${pivItems(C).length})${pivMissedLast(C).length?` · ${pivMissedLast(C).length} missed last time`:""}</button>`:""}
      ${bndItems(C).length?`<button id="go-bnd" title="A one-sided 95% bound: one quantile, alpha NOT halved, and which end it lands in">One end only (${bndItems(C).length})${bndMissedLast(C).length?` · ${bndMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${sizeItems(C).length?`<button id="go-siz" title="The size over a composite null is a supremum: monotone power says which point it sits at">Where the size lives (${sizeItems(C).length})${sizeMissedLast(C).length?` · ${sizeMissedLast(C).length} missed last time`:""}</button>`:""}
      ${backItems(C).length?`<button id="go-back" title="The law is given: pick the design whose sizes produce it">Back to the design (${backItems(C).length})${backMissedLast(C).length?` · ${backMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -6715,6 +6736,7 @@ function home(){
   { const gbk=document.getElementById("go-back"); if(gbk) gbk.onclick=()=>startBacks(); }
   { const gpv=document.getElementById("go-piv"); if(gpv) gpv.onclick=()=>startPivots(); }
   { const gbd=document.getElementById("go-bnd"); if(gbd) gbd.onclick=()=>startBounds(); }
+  { const gsz=document.getElementById("go-siz"); if(gsz) gsz.onclick=()=>startSizes(); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -32158,6 +32180,377 @@ const EMBEDDED={
        0.975
       ],
       "param": "\\mu_X-\\mu_Y"
+     }
+    }
+   ],
+   "sizes": [
+    {
+     "id": "sz-kr",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_n$ iid from a one-parameter exponential family in $\\theta$. The family has MLR in $T$, and the test rejects for large $T$. Testing $H_0:\\theta\\le \\theta_0$, where is the test's SIZE attained?",
+     "src": "testing/Karlin-Rubin, Exam 2/notes-src/exam2_recap.tex:194",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\theta=\\theta_0$, the boundary of the null",
+       "f": "Correct. This is Karlin--Rubin exactly as the review states it: choose the cutoff so the size AT $\\theta_0$ equals $\\alpha$, and MLR makes $\\beta$ nondecreasing, so $\\sup_{\\theta\\le\\theta_0}\\beta(\\theta)=\\beta(\\theta_0)=\\alpha$."
+      },
+      {
+       "t": "At $\\theta=-\\infty$, the far edge of the null",
+       "f": "Not here. Rejecting for large $T$ makes $\\beta$ rise with $\\theta$, so across $H_0:\\theta\\le \\theta_0$ it is largest AT the boundary: $\\sup\\beta=\\beta(\\theta_0)$. $\\theta=-\\infty$ is where this test has the LEAST power. This is Karlin--Rubin exactly as the review states it: choose the cutoff so the size AT $\\theta_0$ equals $\\alpha$, and MLR makes $\\beta$ nondecreasing, so $\\sup_{\\theta\\le\\theta_0}\\beta(\\theta)=\\beta(\\theta_0)=\\alpha$."
+      },
+      {
+       "t": "At the $\\theta$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\theta\\;:\\;\\theta\\le \\theta_0\\}$, and that value is in the alternative. Power there is power, not size. This is Karlin--Rubin exactly as the review states it: choose the cutoff so the size AT $\\theta_0$ equals $\\alpha$, and MLR makes $\\beta$ nondecreasing, so $\\sup_{\\theta\\le\\theta_0}\\beta(\\theta)=\\beta(\\theta_0)=\\alpha$."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\theta)$ over the null. The observed $T$ and the MLE do not enter it. This is Karlin--Rubin exactly as the review states it: choose the cutoff so the size AT $\\theta_0$ equals $\\alpha$, and MLR makes $\\beta$ nondecreasing, so $\\sup_{\\theta\\le\\theta_0}\\beta(\\theta)=\\beta(\\theta_0)=\\alpha$."
+      }
+     ],
+     "correct": 0,
+     "siz": {
+      "null": "le",
+      "tail": "large",
+      "param": "\\theta",
+      "t0": "\\theta_0",
+      "lo": "-\\infty",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-expmean",
+     "kind": "mcq",
+     "stem": "$n=8$ iid Exponential with MEAN $\\theta$, $T=\\sum X_i$. The family has MLR in $T$, and the test rejects for large $T$. Testing $H_0:\\theta\\le \\theta_0$, where is the test's SIZE attained?",
+     "src": "testing/null law, Final Review/Checkpoint_Answers.tex:151",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\theta=\\theta_0$, the boundary of the null",
+       "f": "Correct. Stated in the MEAN, the waiting times rise with $\\theta$, so the family is MLR in $T$ itself and rejecting for large $T$ is Karlin--Rubin on the nose: $\\sup_{\\theta\\le\\theta_0}\\beta=\\beta(\\theta_0)$. Written in the RATE $\\lambda=1/\\theta$ the same test rejects for small $T$ and the MLR is in $-T$ -- the direction to read is always the one in the parameter the null is about (Checkpoint_Answers.tex:151)."
+      },
+      {
+       "t": "At $\\theta=0$, the far edge of the null",
+       "f": "Not here. Rejecting for large $T$ makes $\\beta$ rise with $\\theta$, so across $H_0:\\theta\\le \\theta_0$ it is largest AT the boundary: $\\sup\\beta=\\beta(\\theta_0)$. $\\theta=0$ is where this test has the LEAST power. Stated in the MEAN, the waiting times rise with $\\theta$, so the family is MLR in $T$ itself and rejecting for large $T$ is Karlin--Rubin on the nose: $\\sup_{\\theta\\le\\theta_0}\\beta=\\beta(\\theta_0)$. Written in the RATE $\\lambda=1/\\theta$ the same test rejects for small $T$ and the MLR is in $-T$ -- the direction to read is always the one in the parameter the null is about (Checkpoint_Answers.tex:151)."
+      },
+      {
+       "t": "At the $\\theta$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\theta\\;:\\;\\theta\\le \\theta_0\\}$, and that value is in the alternative. Power there is power, not size. Stated in the MEAN, the waiting times rise with $\\theta$, so the family is MLR in $T$ itself and rejecting for large $T$ is Karlin--Rubin on the nose: $\\sup_{\\theta\\le\\theta_0}\\beta=\\beta(\\theta_0)$. Written in the RATE $\\lambda=1/\\theta$ the same test rejects for small $T$ and the MLR is in $-T$ -- the direction to read is always the one in the parameter the null is about (Checkpoint_Answers.tex:151)."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\theta)$ over the null. The observed $T$ and the MLE do not enter it. Stated in the MEAN, the waiting times rise with $\\theta$, so the family is MLR in $T$ itself and rejecting for large $T$ is Karlin--Rubin on the nose: $\\sup_{\\theta\\le\\theta_0}\\beta=\\beta(\\theta_0)$. Written in the RATE $\\lambda=1/\\theta$ the same test rejects for small $T$ and the MLR is in $-T$ -- the direction to read is always the one in the parameter the null is about (Checkpoint_Answers.tex:151)."
+      }
+     ],
+     "correct": 0,
+     "siz": {
+      "null": "le",
+      "tail": "large",
+      "param": "\\theta",
+      "t0": "\\theta_0",
+      "lo": "0",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-up-ge",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_n$ iid $N(\\mu,1)$, $T=\\bar X$. The family has MLR in $T$, and the test rejects for large $T$. Testing $H_0:\\mu\\ge \\mu_0$, where is the test's SIZE attained?",
+     "src": "testing/Karlin-Rubin, Exam 2/notes-src/exam2_recap.tex:200",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\mu=\\mu_0$, the boundary of the null",
+       "f": "Not here. Rejecting for large $T$ makes $\\beta$ rise with $\\mu$, so across $H_0:\\mu\\ge \\mu_0$ the boundary $\\mu=\\mu_0$ is $\\beta$'s MINIMUM, not its supremum. The size is taken at $\\mu=+\\infty$ instead, and this test is therefore not level $\\alpha$ at all -- it is the wrong tail for this null. A rising $\\beta$ over a null that runs UPWARD has no largest point at $\\mu_0$: the supremum is taken far to the right, where power approaches $1$. Rejecting for large $\\bar X$ tests $\\mu>\\mu_0$, so pairing it with $H_0:\\mu\\ge\\mu_0$ is the wrong tail for this null."
+      },
+      {
+       "t": "At $\\mu=+\\infty$, the far edge of the null",
+       "f": "Correct. A rising $\\beta$ over a null that runs UPWARD has no largest point at $\\mu_0$: the supremum is taken far to the right, where power approaches $1$. Rejecting for large $\\bar X$ tests $\\mu>\\mu_0$, so pairing it with $H_0:\\mu\\ge\\mu_0$ is the wrong tail for this null."
+      },
+      {
+       "t": "At the $\\mu$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\mu\\;:\\;\\mu\\ge \\mu_0\\}$, and that value is in the alternative. Power there is power, not size. A rising $\\beta$ over a null that runs UPWARD has no largest point at $\\mu_0$: the supremum is taken far to the right, where power approaches $1$. Rejecting for large $\\bar X$ tests $\\mu>\\mu_0$, so pairing it with $H_0:\\mu\\ge\\mu_0$ is the wrong tail for this null."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\mu)$ over the null. The observed $T$ and the MLE do not enter it. A rising $\\beta$ over a null that runs UPWARD has no largest point at $\\mu_0$: the supremum is taken far to the right, where power approaches $1$. Rejecting for large $\\bar X$ tests $\\mu>\\mu_0$, so pairing it with $H_0:\\mu\\ge\\mu_0$ is the wrong tail for this null."
+      }
+     ],
+     "correct": 1,
+     "siz": {
+      "null": "ge",
+      "tail": "large",
+      "param": "\\mu",
+      "t0": "\\mu_0",
+      "lo": "-\\infty",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-down-ge",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_n$ iid $N(\\mu,1)$, $T=\\bar X$, against the alternative $\\mu<\\mu_0$. The family has MLR in $T$, and the test rejects for small $T$. Testing $H_0:\\mu\\ge \\mu_0$, where is the test's SIZE attained?",
+     "src": "testing/Karlin-Rubin, Exam 2/notes-src/exam2_recap.tex:200",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\mu=\\mu_0$, the boundary of the null",
+       "f": "Correct. The mirror of Karlin--Rubin: rejecting for small $\\bar X$ makes $\\beta$ fall as $\\mu$ rises, so over $\\mu\\ge\\mu_0$ it is largest at the left-hand edge, which is $\\mu_0$. Same collapse, other direction."
+      },
+      {
+       "t": "At $\\mu=+\\infty$, the far edge of the null",
+       "f": "Not here. Rejecting for small $T$ makes $\\beta$ fall as $\\mu$ rises, so across $H_0:\\mu\\ge \\mu_0$ it is largest AT the boundary: $\\sup\\beta=\\beta(\\mu_0)$. $\\mu=+\\infty$ is where this test has the LEAST power. The mirror of Karlin--Rubin: rejecting for small $\\bar X$ makes $\\beta$ fall as $\\mu$ rises, so over $\\mu\\ge\\mu_0$ it is largest at the left-hand edge, which is $\\mu_0$. Same collapse, other direction."
+      },
+      {
+       "t": "At the $\\mu$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\mu\\;:\\;\\mu\\ge \\mu_0\\}$, and that value is in the alternative. Power there is power, not size. The mirror of Karlin--Rubin: rejecting for small $\\bar X$ makes $\\beta$ fall as $\\mu$ rises, so over $\\mu\\ge\\mu_0$ it is largest at the left-hand edge, which is $\\mu_0$. Same collapse, other direction."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\mu)$ over the null. The observed $T$ and the MLE do not enter it. The mirror of Karlin--Rubin: rejecting for small $\\bar X$ makes $\\beta$ fall as $\\mu$ rises, so over $\\mu\\ge\\mu_0$ it is largest at the left-hand edge, which is $\\mu_0$. Same collapse, other direction."
+      }
+     ],
+     "correct": 0,
+     "siz": {
+      "null": "ge",
+      "tail": "small",
+      "param": "\\mu",
+      "t0": "\\mu_0",
+      "lo": "-\\infty",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-bin",
+     "kind": "mcq",
+     "stem": "$X\\sim\\text{Binomial}(10,p)$, $T=X$, and the cutoff is non-randomised. The family has MLR in $T$, and the test rejects for large $T$. Testing $H_0:p\\le p_0$, where is the test's SIZE attained?",
+     "src": "testing/size and level, Exam 2/notes-src/exam2_recap.tex:593",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $p=p_0$, the boundary of the null",
+       "f": "Correct. Discreteness changes the VALUE of the size -- the review's pitfall box says a discrete statistic gives a conservative test -- but not WHERE it is attained: $\\beta$ is still nondecreasing in $p$, so the supremum over $p\\le p_0$ is still $\\beta(p_0)$, which is merely $\\le\\alpha$ rather than equal to it."
+      },
+      {
+       "t": "At $p=0$, the far edge of the null",
+       "f": "Not here. Rejecting for large $T$ makes $\\beta$ rise with $p$, so across $H_0:p\\le p_0$ it is largest AT the boundary: $\\sup\\beta=\\beta(p_0)$. $p=0$ is where this test has the LEAST power. Discreteness changes the VALUE of the size -- the review's pitfall box says a discrete statistic gives a conservative test -- but not WHERE it is attained: $\\beta$ is still nondecreasing in $p$, so the supremum over $p\\le p_0$ is still $\\beta(p_0)$, which is merely $\\le\\alpha$ rather than equal to it."
+      },
+      {
+       "t": "At the $p$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{p\\;:\\;p\\le p_0\\}$, and that value is in the alternative. Power there is power, not size. Discreteness changes the VALUE of the size -- the review's pitfall box says a discrete statistic gives a conservative test -- but not WHERE it is attained: $\\beta$ is still nondecreasing in $p$, so the supremum over $p\\le p_0$ is still $\\beta(p_0)$, which is merely $\\le\\alpha$ rather than equal to it."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(p)$ over the null. The observed $T$ and the MLE do not enter it. Discreteness changes the VALUE of the size -- the review's pitfall box says a discrete statistic gives a conservative test -- but not WHERE it is attained: $\\beta$ is still nondecreasing in $p$, so the supremum over $p\\le p_0$ is still $\\beta(p_0)$, which is merely $\\le\\alpha$ rather than equal to it."
+      }
+     ],
+     "correct": 0,
+     "siz": {
+      "null": "le",
+      "tail": "large",
+      "param": "p",
+      "t0": "p_0",
+      "lo": "0",
+      "hi": "1",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-var",
+     "kind": "mcq",
+     "stem": "$n=12$ iid $N(\\mu_0,\\sigma^2)$ with $\\mu_0$ known, $T=\\sum(X_i-\\mu_0)^2$. The family has MLR in $T$, and the test rejects for large $T$. Testing $H_0:\\sigma^2\\le \\sigma_0^2$, where is the test's SIZE attained?",
+     "src": "testing/Karlin-Rubin, Exam 2/notes-src/exam2_recap.tex:200",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\sigma^2=\\sigma_0^2$, the boundary of the null",
+       "f": "Correct. A larger $\\sigma^2$ makes the sum of squares larger, so $\\beta$ is nondecreasing and the supremum over $\\sigma^2\\le\\sigma_0^2$ sits at $\\sigma_0^2$ -- the same structure as Karlin--Rubin with the chi-square pivot in place."
+      },
+      {
+       "t": "At $\\sigma^2=0$, the far edge of the null",
+       "f": "Not here. Rejecting for large $T$ makes $\\beta$ rise with $\\sigma^2$, so across $H_0:\\sigma^2\\le \\sigma_0^2$ it is largest AT the boundary: $\\sup\\beta=\\beta(\\sigma_0^2)$. $\\sigma^2=0$ is where this test has the LEAST power. A larger $\\sigma^2$ makes the sum of squares larger, so $\\beta$ is nondecreasing and the supremum over $\\sigma^2\\le\\sigma_0^2$ sits at $\\sigma_0^2$ -- the same structure as Karlin--Rubin with the chi-square pivot in place."
+      },
+      {
+       "t": "At the $\\sigma^2$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\sigma^2\\;:\\;\\sigma^2\\le \\sigma_0^2\\}$, and that value is in the alternative. Power there is power, not size. A larger $\\sigma^2$ makes the sum of squares larger, so $\\beta$ is nondecreasing and the supremum over $\\sigma^2\\le\\sigma_0^2$ sits at $\\sigma_0^2$ -- the same structure as Karlin--Rubin with the chi-square pivot in place."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\sigma^2)$ over the null. The observed $T$ and the MLE do not enter it. A larger $\\sigma^2$ makes the sum of squares larger, so $\\beta$ is nondecreasing and the supremum over $\\sigma^2\\le\\sigma_0^2$ sits at $\\sigma_0^2$ -- the same structure as Karlin--Rubin with the chi-square pivot in place."
+      }
+     ],
+     "correct": 0,
+     "siz": {
+      "null": "le",
+      "tail": "large",
+      "param": "\\sigma^2",
+      "t0": "\\sigma_0^2",
+      "lo": "0",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-varlow",
+     "kind": "mcq",
+     "stem": "The same $n=12$ normals with $\\mu_0$ known, $T=\\sum(X_i-\\mu_0)^2$, but now the test rejects LOW. The family has MLR in $T$, and the test rejects for small $T$. Testing $H_0:\\sigma^2\\le \\sigma_0^2$, where is the test's SIZE attained?",
+     "src": "testing/size and level, Exam 2/notes-src/exam2_recap.tex:593",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\sigma^2=\\sigma_0^2$, the boundary of the null",
+       "f": "Not here. Rejecting for small $T$ makes $\\beta$ fall as $\\sigma^2$ rises, so across $H_0:\\sigma^2\\le \\sigma_0^2$ the boundary $\\sigma^2=\\sigma_0^2$ is $\\beta$'s MINIMUM, not its supremum. The size is taken at $\\sigma^2=0$ instead, and this test is therefore not level $\\alpha$ at all -- it is the wrong tail for this null. The matched pair to the item above, and the fourth combination: rejecting for small $T$ makes $\\beta$ fall as $\\sigma^2$ rises, so over $\\sigma^2\\le\\sigma_0^2$ it is largest at the LOW edge, not at $\\sigma_0^2$. Rejecting low tests $\\sigma^2<\\sigma_0^2$, which is the alternative on the other side of this null -- the wrong tail for it."
+      },
+      {
+       "t": "At $\\sigma^2=0$, the far edge of the null",
+       "f": "Correct. The matched pair to the item above, and the fourth combination: rejecting for small $T$ makes $\\beta$ fall as $\\sigma^2$ rises, so over $\\sigma^2\\le\\sigma_0^2$ it is largest at the LOW edge, not at $\\sigma_0^2$. Rejecting low tests $\\sigma^2<\\sigma_0^2$, which is the alternative on the other side of this null -- the wrong tail for it."
+      },
+      {
+       "t": "At the $\\sigma^2$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\sigma^2\\;:\\;\\sigma^2\\le \\sigma_0^2\\}$, and that value is in the alternative. Power there is power, not size. The matched pair to the item above, and the fourth combination: rejecting for small $T$ makes $\\beta$ fall as $\\sigma^2$ rises, so over $\\sigma^2\\le\\sigma_0^2$ it is largest at the LOW edge, not at $\\sigma_0^2$. Rejecting low tests $\\sigma^2<\\sigma_0^2$, which is the alternative on the other side of this null -- the wrong tail for it."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\sigma^2)$ over the null. The observed $T$ and the MLE do not enter it. The matched pair to the item above, and the fourth combination: rejecting for small $T$ makes $\\beta$ fall as $\\sigma^2$ rises, so over $\\sigma^2\\le\\sigma_0^2$ it is largest at the LOW edge, not at $\\sigma_0^2$. Rejecting low tests $\\sigma^2<\\sigma_0^2$, which is the alternative on the other side of this null -- the wrong tail for it."
+      }
+     ],
+     "correct": 1,
+     "siz": {
+      "null": "le",
+      "tail": "small",
+      "param": "\\sigma^2",
+      "t0": "\\sigma_0^2",
+      "lo": "0",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-unif",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_n$ iid Uniform$(0,\\theta)$, $T=X_{(n)}$, the sample maximum. The family has MLR in $T$, and the test rejects for small $T$. Testing $H_0:\\theta\\ge \\theta_0$, where is the test's SIZE attained?",
+     "src": "testing/Karlin-Rubin, Exam 2/notes-src/exam2_recap.tex:194",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\theta=\\theta_0$, the boundary of the null",
+       "f": "Correct. $P(X_{(n)}\\le c)=(c/\\theta)^n$ falls as $\\theta$ rises, so rejecting for small $T$ gives a $\\beta$ decreasing in $\\theta$ and the supremum over $\\theta\\ge\\theta_0$ is at $\\theta_0$. The family is MLR in $X_{(n)}$ even though it is not an exponential family, which is why Karlin--Rubin still applies."
+      },
+      {
+       "t": "At $\\theta=+\\infty$, the far edge of the null",
+       "f": "Not here. Rejecting for small $T$ makes $\\beta$ fall as $\\theta$ rises, so across $H_0:\\theta\\ge \\theta_0$ it is largest AT the boundary: $\\sup\\beta=\\beta(\\theta_0)$. $\\theta=+\\infty$ is where this test has the LEAST power. $P(X_{(n)}\\le c)=(c/\\theta)^n$ falls as $\\theta$ rises, so rejecting for small $T$ gives a $\\beta$ decreasing in $\\theta$ and the supremum over $\\theta\\ge\\theta_0$ is at $\\theta_0$. The family is MLR in $X_{(n)}$ even though it is not an exponential family, which is why Karlin--Rubin still applies."
+      },
+      {
+       "t": "At the $\\theta$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\theta\\;:\\;\\theta\\ge \\theta_0\\}$, and that value is in the alternative. Power there is power, not size. $P(X_{(n)}\\le c)=(c/\\theta)^n$ falls as $\\theta$ rises, so rejecting for small $T$ gives a $\\beta$ decreasing in $\\theta$ and the supremum over $\\theta\\ge\\theta_0$ is at $\\theta_0$. The family is MLR in $X_{(n)}$ even though it is not an exponential family, which is why Karlin--Rubin still applies."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\theta)$ over the null. The observed $T$ and the MLE do not enter it. $P(X_{(n)}\\le c)=(c/\\theta)^n$ falls as $\\theta$ rises, so rejecting for small $T$ gives a $\\beta$ decreasing in $\\theta$ and the supremum over $\\theta\\ge\\theta_0$ is at $\\theta_0$. The family is MLR in $X_{(n)}$ even though it is not an exponential family, which is why Karlin--Rubin still applies."
+      }
+     ],
+     "correct": 0,
+     "siz": {
+      "null": "ge",
+      "tail": "small",
+      "param": "\\theta",
+      "t0": "\\theta_0",
+      "lo": "0",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
+     }
+    },
+    {
+     "id": "sz-pois",
+     "kind": "mcq",
+     "stem": "$X\\sim\\text{Poisson}(\\mu)$ counts over a fixed window, $T=X$. The family has MLR in $T$, and the test rejects for large $T$. Testing $H_0:\\mu\\ge \\mu_0$, where is the test's SIZE attained?",
+     "src": "testing/size and level, Exam 2/notes-src/exam2_recap.tex:593",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "At $\\mu=\\mu_0$, the boundary of the null",
+       "f": "Not here. Rejecting for large $T$ makes $\\beta$ rise with $\\mu$, so across $H_0:\\mu\\ge \\mu_0$ the boundary $\\mu=\\mu_0$ is $\\beta$'s MINIMUM, not its supremum. The size is taken at $\\mu=+\\infty$ instead, and this test is therefore not level $\\alpha$ at all -- it is the wrong tail for this null. Rejecting for large counts tests $\\mu>\\mu_0$. Put that against $H_0:\\mu\\ge\\mu_0$ and the supremum runs off to large $\\mu$, where the test rejects almost always: the size is not $\\alpha$, and no cutoff fixes it, because the tail itself is wrong for this null."
+      },
+      {
+       "t": "At $\\mu=+\\infty$, the far edge of the null",
+       "f": "Correct. Rejecting for large counts tests $\\mu>\\mu_0$. Put that against $H_0:\\mu\\ge\\mu_0$ and the supremum runs off to large $\\mu$, where the test rejects almost always: the size is not $\\alpha$, and no cutoff fixes it, because the tail itself is wrong for this null."
+      },
+      {
+       "t": "At the $\\mu$ in the alternative where the test has most power",
+       "f": "The size is a supremum over the NULL, $\\{\\mu\\;:\\;\\mu\\ge \\mu_0\\}$, and that value is in the alternative. Power there is power, not size. Rejecting for large counts tests $\\mu>\\mu_0$. Put that against $H_0:\\mu\\ge\\mu_0$ and the supremum runs off to large $\\mu$, where the test rejects almost always: the size is not $\\alpha$, and no cutoff fixes it, because the tail itself is wrong for this null."
+      },
+      {
+       "t": "At the observed $T$ (equivalently, at the MLE)",
+       "f": "The size is a property of the TEST, fixed before any data: it is $\\sup\\beta(\\mu)$ over the null. The observed $T$ and the MLE do not enter it. Rejecting for large counts tests $\\mu>\\mu_0$. Put that against $H_0:\\mu\\ge\\mu_0$ and the supremum runs off to large $\\mu$, where the test rejects almost always: the size is not $\\alpha$, and no cutoff fixes it, because the tail itself is wrong for this null."
+      }
+     ],
+     "correct": 1,
+     "siz": {
+      "null": "ge",
+      "tail": "large",
+      "param": "\\mu",
+      "t0": "\\mu_0",
+      "lo": "0",
+      "hi": "+\\infty",
+      "where": [
+       "boundary",
+       "far",
+       "alt",
+       "data"
+      ]
      }
     }
    ],
