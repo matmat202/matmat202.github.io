@@ -7192,9 +7192,25 @@ function otherWayDecks(){
   for(const u of C.units) for(const l of u.lessons){
     if(!(l.teach && l.teach.length && l.alt && l.alt.deck && l.alt.deck.length)) continue;
     const key = `${C.id}:${u.id}:${l.id}`;
-    if(deckSeen(key, "a") && !deckSeen(key, "b")) out.push({u, l, key});
+    if(deckSeen(key, "a") && !deckSeen(key, "b")) out.push({u, l, key, missed: owMissed(l)});
   }
-  return out;
+  /* MOST-MISSED FIRST (2026-12-29). The button opens out[0], and until now that was course
+     order, so a reader who had read eight lessons as A opened B of the first one in the
+     syllabus -- often one they answer well. The lesson whose questions you are getting
+     wrong NOW is where the other way in can do something. Stable sort: ties stay in course
+     order, so with no misses anywhere nothing changes. */
+  return out.sort((x, y) => y.missed - x.missed);
+}
+/* questions in the lesson you have answered and currently have wrong: seen, and back at
+   rung 0 (grade() sets lvl=0 on a miss; a later right answer lifts it, so a miss since put
+   right stops counting) */
+function owMissed(l){
+  return (l.items || []).filter(q => { const it = S.items[q.id]; return !!it && it.seen > 0 && it.lvl === 0; }).length;
+}
+function otherWayLabel(){
+  const ow = otherWayDecks(); if(!ow.length) return "";
+  const t = ow[0], nm = esc(t.l.name.replace(/\$/g, ""));
+  return `Read it another way (${ow.length})` + (t.missed ? `<span class="src" id="ow-first"> · first: ${nm}, ${t.missed} missed</span>` : "");
 }
 function openOtherWay(t){
   (S.ver = S.ver || {})[deckKey(t.key)] = "b";       /* openLesson reads the version from here */
@@ -7276,7 +7292,7 @@ function home(){
      ${hasUpcoming()?'<button id="go-plan">This week</button>':""}
      <button id="go-exams">Practice exams</button>
      ${unseenDecks()?`<button id="go-lesson">Lessons (${unseenDecks()} new)</button>`:""}
-     ${otherWayDecks().length?`<button id="go-otherway" title="Lessons you have read one way and not the other">Read it another way (${otherWayDecks().length})</button>`:""}
+     ${otherWayDecks().length?`<button id="go-otherway" title="Lessons you have read one way and not the other">${otherWayLabel()}</button>`:""}
      ${C.sheet?'<button id="go-sheet">The reference sheet</button>':""}
    </div>
    ${navGroup("drill", navDrillSummary(C), `
