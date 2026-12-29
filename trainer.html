@@ -235,6 +235,16 @@ button:disabled{opacity:.55;cursor:default}
 .pivrow .opt.pivq{flex:1 1 0;min-width:60px;width:auto;margin:0;text-align:center;padding:8px 4px}
 #pivsee{font-size:1.1em;text-align:center;margin:10px 0}
 .pivrow .opt.pivq.picked{background:var(--key);color:var(--bg);border-color:var(--key)}
+.szgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.szgrid .opt.szpick{width:auto;margin:0;padding:6px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
+.szgrid .opt.szpick.picked{background:var(--key);color:var(--bg);border-color:var(--key)}
+.szgrid .opt.szpick.right{outline:3px solid var(--go);outline-offset:-3px}
+.szgrid .opt.szpick.wrong{outline:3px solid var(--no);outline-offset:-3px}
+.szcurve{width:100%;max-width:150px;height:auto}
+.szcurve .sznull{fill:currentColor;opacity:.13}
+.szcurve .szsup{display:none;fill:none;stroke:currentColor;stroke-width:2}
+#sizbox.done .szpick.picked .szsup,#sizbox.done .szpick.right .szsup{display:inline}
+.szname{font-size:.8em}
 /* crossed out (strikeToggle): still pressable -- a paper-exam strike is a note, not a lock */
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
@@ -1291,10 +1301,11 @@ function sizeDeal(c){
 function startSizes(ver, only){
   const its=only&&only.length ? shuffle(only) : sizeDeal(C);
   if(!its.length) return false;
-  const v = ver==="a"||ver==="b" ? ver : sizVer();
+  const v = ver==="a"||ver==="b"||ver==="c" ? ver : sizVer();
   setSizVer(v);
-  startSession(its, v==="b" ? "Where the size lives — build it" : "Where the size lives",
+  startSession(its, v==="b" ? "Where the size lives — build it" : v==="c" ? "Where the size lives — sketch it" : "Where the size lives",
     v==="b" ? "Build the size in two steps: first which way the power function moves in the parameter, then which edge of the null set its supremum sits at."
+    : v==="c" ? "Pick the test's power function from four curves. The size is then the curve's highest point over the shaded null set."
             : "The null is a SET, so the size is a supremum over it. Monotone power collapses that to one point — which one depends on the null's shape AND the tail the test rejects in.", false);
   sess.sizv = {ver: v, banked: false};
   if(view.name==="session") render();
@@ -1307,11 +1318,15 @@ function startSizes(ver, only){
    courses/stats200_size.py; test/size_test.mjs holds them to Python on ok AND text for all four
    builds of every shipped item and every (null shape, tail). */
 const SIZKEY="trainer.sizver", SIZSTATS="trainer.sizstats";
-function sizVer(){ try{ return localStorage.getItem(SIZKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
-function setSizVer(v){ try{ if(v==="b") localStorage.setItem(SIZKEY,"b"); else localStorage.removeItem(SIZKEY); }catch(e){} }
+function sizVer(){ try{ const v=localStorage.getItem(SIZKEY); return v==="b"||v==="c" ? v : "a"; }catch(e){ return "a"; } }
+function setSizVer(v){ try{ if(v==="b"||v==="c") localStorage.setItem(SIZKEY,v); else localStorage.removeItem(SIZKEY); }catch(e){} }
+/* true for version B (build it) AND version C (sketch it): both replace the option buttons with a
+   #sizbox of their own, so every dispatcher that skips the MCQ path for one must skip it for both.
+   sizHtml/wireSiz/sizFb branch on the version inside. */
 function sizBuildNow(q){
-  return !!(sess && sess.sizv && sess.sizv.ver==="b" && q && q.kind==="mcq" && q.siz && sizeItems(C).some(x=>x.id===q.id));
+  return !!(sess && sess.sizv && (sess.sizv.ver==="b" || sess.sizv.ver==="c") && q && q.kind==="mcq" && q.siz && sizeItems(C).some(x=>x.id===q.id));
 }
+const sizSketching=()=> !!(sess && sess.sizv && sess.sizv.ver==="c");
 const szDir=tl=> tl==="large" ? "up" : "down";
 const szWhere=(n, tl)=> (n==="le")===(tl==="large") ? "boundary" : "far";
 const szWhereFor=(n, d)=> (n==="le")===(d==="up") ? "boundary" : "far";
@@ -1358,6 +1373,7 @@ function szSee(Z, d, w){
   return "$\\text{size}="+sup+"=\\beta("+(w==="boundary" ? Z.t0 : szFar(Z.null, Z.lo, Z.hi))+")$";
 }
 function sizHtml(q){
+  if(sizSketching()) return szSketchHtml(q);
   const Z=q.siz, pick=sess.sizPick && sess.sizPick.i===sess.i ? sess.sizPick : {d: null, w: null};
   const btn=(attr, val, on, label)=>`<button type="button" class="opt pivq${on?" picked":""}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
   const dirRow=`<div class="pivrow" role="group" aria-label="which way the power function moves"><span class="src">As ${tex("$"+Z.param+"$")} rises, ${tex("$\\beta$")}</span> ${
@@ -1371,6 +1387,7 @@ function sizHtml(q){
     <div class="rowbtns"><button class="primary" id="sizgo">Check</button></div></div>`;
 }
 function wireSiz(q){
+  if(sizSketching()) return wireSketch(q);
   if(!sess.sizPick || sess.sizPick.i!==sess.i) sess.sizPick={i: sess.i, d: null, w: null};
   const see=document.getElementById("sizsee"), go=document.getElementById("sizgo"), Z=q.siz;
   const check=()=>{ if(sess.sizDone===sess.i) return;
@@ -1393,9 +1410,105 @@ function wireSiz(q){
 }
 function sizFb(q, a, rec){
   const right=q.options[q.correct], Z=q.siz;
+  if(rec && rec.shape) return szSketchFb(q, a, rec);
   if(!rec || a>=0) return right.f;
   const [, why]=szBuildVerdict(Z.null, Z.tail, rec.d, rec.w, Z.param, Z.t0, Z.lo, Z.hi);
   return `You built: $\\beta$ ${rec.d==="up"?"rises":"falls"}, supremum ${rec.w==="boundary"?"at the boundary":"at the far edge"}. ${why} ${String(right.f).replace(/^Correct\.\s*/, "")} The size is attained ${String(right.t).replace(/^At/, "at")}.`;
+}
+/* VERSION C, "sketch it" (2026-12-29): pick the power function as a PICTURE. Four curves, each
+   calibrated so beta(theta_0)=alpha, over the parameter axis with the null set shaded: rising,
+   falling, flat at alpha, and a hump peaking at theta_0 (the picture of "the size always lives at
+   the boundary"). After Check each drawn curve the learner touched, and the real one, marks its
+   own highest point over the shaded set -- the size, read off the picture. szSketchVerdict ports
+   pverdict() in courses/stats200_size.py; test/size_test.mjs holds it to Python on ok AND text. */
+const SZ_SHAPES=["up", "down", "flat", "hump"];
+const SZ_SHAPE_NAME={up: "rising", down: "falling", flat: "flat at α", hump: "peaking at the boundary"};
+function szCons(n, tl, pm, t0, lo, hi){
+  if(szWhere(n, tl)==="boundary") return "so over the shaded null it is highest at the boundary: $\\sup\\beta=\\beta("+t0+")$.";
+  return "so over the shaded null it is highest at the far edge, $"+pm+"\\to "+szFar(n, lo, hi)+"$, where "
+       + "$\\beta$ approaches $1$: this test is not level $\\alpha$ -- it is the wrong tail for this null.";
+}
+function szSketchVerdict(n, tl, shape, pm, t0, lo, hi){
+  const td=szDir(tl);
+  if(shape===td) return [true, ""];
+  const real="With MLR in $T$, rejecting for "+tl+" $T$ makes $\\beta$ "+szRise(td, pm)+", "+szCons(n, tl, pm, t0, lo, hi);
+  if(shape==="up" || shape==="down"){
+    const at = szWhereFor(n, shape)==="boundary" ? "="+t0 : "\\to "+szFar(n, lo, hi);
+    return [false, "That curve runs the wrong way. A larger $"+pm+"$ pushes $T$ up, so a test that rejects for "
+                 + tl+" $T$ rejects "+(td==="up"?"MORE":"LESS")+" often as $"+pm+"$ rises. Your curve would put the size at "
+                 + "$"+pm+at+"$. "+real];
+  }
+  if(shape==="flat") return [false, "A flat $\\beta\\equiv\\alpha$ makes the size $\\alpha$ wherever it is taken, but it also makes the "
+                 + "power $\\alpha$ everywhere in the alternative: a test no better than a coin. "+real];
+  const note = szWhere(n, tl)==="boundary"
+    ? " Here the boundary IS the supremum, but because $\\beta$ climbs toward it, not because it peaks there."
+    : " Here that belief is exactly what hides the wrong tail.";
+  return [false, "A hump peaking at $"+t0+"$ is the picture of ‘the size always lives at the boundary’. With "
+               + "MLR in $T$ the power function is monotone, so it has no interior peak."+note+" "+real];
+}
+/* one curve as a small SVG: plot box x 8..112, theta_0 at x=60, beta drawn on y=62-52*b, alpha at
+   b=0.2 (drawn large enough to see; the dashed line is labelled alpha, not 0.05). The supremum over
+   the shaded half is found on the SAME samples the path is drawn from, ties going to theta_0, and
+   exposed as data-supx so a test can read where the picture puts the size. */
+function szBeta(shape, x){
+  const L=Math.log(0.2/0.8), k=0.075;
+  if(shape==="up") return 1/(1+Math.exp(-(k*(x-60)+L)));
+  if(shape==="down") return 1/(1+Math.exp(-(-k*(x-60)+L)));
+  if(shape==="flat") return 0.2;
+  return 0.04+0.16*Math.exp(-(((x-60)/18)**2));
+}
+function szSup(shape, n){
+  const a = n==="le" ? 8 : 60, b = n==="le" ? 60 : 112;
+  let bx=60, bb=-1;
+  for(let x=a; x<=b; x++){ const v=szBeta(shape, x); if(v>bb+1e-9 || (Math.abs(v-bb)<=1e-9 && Math.abs(x-60)<Math.abs(bx-60))){ bx=x; bb=v; } }
+  return [bx, bb];
+}
+function szCurveSvg(shape, n){
+  const Y=b=>(62-52*b).toFixed(1), pts=[];
+  for(let x=8; x<=112; x+=2) pts.push(x+","+Y(szBeta(shape, x)));
+  const [sx, sb]=szSup(shape, n), sh = n==="le" ? `<rect x="8" y="8" width="52" height="56" class="sznull"/>` : `<rect x="60" y="8" width="52" height="56" class="sznull"/>`;
+  return `<svg class="szcurve" viewBox="0 0 120 72" width="120" height="72" aria-hidden="true" data-shape="${shape}" data-supx="${sx}" data-supb="${sb.toFixed(3)}">${sh}
+    <line x1="8" y1="62" x2="112" y2="62" stroke="currentColor" stroke-width="1"/><line x1="60" y1="60" x2="60" y2="66" stroke="currentColor" stroke-width="1.5"/>
+    <line x1="8" y1="${Y(0.2)}" x2="112" y2="${Y(0.2)}" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.7"/>
+    <text x="113" y="${(+Y(0.2)+3).toFixed(1)}" font-size="9" fill="currentColor">α</text>
+    <polyline points="${pts.join(" ")}" fill="none" stroke="currentColor" stroke-width="2.2"/>
+    <circle class="szsup" cx="${sx}" cy="${Y(sb)}" r="4"/></svg>`;
+}
+function szSketchHtml(q){
+  const Z=q.siz, done=sess.sizDone===sess.i, pick=sess.sizPick && sess.sizPick.i===sess.i ? sess.sizPick.shape : null, right=szDir(Z.tail);
+  const cell=sh=>{ const on=pick===sh, cls=(on?" picked":"")+(done&&sh===right?" right":"")+(done&&on&&sh!==right?" wrong":"");
+    return `<button type="button" class="opt pivq szpick${cls}" data-shape="${sh}" aria-pressed="${on}"${done?" disabled":""} aria-label="beta ${SZ_SHAPE_NAME[sh]}">${szCurveSvg(sh, Z.null)}<span class="szname">${SZ_SHAPE_NAME[sh]}</span></button>`; };
+  return `<div id="sizbox" class="szsketch${done?" done":""}"><p class="src">Every curve has ${tex("$\\beta("+Z.t0+")=\\alpha$")}. Which one is this test's power function? Shaded: the null, ${tex("$"+szNull(Z.null, Z.param, Z.t0)+"$")}; the tick is ${tex("$"+Z.t0+"$")}, and ${tex("$"+Z.param+"$")} rises to the right.</p>
+    <div class="szgrid" role="group" aria-label="which curve is the power function">${SZ_SHAPES.map(cell).join("")}</div>
+    <p id="sizsee" aria-live="polite">${pick ? `Picked: ${tex("$\\beta$")} ${SZ_SHAPE_NAME[pick]}. Its highest point over the shaded null is where it puts the size.` : `${tex("$\\text{size}=\\sup_{H_0}\\beta=\\ ?$")}`}</p>
+    <div class="rowbtns"><button class="primary" id="sizgo"${done?" disabled":""}>Check</button></div></div>`;
+}
+function wireSketch(q){
+  if(!sess.sizPick || sess.sizPick.i!==sess.i) sess.sizPick={i: sess.i, shape: null};
+  const Z=q.siz, see=document.getElementById("sizsee"), go=document.getElementById("sizgo"), box=document.getElementById("sizbox");
+  const check=()=>{ if(sess.sizDone===sess.i) return;
+    const sh=sess.sizPick.shape;
+    if(!sh){ see.innerHTML="<b>Not picked yet:</b> choose the curve that is this test's power function."; return; }
+    const [ok]=szSketchVerdict(Z.null, Z.tail, sh, Z.param, Z.t0, Z.lo, Z.hi);
+    sess.sizBuilt={i: sess.i, shape: sh};
+    sess.sizDone=sess.i;
+    el.querySelectorAll("#sizbox button").forEach(x=>x.disabled=true);
+    if(box) box.classList.add("done");
+    el.querySelectorAll("#sizbox .szpick").forEach(x=>{ x.classList.toggle("right", x.dataset.shape===szDir(Z.tail)); x.classList.toggle("wrong", x.dataset.shape===sh && !ok); });
+    answer(q, ok ? q.correct : -1); };
+  el.querySelectorAll("#sizbox .szpick").forEach(b=>b.onclick=()=>{
+    if(sess.sizDone===sess.i) return;
+    sess.sizPick.shape=b.dataset.shape;
+    el.querySelectorAll("#sizbox .szpick").forEach(x=>{ const on=x===b; x.classList.toggle("picked", on); x.setAttribute("aria-pressed", String(on)); });
+    see.innerHTML=`Picked: ${tex("$\\beta$")} ${SZ_SHAPE_NAME[b.dataset.shape]}. Its highest point over the shaded null is where it puts the size.`; });
+  if(go) go.onclick=check;
+  if(box) box.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.id!=="sizgo"){ e.preventDefault(); e.stopPropagation(); check(); } });
+}
+function szSketchFb(q, a, rec){
+  const right=q.options[q.correct], Z=q.siz;
+  if(a>=0) return `You picked: $\\beta$ ${SZ_SHAPE_NAME[rec.shape]}. ${right.f}`;
+  const [, why]=szSketchVerdict(Z.null, Z.tail, rec.shape, Z.param, Z.t0, Z.lo, Z.hi);
+  return `You picked: $\\beta$ ${SZ_SHAPE_NAME[rec.shape]}. ${why} ${String(right.f).replace(/^Correct\.\s*/, "")} The size is attained ${String(right.t).replace(/^At/, "at")}.`;
 }
 function sizRecord(){
   if(!sess.sizv || sess.sizv.banked) return;
@@ -1413,12 +1526,16 @@ function sizCard(){
   sizRecord();
   const c=sizStats(), part=(v, name)=>{ const x=c[v]; return x && x.n ? `${name}: ${Math.round(100*x.r/x.n)}% over ${x.d} drill${x.d===1?"":"s"}` : `${name}: not tried yet`; };
   const first=sess.answers.slice(0, sessN());
-  const built=first.filter(x=>!x.ok && x.builtSize), dirs=built.filter(x=>x.builtSize.d!==szDir(x.q.siz.tail)).length,
+  const built=first.filter(x=>!x.ok && x.builtSize && x.builtSize.d), dirs=built.filter(x=>x.builtSize.d!==szDir(x.q.siz.tail)).length,
         edges=built.filter(x=>x.builtSize.d===szDir(x.q.siz.tail)).length;
+  const drawn=first.filter(x=>!x.ok && x.builtSize && x.builtSize.shape),
+        dWay=drawn.filter(x=>x.builtSize.shape==="up"||x.builtSize.shape==="down").length,
+        dFlat=drawn.filter(x=>x.builtSize.shape==="flat").length, dHump=drawn.filter(x=>x.builtSize.shape==="hump").length;
   return `<div class="card" id="sizab"><b>Two ways to find where the size lives</b>
-    <p class="src" id="sizabread">${part("a", "Places shown")} · ${part("b", "Built")}</p>
+    <p class="src" id="sizabread">${part("a", "Places shown")} · ${part("b", "Built")} · ${part("c", "Sketched")}</p>
     ${built.length?`<p class="src" id="sizslips">This drill's slips: ${dirs} with the power function's direction wrong, ${edges} with the direction right and the edge wrong.</p>`:""}
-    <div class="rowbtns"><button id="sizswap">${sess.sizv.ver==="b" ? "Try it with the places shown" : "Try building it"}</button></div></div>`;
+    ${drawn.length?`<p class="src" id="sizdrawn">Curves picked wrong: ${dWay} running the wrong way, ${dFlat} flat at α, ${dHump} peaking at the boundary.</p>`:""}
+    <div class="rowbtns"><button id="sizswap">${sess.sizv.ver==="a" ? "Try building it" : "Try it with the places shown"}</button>${sess.sizv.ver!=="c" ? ` <button id="sizsketch">Try sketching it</button>` : ""}</div></div>`;
 }
 function startNulls(ver, only){
   const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
@@ -8507,7 +8624,7 @@ function answer(q,a){
   if(backTypedNow(q) && sess.backTyped && sess.backTyped.i===sess.i) entry.typedDesign={args: sess.backTyped.args, law: sess.backTyped.law};
   if(pivBuildNow(q) && sess.pivBuilt && sess.pivBuilt.i===sess.i) entry.built={lo: sess.pivBuilt.lo, hi: sess.pivBuilt.hi};
   if(bndBuildNow(q) && sess.bndBuilt && sess.bndBuilt.i===sess.i) entry.builtBound={side: sess.bndBuilt.side, p: sess.bndBuilt.p};
-  if(sizBuildNow(q) && sess.sizBuilt && sess.sizBuilt.i===sess.i) entry.builtSize={d: sess.sizBuilt.d, w: sess.sizBuilt.w};
+  if(sizBuildNow(q) && sess.sizBuilt && sess.sizBuilt.i===sess.i) entry.builtSize = sess.sizBuilt.shape ? {shape: sess.sizBuilt.shape} : {d: sess.sizBuilt.d, w: sess.sizBuilt.w};
   entry.why = sess.whyAt===sess.i ? (sess.whyText||"") : null;     // session only, never S
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
@@ -9753,7 +9870,9 @@ function resultsView(){
   const bndsw=document.getElementById("bndswap");
   if(bndsw && sess.bndv){ const v=sess.bndv.ver==="b"?"a":"b"; bndsw.onclick=()=>{ stopClock(); startBounds(v); }; }
   const sizsw=document.getElementById("sizswap");
-  if(sizsw && sess.sizv){ const v=sess.sizv.ver==="b"?"a":"b"; sizsw.onclick=()=>{ stopClock(); startSizes(v); }; }
+  if(sizsw && sess.sizv){ const v=sess.sizv.ver==="a"?"b":"a"; sizsw.onclick=()=>{ stopClock(); startSizes(v); }; }
+  const sizsk=document.getElementById("sizsketch");
+  if(sizsk && sess.sizv) sizsk.onclick=()=>{ stopClock(); startSizes("c"); };
   const bog=document.getElementById("backoffgo");
   if(bog && sess.backv){ const its=backOffList().map(o=>o.q); bog.onclick=()=>{ stopClock(); startBacks("b", its); }; }
   const ofg=document.getElementById("offgo");
