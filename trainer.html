@@ -14781,6 +14781,29 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "es-mse-shrunk",
+         "kind": "num",
+         "stem": "Uniform$(0,1)$, $n=4$, so $E X_{(n)}=\\frac{n}{n+1}$ and $\\operatorname{Var}X_{(n)}=\\frac{n}{(n+1)^2(n+2)}$. What is the mean squared error of $\\frac{n+2}{n+1}X_{(n)}$ (4 dp)?",
+         "answer": 0.04,
+         "tol": 5e-05,
+         "src": "estimation/Judging estimators",
+         "tag": "compute",
+         "f": "Bias: $\\frac{n+2}{n+1}\\cdot\\frac{n}{n+1}-1=\\frac{24}{25}-1=-0.04$, squared $0.0016$. Variance: $(6/5)^2\\cdot\\frac{4}{25\\cdot6}=0.0384$. So $\\text{MSE}=\\operatorname{Var}+\\text{Bias}^2=0.0400=\\frac1{(n+1)^2}$, under the unbiased $\\frac{n+1}{n}X_{(n)}$'s $\\frac1{n(n+2)}=0.0417$. Answering $0.0384$ stops at the variance, which is the MSE only for an unbiased estimator; $0.0016$ is the squared bias alone.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.0384,
+           "what": "the variance alone",
+           "why": "MSE = Var + Bias², and this estimator is biased."
+          },
+          {
+           "v": 0.0016,
+           "what": "the squared bias alone",
+           "why": "MSE = Var + Bias²: the variance belongs in it too."
+          }
+         ]
         }
        ],
        "read": "Having built an estimator, you need a yardstick. **MSE** splits as\nvariance plus squared bias, which is why an unbiased estimator is not automatically the\nbetter one. **Fisher information** $I(\\theta)$ measures how sharply the likelihood\ndistinguishes nearby $\\theta$, and the **Cramer-Rao** bound says no unbiased estimator of\n$\\tau(\\theta)$ can beat $\\tau'(\\theta)^2/(nI(\\theta))$.\n\nThe review's three-line derivation is worth being able to reproduce: $E[TU_n]=\\tau'(\\theta)$\nwhere $U_n$ is the score, $EU_n=0$, so $\\operatorname{Cov}(T,U_n)=\\tau'(\\theta)$; then\nCauchy-Schwarz gives $\\tau'^2\\le\\operatorname{Var}T\\cdot nI(\\theta)$. Equality needs $T$ to\nbe affine in the score, which is exactly when an efficient estimator exists.\n\nWorked: for $X_i\\sim$ Bernoulli$(p)$, $I(p)=1/(p(1-p))$, so the bound for estimating $p$\nis $p(1-p)/n$ — and $\\bar X$ attains it. The trap: the bound constrains UNBIASED\nestimators only. A biased estimator can and often does have smaller MSE.",
@@ -19935,6 +19958,88 @@ const EMBEDDED={
           }
          ],
          "correct": 0
+        },
+        {
+         "id": "an-tukey-hsd",
+         "kind": "num",
+         "stem": "Tukey on $k=3$ treatments with $r=3$ observations each and $MSW=1$, where $q_{3,6;0.95}\\approx4.34$. What is the threshold — the smallest $|\\bar Y_{i\\cdot}-\\bar Y_{j\\cdot}|$ declared different (2 dp)?",
+         "answer": 2.5057001682829756,
+         "tol": 0.005,
+         "src": "anova/the lecture's three-treatment data",
+         "tag": "compute",
+         "f": "$q\\sqrt{MSW/r}=4.34\\sqrt{1/3}=2.51$, on $N-k=6$ df. Every pair is held to this ONE threshold at once: on the lecture's data $|5-6|=1$ falls short while $|5-10|=5$ and $|6-10|=4$ clear it. Answering $3.54=4.34\\sqrt{2/3}$ uses the SE of a difference, the named pitfall — $q$ already holds the $\\sqrt2$; $4.34$ leaves out the $r$, as if each mean were one observation.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 3.543595,
+           "what": "√(2MSW/r), the SE of a difference",
+           "why": "q already holds the √2: Tukey uses the SE of ONE mean."
+          },
+          {
+           "v": 4.34,
+           "what": "√MSW, the r left out",
+           "why": "Each mean averages r observations: its SE is √(MSW/r)."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Tukey on $k=3$ treatments with $r=5$ observations each and $MSW=2$, where $q_{3,12;0.95}\\approx3.77$. What is the threshold — the smallest $|\\bar Y_{i\\cdot}-\\bar Y_{j\\cdot}|$ declared different (2 dp)?",
+           "answer": 2.384,
+           "f": "$q\\sqrt{MSW/r}=3.77\\sqrt{2/5}=2.38$, on $N-k=12$ df, and every one of the 3 pairs is held to this ONE threshold at once. Answering $3.37=3.77\\sqrt{2(2)/5}$ uses the SE of a difference, the named pitfall — $q$ already holds the $\\sqrt2$; $5.33$ leaves out the $r$, as if each mean were one observation.",
+           "traps": [
+            {
+             "v": 3.371991,
+             "what": "√(2MSW/r), the SE of a difference",
+             "why": "q already holds the √2: Tukey uses the SE of ONE mean."
+            },
+            {
+             "v": 5.331585,
+             "what": "√MSW, the r left out",
+             "why": "Each mean averages r observations: its SE is √(MSW/r)."
+            }
+           ]
+          },
+          {
+           "stem": "Tukey on $k=4$ treatments with $r=6$ observations each and $MSW=1.5$, where $q_{4,20;0.95}\\approx3.96$. What is the threshold — the smallest $|\\bar Y_{i\\cdot}-\\bar Y_{j\\cdot}|$ declared different (2 dp)?",
+           "answer": 1.98,
+           "f": "$q\\sqrt{MSW/r}=3.96\\sqrt{1.5/6}=1.98$, on $N-k=20$ df, and every one of the 6 pairs is held to this ONE threshold at once. Answering $2.80=3.96\\sqrt{2(1.5)/6}$ uses the SE of a difference, the named pitfall — $q$ already holds the $\\sqrt2$; $4.85$ leaves out the $r$, as if each mean were one observation.",
+           "traps": [
+            {
+             "v": 2.800143,
+             "what": "√(2MSW/r), the SE of a difference",
+             "why": "q already holds the √2: Tukey uses the SE of ONE mean."
+            },
+            {
+             "v": 4.84999,
+             "what": "√MSW, the r left out",
+             "why": "Each mean averages r observations: its SE is √(MSW/r)."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "an-tukey-k2",
+         "kind": "num",
+         "stem": "For $k=2$ groups the studentised range reduces to the $t$ statistic: $q=\\sqrt2\\,|t|$. Given $t_{10;0.975}=2.228$, what is $q_{2,10;0.95}$ (3 dp)?",
+         "answer": 3.1508678169672564,
+         "tol": 0.001,
+         "src": "anova/pitfall",
+         "tag": "derive",
+         "f": "With two groups the range is just $|Z_1-Z_2|$, whose SD is $\\sqrt2$, so $q=|Z_1-Z_2|/\\sqrt{U/\\nu}=\\sqrt2\\,|t|$ and $q_{2,10;0.95}=\\sqrt2(2.228)=3.151$. That $\\sqrt2$ is why Tukey multiplies $q$ by $\\sqrt{MSW/r}$, the SE of ONE mean: $q\\sqrt{MSW/r}=t\\sqrt{2MSW/r}$, the ordinary two-sample interval. Answering $1.575=2.228/\\sqrt2$ divides where it should multiply; $4.456=2(2.228)$ doubles it.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.575434,
+           "what": "t/√2, divided instead of multiplied",
+           "why": "The range |Z₁ − Z₂| has SD √2, so q = √2·|t|."
+          },
+          {
+           "v": 4.456,
+           "what": "2t, doubled",
+           "why": "The factor is √2, the SD of a difference of two unit normals."
+          }
+         ]
         }
        ],
        "teach": [
@@ -25683,6 +25788,92 @@ const EMBEDDED={
           {
            "t": "Every $d$ gives the same variance, so all such estimators tie",
            "f": "The $‖d‖^2$ term is extra variance: every $d\\neq0$ is strictly worse."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "re-gm-ratio",
+         "kind": "num",
+         "stem": "Through the origin, $Y_i=\\beta x_i+\\varepsilon_i$ with uncorrelated errors of constant variance $\\sigma^2$, at $x=1,2,3,6$. The ratio of means $\\tilde\\beta=\\bar Y/\\bar x$ is linear and unbiased too. By what factor is $\\operatorname{Var}\\tilde\\beta$ larger than $\\operatorname{Var}\\hat\\beta_{OLS}$ (3 dp)?",
+         "answer": 1.3888888888888888,
+         "tol": 0.005,
+         "src": "regression/derive",
+         "tag": "compute",
+         "f": "$\\operatorname{Var}\\hat\\beta_{OLS}=\\sigma^2/\\sum x_i^2=\\sigma^2/50$ and $\\operatorname{Var}(\\bar Y/\\bar x)=\\sigma^2 n/(\\sum x_i)^2=4\\sigma^2/144$, so the factor is $n\\sum x_i^2/(\\sum x_i)^2=200/144=1.389$. In the review's single-target form, $\\tilde\\beta=c^\\top Y$ with every $c_i=1/\\sum x_i$, and $d_i=c_i-x_i/\\sum x_i^2$ is the piece orthogonal to $x$ that adds $\\sigma^2\\|d\\|^2$. It is at least $1$ for ANY design, by Cauchy–Schwarz, with equality only when every $x_i$ is equal — Gauss–Markov seen in one line. Answering $0.720$ inverts the ratio, which would have $\\tilde\\beta$ beat OLS; $0.347=\\sum x_i^2/(\\sum x_i)^2$ drops the $n$ in $\\operatorname{Var}\\bar Y=\\sigma^2/n$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.72,
+           "what": "the ratio inverted, OLS over the ratio of means",
+           "why": "Var(β̃)/Var(β̂) ≥ 1: a value below 1 would beat Gauss–Markov."
+          },
+          {
+           "v": 0.347222,
+           "what": "Σx²/(Σx)², the n dropped",
+           "why": "Var Ȳ = σ²/n, so Var(Ȳ/x̄) = σ²n/(Σx)²."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Through the origin, $Y_i=\\beta x_i+\\varepsilon_i$ with uncorrelated errors of constant variance $\\sigma^2$, at $x=1,1,4$. The ratio of means $\\tilde\\beta=\\bar Y/\\bar x$ is linear and unbiased too. By what factor is $\\operatorname{Var}\\tilde\\beta$ larger than $\\operatorname{Var}\\hat\\beta_{OLS}$ (3 dp)?",
+           "answer": 1.5,
+           "f": "$\\operatorname{Var}\\hat\\beta_{OLS}=\\sigma^2/\\sum x_i^2=\\sigma^2/18$ and $\\operatorname{Var}(\\bar Y/\\bar x)=\\sigma^2 n/(\\sum x_i)^2=3\\sigma^2/36$, so the factor is $n\\sum x_i^2/(\\sum x_i)^2=54/36=1.500$. It is at least $1$ for ANY design, by Cauchy–Schwarz, with equality only when every $x_i$ is equal. Answering $0.667$ inverts the ratio, which would have $\\tilde\\beta$ beat OLS; $0.500=\\sum x_i^2/(\\sum x_i)^2$ drops the $n$ in $\\operatorname{Var}\\bar Y=\\sigma^2/n$.",
+           "traps": [
+            {
+             "v": 0.666667,
+             "what": "the ratio inverted, OLS over the ratio of means",
+             "why": "Var(β̃)/Var(β̂) ≥ 1: a value below 1 would beat Gauss–Markov."
+            },
+            {
+             "v": 0.5,
+             "what": "Σx²/(Σx)², the n dropped",
+             "why": "Var Ȳ = σ²/n, so Var(Ȳ/x̄) = σ²n/(Σx)²."
+            }
+           ]
+          },
+          {
+           "stem": "Through the origin, $Y_i=\\beta x_i+\\varepsilon_i$ with uncorrelated errors of constant variance $\\sigma^2$, at $x=2,3,5,6$. The ratio of means $\\tilde\\beta=\\bar Y/\\bar x$ is linear and unbiased too. By what factor is $\\operatorname{Var}\\tilde\\beta$ larger than $\\operatorname{Var}\\hat\\beta_{OLS}$ (3 dp)?",
+           "answer": 1.156,
+           "f": "$\\operatorname{Var}\\hat\\beta_{OLS}=\\sigma^2/\\sum x_i^2=\\sigma^2/74$ and $\\operatorname{Var}(\\bar Y/\\bar x)=\\sigma^2 n/(\\sum x_i)^2=4\\sigma^2/256$, so the factor is $n\\sum x_i^2/(\\sum x_i)^2=296/256=1.156$. It is at least $1$ for ANY design, by Cauchy–Schwarz, with equality only when every $x_i$ is equal. Answering $0.865$ inverts the ratio, which would have $\\tilde\\beta$ beat OLS; $0.289=\\sum x_i^2/(\\sum x_i)^2$ drops the $n$ in $\\operatorname{Var}\\bar Y=\\sigma^2/n$.",
+           "traps": [
+            {
+             "v": 0.864865,
+             "what": "the ratio inverted, OLS over the ratio of means",
+             "why": "Var(β̃)/Var(β̂) ≥ 1: a value below 1 would beat Gauss–Markov."
+            },
+            {
+             "v": 0.289062,
+             "what": "Σx²/(Σx)², the n dropped",
+             "why": "Var Ȳ = σ²/n, so Var(Ȳ/x̄) = σ²n/(Σx)²."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "re-gm-hetero",
+         "kind": "mcq",
+         "stem": "The errors stay uncorrelated with mean zero, but now $\\operatorname{Var}\\varepsilon_i=\\sigma^2x_i$. What happens to OLS?",
+         "src": "sampling/model-based view",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "Still unbiased, but no longer BLUE: weighted least squares with weights $1/x_i$ beats it",
+           "f": "Correct. Unbiasedness used only $E[\\varepsilon]=0$; the variance comparison used $\\operatorname{Var}\\varepsilon=\\sigma^2I$, and that is what broke. Rescaling by $1/\\sqrt{x_i}$ restores it, so the BLUE is OLS on the rescaled data — WLS, which through the origin is exactly the ratio estimator $\\bar Y/\\bar x$."
+          },
+          {
+           "t": "It becomes biased",
+           "f": "Bias needs $E[\\varepsilon]\\neq0$. $\\hat\\beta=\\beta+(X^\\top X)^{-1}X^\\top\\varepsilon$ still has mean $\\beta$; only its variance, and its optimality, change."
+          },
+          {
+           "t": "Nothing — Gauss–Markov needs no assumption about the variances",
+           "f": "It needs $\\operatorname{Var}\\varepsilon=\\sigma^2I$: equal variances AND no correlation. It is normality it does without."
+          },
+          {
+           "t": "It is still BLUE, but its usual standard errors are wrong",
+           "f": "The standard errors are wrong, but it is no longer BEST: the cross term in the proof vanished only because $\\operatorname{Var}\\varepsilon$ was a multiple of $I$."
           }
          ],
          "correct": 0
@@ -35666,7 +35857,7 @@ const EMBEDDED={
      ]
     }
    ],
-   "item_count": 213,
+   "item_count": 218,
    "authored_items": 21,
    "builds_on": [
     {
