@@ -1154,6 +1154,128 @@ function pivCard(){
     ${off.length?`<p class="src" id="pivoff">Built with no listed slip: ${off.map(({q, o})=>tex(pivInterval(q.piv, o.lo, o.hi))).join("; ")}</p>`:""}
     <div class="rowbtns"><button id="pivswap">${sess.pivv.ver==="b" ? "Try it with the intervals shown" : "Try building it"}</button></div></div>`;
 }
+/* ONE END ONLY (2026-12-28, courses/stats200_bounds.py): the one-sided bound. "Pivot to interval"
+   drills HALVING alpha; this drills when not to -- one tail takes the whole 0.05, so q_0.95, not
+   q_0.975 -- and which end the single quantile lands in. Version A shows four bounds; version B,
+   "build it", has the learner choose the SIDE and then the quantile, which is the 8-way answer
+   four options cannot express. bndVerdict ports bverdict() (test/bound_test.mjs holds the two to
+   the same ok AND the same text for all 8 answers on every item), so an answer no option lists
+   still gets a reason. */
+const BNDKEY="trainer.bndver", BNDSTATS="trainer.bndstats";
+function bndVer(){ try{ return localStorage.getItem(BNDKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
+function setBndVer(v){ try{ if(v==="b") localStorage.setItem(BNDKEY,"b"); else localStorage.removeItem(BNDKEY); }catch(e){} }
+function bndItems(c){ return (c && c.bounds) || []; }
+function bndMissedLast(c){ return bndItems(c).filter(q=>{ const it=S.items[q.id]; return !!it && it.seen>0 && it.lvl===0; }); }
+function bndDeal(c){
+  const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
+  return [0,1,2].flatMap(t=>shuffle(bndItems(c).filter(q=>tier(q)===t)));
+}
+function startBounds(ver, only){
+  const its=only&&only.length ? shuffle(only) : bndDeal(C);
+  if(!its.length) return false;
+  const v = ver==="a"||ver==="b" ? ver : bndVer();
+  setBndVer(v);
+  startSession(its, v==="b" ? "One end only — build it" : "One end only",
+    v==="b" ? "The pivot and its law are given: choose which END the bound is, then the one quantile that goes in it. One tail takes the whole 5%."
+            : "A one-sided 95% bound uses ONE quantile, and α is NOT halved. Pick the bound, watching which end the quantile lands in.", false);
+  sess.bndv = {ver: v, banked: false, off: []};
+  if(view.name==="session") render();
+  return true;
+}
+function bndBuildNow(q){
+  return !!(sess && sess.bndv && sess.bndv.ver==="b" && q && q.kind==="mcq" && q.bnd && bndItems(C).some(x=>x.id===q.id));
+}
+const bndQ=p=>`q_{${p}}`;
+const bndPct=x=>String(Math.round(x*1000)/10);
+/* the whole grading rule: a LOWER bound holds with probability p when the endpoint falls as q
+   grows, and with 1-p when it rises; an UPPER bound is the other way round. */
+const bndCover=(dir, side, p)=> (dir==="dec")===(side==="lo") ? p : 1-p;
+const bndRightP=(dir, side)=> bndCover(dir, side, 0.95)>0.5 ? 0.95 : 0.05;
+const bndSideName=s=> s==="lo" ? "LOWER" : "UPPER";
+function bndVerdict(dir, want, side, p){
+  const cov=bndCover(dir, side, p), bits=[];
+  if(side!==want) bits.push(`That is ${side==="hi"?"an":"a"} ${bndSideName(side)} bound, and the question asks for ${want==="hi"?"an":"a"} ${bndSideName(want)} one. `
+    + (dir==="dec" ? "The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound."
+                   : "The endpoint formula rises with $q$, so the BIG quantile gives the UPPER bound."));
+  if(Math.abs(cov-0.95)>1e-9){
+    const rp=bndRightP(dir, side);
+    if(cov>0.95) bits.push(`It covers $${bndPct(cov)}\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $${bndQ(rp)}$, not $${bndQ(p)}$.`);
+    else bits.push(`It covers only $${bndPct(cov)}\\%$: $${bndQ(p)}$ is from the wrong tail for this end, which needs $${bndQ(rp)}$.`);
+  }
+  return bits.length ? [false, bits.join(" ")] : [true, ""];
+}
+function bndBound(B, side, p){
+  const e=B.tpl.split("@q@").join(p===null||p===undefined ? "\\,?\\," : bndQ(p));
+  if(side==="lo") return `$[\\,${e},\\ \\infty)$`;
+  if(side===null||side===undefined) return `$?\\ ${e}$`;
+  return `$(${B.floor},\\ ${e}\\,]$`;
+}
+const SIDEOPTS=[["lo", "lower"], ["hi", "upper"]];
+function bndHtml(q){
+  const B=q.bnd, pick=sess.bndPick && sess.bndPick.i===sess.i ? sess.bndPick : {side: null, p: null};
+  const sideRow=`<div class="pivrow" role="group" aria-label="which end"><span class="src">The bound is</span> ${
+    SIDEOPTS.map(s=>`<button type="button" class="opt pivq${pick.side===s[0]?" picked":""}" data-side="${s[0]}" aria-pressed="${pick.side===s[0]}">${s[1]}</button>`).join(" ")}</div>`;
+  const qRow=`<div class="pivrow" role="group" aria-label="which quantile"><span class="src">Its finite end uses</span> ${
+    B.ps.map(p=>`<button type="button" class="opt pivq${pick.p===p?" picked":""}" data-p="${p}" aria-pressed="${pick.p===p}">${tex("$"+bndQ(p)+"$")}</button>`).join(" ")}</div>`;
+  return `<div id="bndbox"><p class="src">Build the one-sided 95% bound for ${tex("$"+B.param+"$")}.</p>
+    ${sideRow}${qRow}
+    <p id="bndsee" aria-live="polite">${tex(bndBound(B, pick.side, pick.p))}</p>
+    <div class="rowbtns"><button class="primary" id="bndgo">Check</button></div></div>`;
+}
+function wireBnd(q){
+  if(!sess.bndPick || sess.bndPick.i!==sess.i) sess.bndPick={i: sess.i, side: null, p: null};
+  const see=document.getElementById("bndsee"), go=document.getElementById("bndgo");
+  const check=()=>{ if(sess.bndDone===sess.i) return;
+    const k=sess.bndPick;
+    if(k.side===null || k.p===null){ see.innerHTML=`<b>Not built yet:</b> choose ${k.side===null?"which end the bound is":"its quantile"}.`; return; }
+    const [ok]=bndVerdict(q.bnd.dir, q.bnd.want, k.side, k.p);
+    const j=q.bnd.ends.findIndex(e=>e[0]===k.side && e[1]===k.p);
+    sess.bndBuilt={i: sess.i, side: k.side, p: k.p};
+    if(j<0 && !ok && sess.bndv){ sess.bndv.off=sess.bndv.off||[]; sess.bndv.off.push({id: q.id, side: k.side, p: k.p}); }
+    sess.bndDone=sess.i;
+    el.querySelectorAll("#bndbox button").forEach(x=>x.disabled=true);
+    answer(q, j>=0 ? j : ok ? q.correct : -1); };
+  el.querySelectorAll("#bndbox .pivq").forEach(b=>b.onclick=()=>{
+    if(sess.bndDone===sess.i) return;
+    const isSide=b.dataset.side!==undefined;
+    if(isSide) sess.bndPick.side=b.dataset.side; else sess.bndPick.p=+b.dataset.p;
+    el.querySelectorAll(`#bndbox .pivq[data-${isSide?"side":"p"}]`).forEach(x=>{ const on=x===b; x.classList.toggle("picked", on); x.setAttribute("aria-pressed", String(on)); });
+    see.innerHTML=tex(bndBound(q.bnd, sess.bndPick.side, sess.bndPick.p)); });
+  if(go){ go.onclick=check; }
+  const box=document.getElementById("bndbox");
+  if(box) box.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.id!=="bndgo"){ e.preventDefault(); e.stopPropagation(); check(); } });
+}
+function bndFb(q, a, rec){
+  const right=q.options[q.correct];
+  if(!rec || a>=0) return a>=0 ? q.options[a].f : right.f;
+  const [, why]=bndVerdict(q.bnd.dir, q.bnd.want, rec.side, rec.p);
+  return `You built ${bndBound(q.bnd, rec.side, rec.p)}. ${why} ${String(right.f).replace(/^Correct\.\s*/, "")} The bound is ${right.t}.`;
+}
+function bndRecord(){
+  if(!sess.bndv || sess.bndv.banked) return;
+  sess.bndv.banked=true;
+  const first=sess.answers.slice(0, sessN()), n=first.length;
+  if(!n) return;
+  let all={}; try{ all=JSON.parse(localStorage.getItem(BNDSTATS)||"{}")||{}; }catch(e){}
+  const c=all[C.id]=all[C.id]||{}, v=c[sess.bndv.ver]=c[sess.bndv.ver]||{d:0, r:0, n:0};
+  v.d++; v.r+=first.filter(x=>x.ok).length; v.n+=n;
+  try{ localStorage.setItem(BNDSTATS, JSON.stringify(all)); }catch(e){}
+}
+function bndStats(){ try{ const o=JSON.parse(localStorage.getItem(BNDSTATS)||"{}"); return o && typeof o==="object" ? (o[C.id]||{}) : {}; }catch(e){ return {}; } }
+function bndCard(){
+  if(!sess.bndv || sess.exam) return "";
+  bndRecord();
+  const c=bndStats(), part=(v, name)=>{ const x=c[v]; return x && x.n ? `${name}: ${Math.round(100*x.r/x.n)}% over ${x.d} drill${x.d===1?"":"s"}` : `${name}: not tried yet`; };
+  const first=sess.answers.slice(0, sessN()), slip=re=>first.filter(x=>!x.ok && x.q.bnd && x.a>=0 && re.test(x.q.options[x.a].f)).length;
+  const sd=slip(/question asks for/), hv=slip(/was halved/), wt=slip(/wrong tail/);
+  const off=[], seen=new Set();
+  for(const o of sess.bndv.off||[]){ if(seen.has(o.id)) continue; seen.add(o.id); const q=bndItems(C).find(x=>x.id===o.id); if(q) off.push({q, o}); }
+  return `<div class="card" id="bndab"><b>Two ways to build a one-sided bound</b>
+    <p class="src" id="bndabread">${part("a", "Bounds shown")} · ${part("b", "Built")}</p>
+    ${sd||hv||wt?`<p class="src" id="bndslips">This drill's slips: ${sd} on the wrong end, ${hv} with α halved, ${wt} from the wrong tail.</p>`:""}
+    ${off.length?`<p class="src" id="bndoff">Built with no listed slip: ${off.map(({q, o})=>tex(bndBound(q.bnd, o.side, o.p))).join("; ")}</p>`:""}
+    <div class="rowbtns"><button id="bndswap">${sess.bndv.ver==="b" ? "Try it with the bounds shown" : "Try building it"}</button></div></div>`;
+}
 function startNulls(ver, only){
   const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
   const v = ver==="a"||ver==="b" ? ver : nullVer();
@@ -5825,7 +5947,7 @@ function setCover(on){
   render();
 }
 function coveredNow(q){
-  if(typedNow(q) || backTypedNow(q) || pivBuildNow(q)) return false;
+  if(typedNow(q) || backTypedNow(q) || pivBuildNow(q) || bndBuildNow(q)) return false;
   return !!(q && q.kind==="mcq" && sess && !sess.exam && coverOn() && sess.shownAt!==sess.i);
 }
 function coverRow(){
@@ -6141,7 +6263,7 @@ function levelLine(c){
   return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
-  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[]);
+  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[], c.bounds||[]);
 }
 /* PROVENANCE, in the reader's words. "sourced" means every question cites a box in the
    user's own material; "authored" means someone wrote it for practice and the wrong
@@ -6505,6 +6627,7 @@ function home(){
      ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})${diagLastMissed(C).length?` · ${diagLastMissed(C).length} missed last time`:""}${diagLastUnfixed(C).length?` · ${diagLastUnfixed(C).length} not fixed`:""}</button>`:""}
      ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
      ${pivItems(C).length?`<button id="go-piv" title="The pivot and its law are given: put the quantiles in the right ends of the 95% interval">Pivot to interval (${pivItems(C).length})${pivMissedLast(C).length?` · ${pivMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${bndItems(C).length?`<button id="go-bnd" title="A one-sided 95% bound: one quantile, alpha NOT halved, and which end it lands in">One end only (${bndItems(C).length})${bndMissedLast(C).length?` · ${bndMissedLast(C).length} missed last time`:""}</button>`:""}
      ${backItems(C).length?`<button id="go-back" title="The law is given: pick the design whose sizes produce it">Back to the design (${backItems(C).length})${backMissedLast(C).length?` · ${backMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -6591,6 +6714,7 @@ function home(){
   { const gnl=document.getElementById("go-null"); if(gnl) gnl.onclick=()=>startNulls(); }
   { const gbk=document.getElementById("go-back"); if(gbk) gbk.onclick=()=>startBacks(); }
   { const gpv=document.getElementById("go-piv"); if(gpv) gpv.onclick=()=>startPivots(); }
+  { const gbd=document.getElementById("go-bnd"); if(gbd) gbd.onclick=()=>startBounds(); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -7681,6 +7805,8 @@ function answerSecond(q,a){
     f=backFb(q, a, sess.backTyped && sess.backTyped.i===sess.i ? sess.backTyped : null);
   } else if(pivBuildNow(q)){
     f=pivFb(q, a, sess.pivBuilt && sess.pivBuilt.i===sess.i ? sess.pivBuilt : null);
+  } else if(bndBuildNow(q)){
+    f=bndFb(q, a, sess.bndBuilt && sess.bndBuilt.i===sess.i ? sess.bndBuilt : null);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
@@ -7720,6 +7846,8 @@ function sessionView(){
     body=backHtml(q);
   } else if(pivBuildNow(q)){
     body=pivHtml(q);
+  } else if(bndBuildNow(q)){
+    body=bndHtml(q);
   } else if(q.kind==="mcq"){
     const st=struckNow();
     body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`; }).join("");
@@ -7753,8 +7881,8 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${stemHtml(q)}</div>
       ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${unitSaidLine(q)}${body}
-      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:backTypedNow(q)?`<p class="kbd" id="kbdhint">Keys: Enter moves to the next box, then checks</p>`:pivBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 place the lower end's quantile, 5–8 the upper's, Enter to check</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
-      ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!pivBuildNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
+      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:backTypedNow(q)?`<p class="kbd" id="kbdhint">Keys: Enter moves to the next box, then checks</p>`:pivBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 place the lower end's quantile, 5–8 the upper's, Enter to check</p>`:bndBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–2 choose the end, 3–6 the quantile, Enter to check</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!pivBuildNow(q)&&!bndBuildNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -7774,7 +7902,8 @@ function sessionView(){
   if(typedNow(q)) wireLaw(q);
   if(backTypedNow(q)) wireBack(q);
   if(pivBuildNow(q)) wirePiv(q);
-  if(q.kind==="mcq"&&!pivBuildNow(q)) el.querySelectorAll(".opt[data-n]").forEach(b=>{
+  if(bndBuildNow(q)) wireBnd(q);
+  if(q.kind==="mcq"&&!pivBuildNow(q)&&!bndBuildNow(q)) el.querySelectorAll(".opt[data-n]").forEach(b=>{
     b.onclick=()=>{ if(b.__held){ b.__held=false; return; } answer(q,+b.dataset.n); };
     b.addEventListener("contextmenu",e=>{ e.preventDefault(); strikeToggle(+b.dataset.n); });
     /* A long press, for touch screens that send no contextmenu (iOS). Android sends BOTH,
@@ -7868,6 +7997,12 @@ function sessionKey(ev){
   const pq=el.querySelectorAll("#pivbox .pivq");
   if(pq.length){ if(/^[1-8]$/.test(ev.key) && pq[+ev.key-1] && !pq[+ev.key-1].disabled){ ev.preventDefault(); pq[+ev.key-1].click(); }
     else if(ev.key==="Enter"){ const g=document.getElementById("pivgo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
+    return; }
+  /* same for the one-sided bound: 1-2 choose the end, 3-6 the quantile. Without this branch the
+     digits fall through to the MCQ handler below and answer the question outright, past the build UI. */
+  const bq=el.querySelectorAll("#bndbox .pivq");
+  if(bq.length){ if(/^[1-6]$/.test(ev.key) && bq[+ev.key-1] && !bq[+ev.key-1].disabled){ ev.preventDefault(); bq[+ev.key-1].click(); }
+    else if(ev.key==="Enter"){ const g=document.getElementById("bndgo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
     return; }
   const lf=el.querySelectorAll("#lawfam .lawf");
   if(lf.length){ if(/^[1-9]$/.test(ev.key) && lf[+ev.key-1] && !lf[+ev.key-1].disabled){ ev.preventDefault(); lf[+ev.key-1].click(); }
@@ -8215,6 +8350,7 @@ function answer(q,a){
   if(typedNow(q) && sess.lawTyped && sess.lawTyped.i===sess.i) entry.typed=sess.lawTyped.key;
   if(backTypedNow(q) && sess.backTyped && sess.backTyped.i===sess.i) entry.typedDesign={args: sess.backTyped.args, law: sess.backTyped.law};
   if(pivBuildNow(q) && sess.pivBuilt && sess.pivBuilt.i===sess.i) entry.built={lo: sess.pivBuilt.lo, hi: sess.pivBuilt.hi};
+  if(bndBuildNow(q) && sess.bndBuilt && sess.bndBuilt.i===sess.i) entry.builtBound={side: sess.bndBuilt.side, p: sess.bndBuilt.p};
   entry.why = sess.whyAt===sess.i ? (sess.whyText||"") : null;     // session only, never S
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
@@ -8298,6 +8434,8 @@ function answer(q,a){
     f=backFb(q, a, entry.typedDesign);
   } else if(pivBuildNow(q)){
     f=pivFb(q, a, entry.built);
+  } else if(bndBuildNow(q)){
+    f=bndFb(q, a, entry.builtBound);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{
@@ -9406,7 +9544,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${backCard()}${pivCard()}${pairsHeldCard()}
+   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${backCard()}${pivCard()}${bndCard()}${pairsHeldCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
@@ -9453,6 +9591,8 @@ function resultsView(){
   if(bsw && sess.backv){ const v=sess.backv.ver==="b"?"a":"b"; bsw.onclick=()=>{ stopClock(); startBacks(v); }; }
   const psw=document.getElementById("pivswap");
   if(psw && sess.pivv){ const v=sess.pivv.ver==="b"?"a":"b"; psw.onclick=()=>{ stopClock(); startPivots(v); }; }
+  const bndsw=document.getElementById("bndswap");
+  if(bndsw && sess.bndv){ const v=sess.bndv.ver==="b"?"a":"b"; bndsw.onclick=()=>{ stopClock(); startBounds(v); }; }
   const bog=document.getElementById("backoffgo");
   if(bog && sess.backv){ const its=backOffList().map(o=>o.q); bog.onclick=()=>{ stopClock(); startBacks("b", its); }; }
   const ofg=document.getElementById("offgo");
@@ -31552,6 +31692,472 @@ const EMBEDDED={
        0.975
       ],
       "param": "\\theta"
+     }
+    }
+   ],
+   "bounds": [
+    {
+     "id": "bd-s2lo",
+     "kind": "mcq",
+     "stem": "$n=12$ iid normals, $\\mu$ unknown: the pivot $11S^2/\\sigma^2$ follows $\\chi^2_{11}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ lower confidence bound for $\\sigma^2$?",
+     "src": "toolkit/CI, Exam 1/notes-src/exam1_notes.tex:703",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.95}},\\ \\infty)$",
+       "f": "Correct. One tail, so $q_{0.95}$: $P(11S^2/\\sigma^2\\le q_{0.95})=0.95$, and dividing by the pivot flips it to $\\sigma^2\\ge 11S^2/q_{0.95}$. The equal-tailed interval's $q_{0.975}$ belongs to a $97.5\\%$ bound."
+      },
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.975}},\\ \\infty)$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.95}$, not $q_{0.975}$. One tail, so $q_{0.95}$: $P(11S^2/\\sigma^2\\le q_{0.95})=0.95$, and dividing by the pivot flips it to $\\sigma^2\\ge 11S^2/q_{0.95}$. The equal-tailed interval's $q_{0.975}$ belongs to a $97.5\\%$ bound."
+      },
+      {
+       "t": "$(0,\\ \\dfrac{11S^2}{q_{0.05}}\\,]$",
+       "f": "That is an UPPER bound, and the question asks for a LOWER one. The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound. One tail, so $q_{0.95}$: $P(11S^2/\\sigma^2\\le q_{0.95})=0.95$, and dividing by the pivot flips it to $\\sigma^2\\ge 11S^2/q_{0.95}$. The equal-tailed interval's $q_{0.975}$ belongs to a $97.5\\%$ bound."
+      },
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.05}},\\ \\infty)$",
+       "f": "It covers only $5\\%$: $q_{0.05}$ is from the wrong tail for this end, which needs $q_{0.95}$. One tail, so $q_{0.95}$: $P(11S^2/\\sigma^2\\le q_{0.95})=0.95$, and dividing by the pivot flips it to $\\sigma^2\\ge 11S^2/q_{0.95}$. The equal-tailed interval's $q_{0.975}$ belongs to a $97.5\\%$ bound."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "dec",
+      "tpl": "\\dfrac{11S^2}{@q@}",
+      "floor": "0",
+      "want": "lo",
+      "ends": [
+       [
+        "lo",
+        0.95
+       ],
+       [
+        "lo",
+        0.975
+       ],
+       [
+        "hi",
+        0.05
+       ],
+       [
+        "lo",
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\sigma^2"
+     }
+    },
+    {
+     "id": "bd-s2hi",
+     "kind": "mcq",
+     "stem": "the same $n=12$ normals: the pivot $11S^2/\\sigma^2$ follows $\\chi^2_{11}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ upper confidence bound for $\\sigma^2$?",
+     "src": "toolkit/CI, Exam 1/notes-src/exam1_notes.tex:703",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$(0,\\ \\dfrac{11S^2}{q_{0.05}}\\,]$",
+       "f": "Correct. The other end of the same pivot: $P(11S^2/\\sigma^2\\ge q_{0.05})=0.95$ gives $\\sigma^2\\le 11S^2/q_{0.05}$. The SMALL quantile bounds $\\sigma^2$ above, because the endpoint falls as $q$ grows."
+      },
+      {
+       "t": "$(0,\\ \\dfrac{11S^2}{q_{0.025}}\\,]$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.05}$, not $q_{0.025}$. The other end of the same pivot: $P(11S^2/\\sigma^2\\ge q_{0.05})=0.95$ gives $\\sigma^2\\le 11S^2/q_{0.05}$. The SMALL quantile bounds $\\sigma^2$ above, because the endpoint falls as $q$ grows."
+      },
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.95}},\\ \\infty)$",
+       "f": "That is a LOWER bound, and the question asks for an UPPER one. The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound. The other end of the same pivot: $P(11S^2/\\sigma^2\\ge q_{0.05})=0.95$ gives $\\sigma^2\\le 11S^2/q_{0.05}$. The SMALL quantile bounds $\\sigma^2$ above, because the endpoint falls as $q$ grows."
+      },
+      {
+       "t": "$(0,\\ \\dfrac{11S^2}{q_{0.95}}\\,]$",
+       "f": "It covers only $5\\%$: $q_{0.95}$ is from the wrong tail for this end, which needs $q_{0.05}$. The other end of the same pivot: $P(11S^2/\\sigma^2\\ge q_{0.05})=0.95$ gives $\\sigma^2\\le 11S^2/q_{0.05}$. The SMALL quantile bounds $\\sigma^2$ above, because the endpoint falls as $q$ grows."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "dec",
+      "tpl": "\\dfrac{11S^2}{@q@}",
+      "floor": "0",
+      "want": "hi",
+      "ends": [
+       [
+        "hi",
+        0.05
+       ],
+       [
+        "hi",
+        0.025
+       ],
+       [
+        "lo",
+        0.95
+       ],
+       [
+        "hi",
+        0.95
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\sigma^2"
+     }
+    },
+    {
+     "id": "bd-lam",
+     "kind": "mcq",
+     "stem": "$n=8$ iid Exponential(rate $\\lambda$), $T=\\sum X_i$: the pivot $2\\lambda T$ follows $\\chi^2_{16}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ lower confidence bound for $\\lambda$?",
+     "src": "testing/null law, Final Review/Checkpoint_Answers.tex:153",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\dfrac{q_{0.05}}{2T},\\ \\infty)$",
+       "f": "Correct. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $P(2\\lambda T\\ge q_{0.05})=0.95$ gives $\\lambda\\ge q_{0.05}/(2T)$. This is Karlin--Rubin read backwards -- we reject $\\lambda_0$ exactly when it falls below the bound, i.e. when $2\\lambda_0T<q_{0.05}$, the SMALL-$T$ region the UMP test uses against $\\lambda>\\lambda_0$."
+      },
+      {
+       "t": "$[\\,\\dfrac{q_{0.025}}{2T},\\ \\infty)$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.05}$, not $q_{0.025}$. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $P(2\\lambda T\\ge q_{0.05})=0.95$ gives $\\lambda\\ge q_{0.05}/(2T)$. This is Karlin--Rubin read backwards -- we reject $\\lambda_0$ exactly when it falls below the bound, i.e. when $2\\lambda_0T<q_{0.05}$, the SMALL-$T$ region the UMP test uses against $\\lambda>\\lambda_0$."
+      },
+      {
+       "t": "$(0,\\ \\dfrac{q_{0.95}}{2T}\\,]$",
+       "f": "That is an UPPER bound, and the question asks for a LOWER one. The endpoint formula rises with $q$, so the BIG quantile gives the UPPER bound. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $P(2\\lambda T\\ge q_{0.05})=0.95$ gives $\\lambda\\ge q_{0.05}/(2T)$. This is Karlin--Rubin read backwards -- we reject $\\lambda_0$ exactly when it falls below the bound, i.e. when $2\\lambda_0T<q_{0.05}$, the SMALL-$T$ region the UMP test uses against $\\lambda>\\lambda_0$."
+      },
+      {
+       "t": "$[\\,\\dfrac{q_{0.95}}{2T},\\ \\infty)$",
+       "f": "It covers only $5\\%$: $q_{0.95}$ is from the wrong tail for this end, which needs $q_{0.05}$. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $P(2\\lambda T\\ge q_{0.05})=0.95$ gives $\\lambda\\ge q_{0.05}/(2T)$. This is Karlin--Rubin read backwards -- we reject $\\lambda_0$ exactly when it falls below the bound, i.e. when $2\\lambda_0T<q_{0.05}$, the SMALL-$T$ region the UMP test uses against $\\lambda>\\lambda_0$."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "inc",
+      "tpl": "\\dfrac{@q@}{2T}",
+      "floor": "0",
+      "want": "lo",
+      "ends": [
+       [
+        "lo",
+        0.05
+       ],
+       [
+        "lo",
+        0.025
+       ],
+       [
+        "hi",
+        0.95
+       ],
+       [
+        "lo",
+        0.95
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\lambda"
+     }
+    },
+    {
+     "id": "bd-muhi",
+     "kind": "mcq",
+     "stem": "$n=16$ iid normals, $\\sigma$ unknown: the pivot $(\\bar X-\\mu)/(S/4)$ follows $t_{15}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ upper confidence bound for $\\mu$?",
+     "src": "toolkit/CI, Exam 1/notes-src/exam1_notes.tex:702",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$(-\\infty,\\ \\bar X-q_{0.05}\\,\\dfrac{S}{4}\\,]$",
+       "f": "Correct. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so the SMALL quantile bounds $\\mu$ above: $\\mu\\le\\bar X-q_{0.05}S/4$, and by symmetry $q_{0.05}=-q_{0.95}$, the familiar $\\bar X+t_{15;0.95}S/4$."
+      },
+      {
+       "t": "$(-\\infty,\\ \\bar X-q_{0.025}\\,\\dfrac{S}{4}\\,]$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.05}$, not $q_{0.025}$. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so the SMALL quantile bounds $\\mu$ above: $\\mu\\le\\bar X-q_{0.05}S/4$, and by symmetry $q_{0.05}=-q_{0.95}$, the familiar $\\bar X+t_{15;0.95}S/4$."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.95}\\,\\dfrac{S}{4},\\ \\infty)$",
+       "f": "That is a LOWER bound, and the question asks for an UPPER one. The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so the SMALL quantile bounds $\\mu$ above: $\\mu\\le\\bar X-q_{0.05}S/4$, and by symmetry $q_{0.05}=-q_{0.95}$, the familiar $\\bar X+t_{15;0.95}S/4$."
+      },
+      {
+       "t": "$(-\\infty,\\ \\bar X-q_{0.95}\\,\\dfrac{S}{4}\\,]$",
+       "f": "It covers only $5\\%$: $q_{0.95}$ is from the wrong tail for this end, which needs $q_{0.05}$. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so the SMALL quantile bounds $\\mu$ above: $\\mu\\le\\bar X-q_{0.05}S/4$, and by symmetry $q_{0.05}=-q_{0.95}$, the familiar $\\bar X+t_{15;0.95}S/4$."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "dec",
+      "tpl": "\\bar X-@q@\\,\\dfrac{S}{4}",
+      "floor": "-\\infty",
+      "want": "hi",
+      "ends": [
+       [
+        "hi",
+        0.05
+       ],
+       [
+        "hi",
+        0.025
+       ],
+       [
+        "lo",
+        0.95
+       ],
+       [
+        "hi",
+        0.95
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\mu"
+     }
+    },
+    {
+     "id": "bd-coef",
+     "kind": "mcq",
+     "stem": "Regression, $n=25$, intercept $+\\,3$ predictors; is the slope positive?: the pivot $(\\hat\\beta_j-\\beta_j)/\\hat{se}_j$ follows $t_{21}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ lower confidence bound for $\\beta_j$?",
+     "src": "regression/CI, Final Review/part3.tex:36",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\hat\\beta_j-q_{0.95}\\,\\hat{se}_j,\\ \\infty)$",
+       "f": "Correct. A one-sided question wants a one-sided bound: $\\beta_j\\ge\\hat\\beta_j-q_{0.95}\\hat{se}_j$. It excludes $0$ exactly when the level-$0.05$ one-sided $t$ test against $\\beta_j>0$ rejects, which the two-sided interval with $q_{0.975}$ does not."
+      },
+      {
+       "t": "$[\\,\\hat\\beta_j-q_{0.975}\\,\\hat{se}_j,\\ \\infty)$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.95}$, not $q_{0.975}$. A one-sided question wants a one-sided bound: $\\beta_j\\ge\\hat\\beta_j-q_{0.95}\\hat{se}_j$. It excludes $0$ exactly when the level-$0.05$ one-sided $t$ test against $\\beta_j>0$ rejects, which the two-sided interval with $q_{0.975}$ does not."
+      },
+      {
+       "t": "$(-\\infty,\\ \\hat\\beta_j-q_{0.05}\\,\\hat{se}_j\\,]$",
+       "f": "That is an UPPER bound, and the question asks for a LOWER one. The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound. A one-sided question wants a one-sided bound: $\\beta_j\\ge\\hat\\beta_j-q_{0.95}\\hat{se}_j$. It excludes $0$ exactly when the level-$0.05$ one-sided $t$ test against $\\beta_j>0$ rejects, which the two-sided interval with $q_{0.975}$ does not."
+      },
+      {
+       "t": "$[\\,\\hat\\beta_j-q_{0.05}\\,\\hat{se}_j,\\ \\infty)$",
+       "f": "It covers only $5\\%$: $q_{0.05}$ is from the wrong tail for this end, which needs $q_{0.95}$. A one-sided question wants a one-sided bound: $\\beta_j\\ge\\hat\\beta_j-q_{0.95}\\hat{se}_j$. It excludes $0$ exactly when the level-$0.05$ one-sided $t$ test against $\\beta_j>0$ rejects, which the two-sided interval with $q_{0.975}$ does not."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "dec",
+      "tpl": "\\hat\\beta_j-@q@\\,\\hat{se}_j",
+      "floor": "-\\infty",
+      "want": "lo",
+      "ends": [
+       [
+        "lo",
+        0.95
+       ],
+       [
+        "lo",
+        0.975
+       ],
+       [
+        "hi",
+        0.05
+       ],
+       [
+        "lo",
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\beta_j"
+     }
+    },
+    {
+     "id": "bd-wald",
+     "kind": "mcq",
+     "stem": "$n=50$ iid Exponential with MEAN $\\theta$, large $n$: the pivot $(\\bar X-\\theta)/(\\bar X/\\sqrt{50})$ follows approximately $N(0,1)$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ upper confidence bound for $\\theta$?",
+     "src": "estimation/Wald CI, Exam 1/notes-src/exam1_notes.tex:590",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$(0,\\ \\bar X-q_{0.05}\\,\\dfrac{\\bar X}{\\sqrt{50}}\\,]$",
+       "f": "Correct. Wald, one tail: $\\theta\\le\\bar X-q_{0.05}\\bar X/\\sqrt{50}$, i.e. $\\bar X+z_{0.95}\\bar X/\\sqrt{50}$. Using $q_{0.025}$ would be the $97.5\\%$ bound the two-sided interval's end gives."
+      },
+      {
+       "t": "$(0,\\ \\bar X-q_{0.025}\\,\\dfrac{\\bar X}{\\sqrt{50}}\\,]$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.05}$, not $q_{0.025}$. Wald, one tail: $\\theta\\le\\bar X-q_{0.05}\\bar X/\\sqrt{50}$, i.e. $\\bar X+z_{0.95}\\bar X/\\sqrt{50}$. Using $q_{0.025}$ would be the $97.5\\%$ bound the two-sided interval's end gives."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.95}\\,\\dfrac{\\bar X}{\\sqrt{50}},\\ \\infty)$",
+       "f": "That is a LOWER bound, and the question asks for an UPPER one. The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound. Wald, one tail: $\\theta\\le\\bar X-q_{0.05}\\bar X/\\sqrt{50}$, i.e. $\\bar X+z_{0.95}\\bar X/\\sqrt{50}$. Using $q_{0.025}$ would be the $97.5\\%$ bound the two-sided interval's end gives."
+      },
+      {
+       "t": "$(0,\\ \\bar X-q_{0.95}\\,\\dfrac{\\bar X}{\\sqrt{50}}\\,]$",
+       "f": "It covers only $5\\%$: $q_{0.95}$ is from the wrong tail for this end, which needs $q_{0.05}$. Wald, one tail: $\\theta\\le\\bar X-q_{0.05}\\bar X/\\sqrt{50}$, i.e. $\\bar X+z_{0.95}\\bar X/\\sqrt{50}$. Using $q_{0.025}$ would be the $97.5\\%$ bound the two-sided interval's end gives."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "dec",
+      "tpl": "\\bar X-@q@\\,\\dfrac{\\bar X}{\\sqrt{50}}",
+      "floor": "0",
+      "want": "hi",
+      "ends": [
+       [
+        "hi",
+        0.05
+       ],
+       [
+        "hi",
+        0.025
+       ],
+       [
+        "lo",
+        0.95
+       ],
+       [
+        "hi",
+        0.95
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\theta"
+     }
+    },
+    {
+     "id": "bd-muvar",
+     "kind": "mcq",
+     "stem": "$n=10$ iid normals, mean $\\mu_0$ KNOWN: the pivot $\\sum(X_i-\\mu_0)^2/\\sigma^2$ follows $\\chi^2_{10}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ upper confidence bound for $\\sigma^2$?",
+     "src": "toolkit/reference laws, Final Review/part1.tex:46",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$(0,\\ \\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.05}}\\,]$",
+       "f": "Correct. All $10$ df, since $\\mu_0$ costs none. The parameter sits in the pivot's DENOMINATOR, so the endpoint falls as $q$ grows and the SMALL quantile bounds $\\sigma^2$ above."
+      },
+      {
+       "t": "$(0,\\ \\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.025}}\\,]$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.05}$, not $q_{0.025}$. All $10$ df, since $\\mu_0$ costs none. The parameter sits in the pivot's DENOMINATOR, so the endpoint falls as $q$ grows and the SMALL quantile bounds $\\sigma^2$ above."
+      },
+      {
+       "t": "$[\\,\\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.95}},\\ \\infty)$",
+       "f": "That is a LOWER bound, and the question asks for an UPPER one. The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound. All $10$ df, since $\\mu_0$ costs none. The parameter sits in the pivot's DENOMINATOR, so the endpoint falls as $q$ grows and the SMALL quantile bounds $\\sigma^2$ above."
+      },
+      {
+       "t": "$(0,\\ \\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.95}}\\,]$",
+       "f": "It covers only $5\\%$: $q_{0.95}$ is from the wrong tail for this end, which needs $q_{0.05}$. All $10$ df, since $\\mu_0$ costs none. The parameter sits in the pivot's DENOMINATOR, so the endpoint falls as $q$ grows and the SMALL quantile bounds $\\sigma^2$ above."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "dec",
+      "tpl": "\\dfrac{\\sum(X_i-\\mu_0)^2}{@q@}",
+      "floor": "0",
+      "want": "hi",
+      "ends": [
+       [
+        "hi",
+        0.05
+       ],
+       [
+        "hi",
+        0.025
+       ],
+       [
+        "lo",
+        0.95
+       ],
+       [
+        "hi",
+        0.95
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\sigma^2"
+     }
+    },
+    {
+     "id": "bd-pooled",
+     "kind": "mcq",
+     "stem": "Two normal samples, $n=7$ and $m=9$, equal variances: the pivot $\\dfrac{(\\bar X-\\bar Y)-(\\mu_X-\\mu_Y)}{S_p\\sqrt{1/7+1/9}}$ follows $t_{14}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the one-sided $95\\%$ lower confidence bound for $\\mu_X-\\mu_Y$?",
+     "src": "testing/CI, Exam 2/notes-src/exam2_recap.tex:396",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,(\\bar X-\\bar Y)-q_{0.95}\\,S_p\\sqrt{\\tfrac17+\\tfrac19},\\ \\infty)$",
+       "f": "Correct. The difference enters with a MINUS sign, so the endpoint falls as $q$ rises and the big quantile bounds it below: $\\mu_X-\\mu_Y\\ge(\\bar X-\\bar Y)-q_{0.95}S_p\\sqrt{1/7+1/9}$."
+      },
+      {
+       "t": "$[\\,(\\bar X-\\bar Y)-q_{0.975}\\,S_p\\sqrt{\\tfrac17+\\tfrac19},\\ \\infty)$",
+       "f": "It covers $97.5\\%$, not $95\\%$: $\\alpha$ was halved. A one-sided bound spends the whole $\\alpha=0.05$ in ONE tail, so this end takes $q_{0.95}$, not $q_{0.975}$. The difference enters with a MINUS sign, so the endpoint falls as $q$ rises and the big quantile bounds it below: $\\mu_X-\\mu_Y\\ge(\\bar X-\\bar Y)-q_{0.95}S_p\\sqrt{1/7+1/9}$."
+      },
+      {
+       "t": "$(-\\infty,\\ (\\bar X-\\bar Y)-q_{0.05}\\,S_p\\sqrt{\\tfrac17+\\tfrac19}\\,]$",
+       "f": "That is an UPPER bound, and the question asks for a LOWER one. The endpoint formula falls as $q$ grows, so the BIG quantile gives the LOWER bound. The difference enters with a MINUS sign, so the endpoint falls as $q$ rises and the big quantile bounds it below: $\\mu_X-\\mu_Y\\ge(\\bar X-\\bar Y)-q_{0.95}S_p\\sqrt{1/7+1/9}$."
+      },
+      {
+       "t": "$[\\,(\\bar X-\\bar Y)-q_{0.05}\\,S_p\\sqrt{\\tfrac17+\\tfrac19},\\ \\infty)$",
+       "f": "It covers only $5\\%$: $q_{0.05}$ is from the wrong tail for this end, which needs $q_{0.95}$. The difference enters with a MINUS sign, so the endpoint falls as $q$ rises and the big quantile bounds it below: $\\mu_X-\\mu_Y\\ge(\\bar X-\\bar Y)-q_{0.95}S_p\\sqrt{1/7+1/9}$."
+      }
+     ],
+     "correct": 0,
+     "bnd": {
+      "dir": "dec",
+      "tpl": "(\\bar X-\\bar Y)-@q@\\,S_p\\sqrt{\\tfrac17+\\tfrac19}",
+      "floor": "-\\infty",
+      "want": "lo",
+      "ends": [
+       [
+        "lo",
+        0.95
+       ],
+       [
+        "lo",
+        0.975
+       ],
+       [
+        "hi",
+        0.05
+       ],
+       [
+        "lo",
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\mu_X-\\mu_Y"
      }
     }
    ],
