@@ -1652,7 +1652,7 @@ function e2eTimedCard(){
 function e2eWhere(q){
   if(!sess || !sess.e2eAll || !q) return "";
   const sib=e2eProblems(C, sess.e2eAll), k=sib.findIndex(p=>p.items.some(x=>x.id===q.id));
-  return k<0 ? "" : `<p class="src" id="e2ewhere">Problem ${k+1} of ${sib.length}: ${tex(sib[k].title)}</p>${e2ePace(q, sib, k)}`;
+  return k<0 ? "" : `${e2eBackNote(q)}<p class="src" id="e2ewhere">Problem ${k+1} of ${sib.length}: ${tex(sib[k].title)}</p>${e2ePace(q, sib, k)}`;
 }
 /* PACE BY POINTS, DURING THE SITTING (2026-12-29): the By problem card says afterwards which problem ate
    the clock; this says it while there is still time to act. In a timed sitting each card names the minute
@@ -1677,6 +1677,8 @@ function e2ePace(q, sib, k){
     const d=sess.paceAt[k]-at.start;
     cmp=` You reached it at minute ${Math.round(sess.paceAt[k])}, against ${Math.round(at.start)} by points: <b>${
       Math.abs(d)<=1 ? "on pace" : d>0 ? `${Math.round(d)} min behind` : `${Math.round(-d)} min ahead`}</b>.`;
+    const ow=e2eOwed().filter(j=>j!==k);
+    if(ow.length) cmp+=` Still owed: problem${ow.length>1?"s":""} ${ow.map(j=>j+1).join(" and ")}, which you skipped.`;
   }
   return `<p class="src" id="e2epace">By points (${sib[k].pts} of ${sib.reduce((t,p)=>t+p.pts,0)}), done by minute ${Math.round(at.end)}.${cmp}</p>`;
 }
@@ -6569,6 +6571,7 @@ const KEYHELP = [
   ["Questions", "Shift+1–9", "Cross an option out (or right-click it, or press and hold)"],
   ["Questions", "Enter or Space", "Show the options when they are covered"],
   ["Questions", "S", "Skip for now: move it to the end of the session"],
+  ["Questions", "P", "Skip this problem: in a timed paper, move the rest of its parts to the end, in order"],
   ["Questions", "Backspace", "Take back the last step placed in an ordering"],
   ["Questions", "Enter", "Check an ordering, a number, or your typed \"why?\"; then continue"],
   ["Questions", "Space or →", "Continue after an answer"],
@@ -8395,10 +8398,12 @@ function sessionView(){
       ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:backTypedNow(q)?`<p class="kbd" id="kbdhint">Keys: Enter moves to the next box, then checks</p>`:pivBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 place the lower end's quantile, 5–8 the upper's, Enter to check</p>`:bndBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–2 choose the end, 3–6 the quantile, Enter to check</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
       ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!pivBuildNow(q)&&!bndBuildNow(q)&&!sizBuildNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
-    <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
+    <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}${canSkipProblem()?'<button id="skipp" title="Move the rest of this problem to the end of the paper, in order (key: P)">Skip this problem</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   const sk=document.getElementById("skipq");
   if(sk) sk.onclick=()=>skipQ();
+  const skp=document.getElementById("skipp");
+  if(skp) skp.onclick=()=>skipProblem();
   /* Guarded, because render() runs again for every question and an unguarded start would
      stack one interval per answer -- each writing the same node, each outliving the
      session. */
@@ -8500,6 +8505,7 @@ function sessionKey(ev){
   if(typing) return;
   const q=sess.items[sess.i]; if(!q) return;
   if((ev.key==="s" || ev.key==="S") && !ev.shiftKey){ if(skipQ()) ev.preventDefault(); return; }
+  if((ev.key==="p" || ev.key==="P") && !ev.shiftKey){ if(skipProblem()) ev.preventDefault(); return; }
   const uf=el.querySelectorAll("#unitopts .opt[data-ud]");
   if(uf.length){ if(/^[1-9]$/.test(ev.key) && uf[+ev.key-1]){ ev.preventDefault(); uf[+ev.key-1].click(); } return; }
   const uc=document.getElementById("uncover");
@@ -8850,7 +8856,7 @@ function strikeToggle(n){
   return true;
 }
 function answer(q,a){
-  { const sk=document.getElementById("skipq"); if(sk) sk.hidden=true; }
+  { const sk=document.getElementById("skipq"); if(sk) sk.hidden=true; const sp=document.getElementById("skipp"); if(sp) sp.hidden=true; }
   if(sess && isSecond()) return answerSecond(q,a);
   if(whyAsk(q,a)) return;
   if(q.kind==="mcq" && sess){
@@ -9590,6 +9596,46 @@ function skipQ(){
   render();
   return true;
 }
+/* SKIP THIS PROBLEM (2026-12-29): a paper is sat by leaving a PROBLEM, not one part of it -- "Skip for
+   now" sends a single part to the end, which tears it out of a chain whose later parts use it. In a timed
+   sitting of a practice set this moves the current part AND every remaining part of the same problem to
+   the end of the paper, still in the source's order, and when the sitting comes back round to them the
+   first card says so ("Back to problem 1: you left it at minute 12 with 9 parts to go"). Only on the first
+   pass, only while the current part is unanswered, only once per problem, and only while some OTHER
+   problem's part is still ahead -- otherwise there is nothing to skip to. */
+function e2eProbAt(q){
+  if(!sess || !sess.e2eAll || !q) return -1;
+  return e2eProblems(C, sess.e2eAll).findIndex(p=>p.items.some(x=>x.id===q.id));
+}
+function canSkipProblem(){
+  if(!sess || !sess.exam || !sess.e2eAll || sess.expired || isSecond() || sess.base || whyPending()) return false;
+  const q=sess.items[sess.i], k=e2eProbAt(q);
+  if(!q || k<0 || sess.answers.length > sess.i) return false;
+  if((sess.skippedP||[]).some(x=>x.k===k)) return false;
+  return sess.items.slice(sess.i+1, sessN()).some(y=>e2eProbAt(y)!==k);
+}
+function skipProblem(){
+  if(!canSkipProblem()) return false;
+  const q=sess.items[sess.i], k=e2eProbAt(q), n=sessN();
+  const head=sess.items.slice(0, sess.i), rest=sess.items.slice(sess.i, n), tail=sess.items.slice(n);
+  const mine=rest.filter(y=>e2eProbAt(y)===k), other=rest.filter(y=>e2eProbAt(y)!==k);
+  sess.items=[...head, ...other, ...mine, ...tail];
+  (sess.skippedP||(sess.skippedP=[])).push({k, at:(Date.now()-sess.startedAt)/6e4, left:mine.length, id:mine[0].id});
+  (sess.spent||(sess.spent={}))[q.id]=qSpent(q); sess.qAtI=null;
+  sess.struck=null; sess.pick=null; sess.shuf=null; sess.pred=null; sess.named=null; sess.shownAt=null;
+  render();
+  return true;
+}
+/* The note on the card where a skipped problem comes back round, and the problems still owed. */
+function e2eBackNote(q){
+  const sp=(sess && sess.skippedP)||[], b=q && sp.find(x=>x.id===q.id);
+  return b ? `<div class="note" id="e2eback">Back to problem ${b.k+1}: you left it at minute ${Math.round(b.at)} with ${b.left} part${b.left===1?"":"s"} to go.</div>` : "";
+}
+function e2eOwed(){
+  if(!sess) return [];
+  const ahead=sess.items.slice(sess.i, sessN()).map(y=>y.id);
+  return ((sess.skippedP)||[]).filter(x=>ahead.includes(x.id) && sess.items[sess.i] && sess.items[sess.i].id!==x.id).map(x=>x.k);
+}
 
 /* What this session did to the level, in either direction. A drop is reported as
    plainly as a rise: a wrong answer resets an item, and the level is the truth about
@@ -10003,6 +10049,20 @@ function kindTrend(h){
 /* WHEN TIME RAN OUT, THE UNREACHED TOO. The questions the clock cut off are exactly the
    ones never practised in that sitting. Only when the clock expired: a sitting that ended
    normally reached everything. In paper order, after the misses. */
+/* THE TIMED SITTING'S DRILL, BY PROBLEM (2026-12-29): after a timed sitting of a practice set, the misses
+   and the unreached parts came back misses-first in ANSWER order, as loose questions -- and once a problem
+   can be skipped, answer order is not the paper's. A part of a practice problem leans on the parts before
+   it, so the drill deals them in the SOURCE's order and keeps the set's frame: every card names its
+   problem ("Problem 1 of 4"), the intro counts the problems they come from, and the results show the set
+   card. Untimed, with feedback, like any drill. */
+function e2eDrill(set, ms, title){
+  const order=lndItems(C, set).map(q=>q.id), its=ms.slice().sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  const ps=e2eProblems(C, set), nP=ps.filter(p=>p.items.some(q=>its.some(y=>y.id===q.id))).length;
+  startSession(its, title, `${its.length} part${its.length===1?"":"s"} from ${nP} problem${nP===1?"":"s"}, in the paper's order — a later part may use an earlier one.`, false, "", "");
+  sess.e2eAll=set;
+  if(view.name==="session") render();
+  return true;
+}
 function drillItems(){ return [...examMisses(), ...examUnreached()]; }
 function examUnreached(){
   if(!sess || !sess.exam || !sess.expired) return [];
@@ -10097,7 +10157,9 @@ function resultsView(){
   if(nb) nb.onclick=()=>{ stopClock(); sess=null; openLesson(nx.u, nx.l); };
   const dm=document.getElementById("drillmiss");
   if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
-          dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
+          dm.onclick=()=>{ stopClock(); const set=sess.e2eAll;
+            if(set) return e2eDrill(set, ms, `${t} — ${tail}`);
+            startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
   { const en=document.getElementById("e2enext"), at=e2eSetOfSess(), nx=e2eAfterOf(at);
     if(en && nx) en.onclick=()=>{ stopClock(); startLindens(null, nx.id); };
     const ea=document.getElementById("e2eall");
