@@ -7251,7 +7251,7 @@ function home(){
        <option value="">any exam</option>
        ${C.exams.map(x=>`<option value="${esc(x.id)}"${examFor(C)===x?" selected":""}>${esc(x.name.replace(/ practice$/i,""))}</option>`).join("")}
      </select>`:""}
-     <div class="src" style="margin-top:6px">${esc(anchorLine())}</div>
+     <div class="src" id="anchorline" style="margin-top:6px">${esc(anchorLine())}</div>
      ${examForecastLine(C)}
      ${otherExamsLine()}
 `)}
@@ -8078,15 +8078,40 @@ function apportion(caps, tiers, total){
 
 /* The mixed items are cross-unit by construction, so they belong on every paper and sit
    outside the apportionment -- they are subtracted from the budget first, which is what
-   keeps `questions` the TRUE length of the paper rather than the length before extras. */
+   keeps `questions` the TRUE length of the paper rather than the length before extras.
+
+   AT MOST A THIRD OF THE PAPER, though, and that cap is why this comment has a second
+   paragraph. Taking the eligible mixed items WHOLE was fine while a course had seven of
+   them. Stats 200's pool grew to 36, and a sweep of all 31 papers on 2026-12-29 found
+   its Midterm 2 practice -- 16 questions declared -- rendering and drawing 17, every one
+   of them mixed review and not one from the testing or ANOVA lessons the paper covers.
+   Its midterm 1 was 9 of 10 and its final 54%. An unbounded `mixed` broke BOTH halves of
+   the contract above: the paper was not the length it declared, and the apportionment it
+   is supposed to sit beside had almost nothing left to apportion.
+
+   A third is a judgement, not a derivation, so it is worth saying what it produced: no
+   other course's papers move at all (the heaviest was CS 103's midterm at 4 of 18, 22%),
+   and only Stats 200's three do. What keeps a SMALL paper from losing its interleaving
+   to the cap is not this line -- it is content_test's sweep refusing any midterm that
+   sets fewer than two mixed items.
+
+   `mixed` stays the ELIGIBLE pool, exactly as mixedFor returns it; `nMixed` is how many
+   of them the paper sets. That is the split the units already use (`pools` and `got`),
+   and it keeps WHICH items out of here and in drawFor, where the shuffle lives. */
 function examPlan(x){
   const us=C.units.filter(u=>x.covers.includes(u.id));
   const pools=us.map(u=>u.lessons.flatMap(l=>l.items));
-  const mixed=mixedFor(x), nMixed=mixed.length;
-  const full=pools.reduce((a,p)=>a+p.length,0)+nMixed;
+  const mixed=mixedFor(x);
+  const full=pools.reduce((a,p)=>a+p.length,0)+mixed.length;
   const total=Math.min(x.questions||full, full);
+  let nMixed=Math.min(mixed.length, Math.floor(total/3));
   const got=apportion(pools.map(p=>p.length), us.map(tierOf),
                       Math.max(0,total-nMixed));
+  /* A paper whose units cannot fill the share left to them must not come up SHORT. Math
+     53's Laplace unit has 8 items against an exact share of 9; apportion spreads that
+     surplus over the other units, but when every one of them is full it returns the rest
+     unspent, and the only place left to spend it is the mixed pool the cap held back. */
+  nMixed=Math.min(mixed.length, nMixed + (total - nMixed - got.reduce((a,b)=>a+b,0)));
   return {units:us, pools, got, mixed, nMixed,
           total:got.reduce((a,b)=>a+b,0)+nMixed, full};
 }
@@ -8113,7 +8138,8 @@ function emphasis(pl){
 }
 function drawFor(x){
   const pl=examPlan(x);
-  return shuffle(pl.pools.flatMap((p,i)=>shuffle(p).slice(0,pl.got[i])).concat(pl.mixed));
+  return shuffle(pl.pools.flatMap((p,i)=>shuffle(p).slice(0,pl.got[i]))
+                   .concat(shuffle(pl.mixed).slice(0,pl.nMixed)));
 }
 /* WHAT THE PAPER IS MADE OF, per unit and from mixed review, read off the same plan the
    draw uses. The card used to say only how big the pool was, so neither the tilt in
