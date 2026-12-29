@@ -1570,8 +1570,8 @@ function startNcurves(only){
 /* TWO SETS (2026-12-29): each problem carries set "exam2" (practice_exam2_template.tex) or "probs"
    (exam2_practice_problems.tex). A home button per set; e2eNext and the session subtitle work within a set.
    A problem with no set is "exam2". lndItems keeps covering EVERY set (allItems uses it). */
-const E2E_SETS={exam2:{name:"Practice exam 2", btn:"go-lnd", tip:"Your practice exam 2, one problem at a time, every part in order"},
-                probs:{name:"Practice problems", btn:"go-epp", tip:"Your Exam 2 practice problems, one at a time, every part in order"}};
+const E2E_SETS={exam2:{name:"Practice exam 2", btn:"go-lnd", all:"go-lnd-all", tip:"Your practice exam 2, one problem at a time, every part in order"},
+                probs:{name:"Practice problems", btn:"go-epp", all:"go-epp-all", tip:"Your Exam 2 practice problems, one at a time, every part in order"}};
 function e2eSet(p){ return (p && p.set) || "exam2"; }
 function e2eProblems(c, set){ const ps=(c && c.e2e) || []; return set ? ps.filter(p=>e2eSet(p)===set) : ps; }
 function lndItems(c, set){ return e2eProblems(c, set).flatMap(p=>p.items); }
@@ -1583,7 +1583,28 @@ function e2eNext(c, set){
 }
 function e2eButton(c, set){
   const ps=e2eProblems(c, set), m=E2E_SETS[set], ms=lndMissedLast(c, set).length, held=ps.filter(p=>e2eStatus(p).held).length;
-  return ps.length ? `<button id="${m.btn}" title="${m.tip}">${m.name}, part by part (${ps.length} problems) · next: ${e2eNext(c, set).title}${ms?` · ${ms} missed last time`:""}${held?` · ${held} of ${ps.length} held`:""}</button>` : "";
+  return ps.length ? `<button id="${m.btn}" title="${m.tip}">${m.name}, part by part (${ps.length} problems) · next: ${e2eNext(c, set).title}${ms?` · ${ms} missed last time`:""}${held?` · ${held} of ${ps.length} held`:""}</button>${e2eAllButton(c, set)}` : "";
+}
+/* THE WHOLE SET, ONE SITTING (2026-12-29): beside each set's button, "do the whole set" deals every
+   part of every problem back to back in the source's order -- the way the sheet is sat -- with a line
+   on every card naming which problem it belongs to, and ends on the set card with this sitting's
+   score per problem. Only for a set of 2+ problems; never shuffled; never an exam (no clock). */
+function e2eAllButton(c, set){
+  const ps=e2eProblems(c, set), m=E2E_SETS[set];
+  return ps.length>1 ? `<button id="${m.all}" title="Every part of every problem, back to back, in the source's order">${m.name}: the whole set in one sitting (${lndItems(c, set).length} parts)</button>` : "";
+}
+function startE2eAll(set){
+  const ps=e2eProblems(C, set), its=lndItems(C, set);
+  if(ps.length<2 || !its.length) return false;
+  startSession(its, `${E2E_SETS[set].name} — the whole set`, `All ${ps.length} problems, ${its.length} parts, back to back in the source's order — a later part may use an earlier one.`, false);
+  sess.e2eAll=set;
+  if(view.name==="session") render();
+  return true;
+}
+function e2eWhere(q){
+  if(!sess || !sess.e2eAll || !q) return "";
+  const sib=e2eProblems(C, sess.e2eAll), k=sib.findIndex(p=>p.items.some(x=>x.id===q.id));
+  return k<0 ? "" : `<p class="src" id="e2ewhere">Problem ${k+1} of ${sib.length}: ${tex(sib[k].title)}</p>`;
 }
 function startLindens(only, pid, set){
   const all=e2eProblems(C);
@@ -1607,6 +1628,17 @@ function e2eOfSess(){
   if(!sess || sess.exam || !sess.items || !sess.items.length) return null;
   return e2eProblems(C).find(p=>sess.items.every(q=>p.items.some(x=>x.id===q.id))) || null;
 }
+function e2eSetOfSess(){
+  const p=e2eOfSess();
+  if(p) return {set: e2eSet(p), p};
+  if(!sess || sess.exam || !sess.items || !sess.items.length) return null;
+  const set=sess.e2eAll || null, ps=e2eProblems(C, set);
+  const own=q=>ps.find(x=>x.items.some(y=>y.id===q.id));
+  if(!set || !sess.items.every(own)) return null;
+  const first=sess.answers.slice(0, sessN()), now={};
+  for(const a of first){ const x=own(a.q); if(!x) continue; const t=now[x.id]=now[x.id]||{r:0, n:0}; t.n++; if(a.ok) t.r++; }
+  return {set, p:null, now};
+}
 function e2eStatus(p){
   const n=p.items.length, seen=p.items.filter(e2eSeen), miss=seen.filter(q=>S.items[q.id].lvl===0).length;
   return {n, seen: seen.length, miss, held: seen.length===n && !miss};
@@ -1623,13 +1655,21 @@ function e2eAfter(p){
   return nx && nx!==p && !e2eStatus(nx).held ? nx : null;
 }
 function e2eSetCard(){
-  const p=e2eOfSess();
-  if(!p) return "";
-  const set=e2eSet(p), sib=e2eProblems(C, set), sts=sib.map(e2eStatus), held=sts.filter(x=>x.held).length, nx=e2eAfter(p);
-  return `<div class="card" id="e2eset"><b>${esc(E2E_SETS[set].name)}</b> <span class="src">· problem ${sib.indexOf(p)+1} of ${sib.length} · ${
+  const at=e2eSetOfSess();
+  if(!at) return "";
+  const p=at.p, set=at.set, sib=e2eProblems(C, set), sts=sib.map(e2eStatus), held=sts.filter(x=>x.held).length, nx=e2eAfterOf(at);
+  const now=x=>at.now&&at.now[x.id] ? ` · this sitting ${at.now[x.id].r} of ${at.now[x.id].n} right` : "";
+  return `<div class="card" id="e2eset"><b>${esc(E2E_SETS[set].name)}</b> <span class="src">· ${p?`problem ${sib.indexOf(p)+1} of ${sib.length}`:"the whole set"} · ${
       held===sib.length ? `every part of all ${sib.length} problems right last time` : `${held} of ${sib.length} problems with every part right last time`}</span>
-    <ol class="revisit">${sib.map((x,k)=>`<li class="${sts[k].held?"tk-ok":sts[k].seen?"tk-miss":""}${x===p?" e2e-cur":""}"><button class="link" data-e2p="${esc(x.id)}">${tex(x.title)}</button> <span class="src">· ${esc(e2eStatusText(sts[k]))}${x===p?" · just done":""}</span></li>`).join("")}</ol>
-    ${nx?`<div class="rowbtns"><button class="primary" id="e2enext">Next problem: ${tex(nx.title)}</button></div>`:""}</div>`;
+    <ol class="revisit">${sib.map((x,k)=>`<li class="${sts[k].held?"tk-ok":sts[k].seen?"tk-miss":""}${x===p?" e2e-cur":""}"><button class="link" data-e2p="${esc(x.id)}">${tex(x.title)}</button> <span class="src">· ${esc(e2eStatusText(sts[k]))}${x===p?" · just done":""}${esc(now(x))}</span></li>`).join("")}</ol>
+    <div class="rowbtns">${nx?`<button class="primary" id="e2enext">${p?"Next problem":"Start with"}: ${tex(nx.title)}</button>`:""}${
+      sib.length>1&&p?`<button id="e2eall">The whole set in one sitting</button>`:""}</div></div>`;
+}
+function e2eAfterOf(at){
+  if(!at) return null;
+  if(at.p) return e2eAfter(at.p);
+  const nx=e2eNext(C, at.set);
+  return nx && !e2eStatus(nx).held ? nx : null;
 }
 function sizRecord(){
   if(!sess.sizv || sess.sizv.banked) return;
@@ -7105,6 +7145,7 @@ function home(){
   { const gnc=document.getElementById("go-ncv"); if(gnc) gnc.onclick=()=>startNcurves(); }
   { const gld=document.getElementById("go-lnd"); if(gld) gld.onclick=()=>startLindens(null, null, "exam2"); }
   { const gep=document.getElementById("go-epp"); if(gep) gep.onclick=()=>startLindens(null, null, "probs"); }
+  for(const st in E2E_SETS){ const b=document.getElementById(E2E_SETS[st].all); if(b) b.onclick=()=>startE2eAll(st); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -8270,6 +8311,7 @@ function sessionView(){
       ${sess.endsAt?`<span class="pill" id="clock">${clockText(msLeft())}</span>`:""}</div>
     <div class="prog"><i style="width:${pct}%"></i></div>
     ${sess.i===0&&sess.idea?`<div class="note">${tex(sess.idea)}</div>`:""}
+    ${e2eWhere(q)}
     ${extraFrom(q)?`<div class="note" id="extranote">Extra practice from ${tex(extraFrom(q))}, because the last one was missed.</div>`:""}
     ${(sess.readText||(sess.teach&&sess.teach.length))?`<div class="rowbtns"><button id="reread">${
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
@@ -9979,8 +10021,10 @@ function resultsView(){
   const dm=document.getElementById("drillmiss");
   if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
-  { const en=document.getElementById("e2enext"), p=e2eOfSess(), nx=p&&e2eAfter(p);
-    if(en && nx) en.onclick=()=>{ stopClock(); startLindens(null, nx.id); }; }
+  { const en=document.getElementById("e2enext"), at=e2eSetOfSess(), nx=e2eAfterOf(at);
+    if(en && nx) en.onclick=()=>{ stopClock(); startLindens(null, nx.id); };
+    const ea=document.getElementById("e2eall");
+    if(ea && at) ea.onclick=()=>{ stopClock(); startE2eAll(at.set); }; }
   el.querySelectorAll("button[data-e2p]").forEach(b=>b.onclick=()=>{ stopClock(); startLindens(null, b.dataset.e2p); });
   const chw=document.getElementById("choosehow");
   if(chw && sess.choose) chw.onclick=()=>{ view={name:"choosehow", miss: chooseMissIds()}; render(); };
