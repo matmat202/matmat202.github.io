@@ -1636,16 +1636,49 @@ function e2eTimedRows(){
     return {p, k, r, n: its.length, ms, pts: p.pts||0, budget};
   });
 }
+/* IN THE PAPER'S OWN POINTS (2026-12-29): "16 of 31 parts" is not the number the paper is marked in. The
+   app's parts do not map one-to-one onto the source's \pts{} parts (problem 1 has 4 there, 11 here), so a
+   problem's points are split EQUALLY over its parts -- an estimate, and the card says so with "about". */
+function e2ePtsOf(e){ return e.pts && e.n ? e.pts*e.r/e.n : 0; }
+function e2ePtsText(x){ return (Math.round(x*10)/10).toFixed(1).replace(/\.0$/, ""); }
 function e2eTimedCard(){
   const rows=e2eTimedRows();
   if(!rows.length) return "";
+  const tot=rows.reduce((t,e)=>t+e.pts,0), got=rows.reduce((t,e)=>t+e2ePtsOf(e),0);
   return `<div class="card" id="e2etimed"><b>By problem</b> <span class="src">· time against each problem's share of the paper's ${E2E_SETS[sess.e2eAll].minutes} minutes</span>
-    <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right · ${esc(fmtDur(e.ms))}${e.budget?` of its ${Math.round(e.budget/6e4)} min (${e.pts} points)${e.ms>e.budget?" <b>(over)</b>":""}`:""}</span></li>`).join("")}</ol></div>`;
+    ${tot?`<p class="src" id="e2epts">In the paper's points: <b>about ${Math.round(got)} of ${tot}</b> — each problem's points split equally over its parts here, so an estimate, not a mark.</p>`:""}
+    <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right${e.pts?` (about ${e2ePtsText(e2ePtsOf(e))} of ${e.pts} points)`:""} · ${esc(fmtDur(e.ms))}${e.budget?` of its ${Math.round(e.budget/6e4)} min (${e.pts} points)${e.ms>e.budget?" <b>(over)</b>":""}`:""}</span></li>`).join("")}</ol></div>`;
 }
 function e2eWhere(q){
   if(!sess || !sess.e2eAll || !q) return "";
   const sib=e2eProblems(C, sess.e2eAll), k=sib.findIndex(p=>p.items.some(x=>x.id===q.id));
-  return k<0 ? "" : `<p class="src" id="e2ewhere">Problem ${k+1} of ${sib.length}: ${tex(sib[k].title)}</p>`;
+  return k<0 ? "" : `<p class="src" id="e2ewhere">Problem ${k+1} of ${sib.length}: ${tex(sib[k].title)}</p>${e2ePace(q, sib, k)}`;
+}
+/* PACE BY POINTS, DURING THE SITTING (2026-12-29): the By problem card says afterwards which problem ate
+   the clock; this says it while there is still time to act. In a timed sitting each card names the minute
+   by which its problem should be done if the paper's minutes are split by its points (12 of 50 points of
+   120 min: problem 1 by minute 29), and the FIRST card of every later problem compares the minute it was
+   reached against the minute it should start: "6 min behind", "4 min ahead", or "on pace" within a minute
+   either way. Only in a timed sitting whose problems all carry pts, and only on its first pass. */
+function e2ePaceAt(sib, k){
+  const tot=sib.reduce((t,p)=>t+(p.pts||0),0), m=E2E_SETS[sess.e2eAll].minutes;
+  if(!tot || !m || sib.some(p=>!p.pts)) return null;
+  const before=sib.slice(0, k).reduce((t,p)=>t+p.pts,0);
+  return {start: m*before/tot, end: m*(before+sib[k].pts)/tot};
+}
+function e2ePace(q, sib, k){
+  if(!sess.exam || !sess.endsAt || sess.i>=sessN()) return "";
+  const at=e2ePaceAt(sib, k); if(!at) return "";
+  const prev=sess.i>0 ? sess.items[sess.i-1] : null, first=k>0 && prev && !sib[k].items.some(x=>x.id===prev.id);
+  let cmp="";
+  if(first){
+    sess.paceAt=sess.paceAt||{};
+    if(sess.paceAt[k]===undefined) sess.paceAt[k]=(Date.now()-sess.startedAt)/6e4;     // the minute it was REACHED, kept across re-renders
+    const d=sess.paceAt[k]-at.start;
+    cmp=` You reached it at minute ${Math.round(sess.paceAt[k])}, against ${Math.round(at.start)} by points: <b>${
+      Math.abs(d)<=1 ? "on pace" : d>0 ? `${Math.round(d)} min behind` : `${Math.round(-d)} min ahead`}</b>.`;
+  }
+  return `<p class="src" id="e2epace">By points (${sib[k].pts} of ${sib.reduce((t,p)=>t+p.pts,0)}), done by minute ${Math.round(at.end)}.${cmp}</p>`;
 }
 function startLindens(only, pid, set){
   const all=e2eProblems(C);
