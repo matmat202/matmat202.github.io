@@ -2239,7 +2239,30 @@ function startWeak(){
    and offers the missed lessons' questions, round-robin so every missed lesson appears. */
 function recallKey(c, u){ return `${c.id}:${u.id}`; }
 function recallLast(c, u){ return (S.recall || {})[recallKey(c, u)] || null; }
-function recallStart(uid){ return {name: "recall", u: uid, phase: "write", text: "", marks: {}}; }
+/* AGAINST LAST TIME. The record of the previous write-out is snapshotted when this one
+   starts, because marking the last row overwrites it. `prev` is null when there is none or
+   when the unit's lessons have changed since (a count or an id that no longer matches), so a
+   new lesson is never read as "had it last time". */
+function recallStart(uid){
+  const u = C && C.units.find(x => x.id === uid), p = u ? recallLast(C, u) : null;
+  const ok = !!p && Array.isArray(p.miss) && p.n === u.lessons.length && p.miss.every(id => u.lessons.some(l => l.id === id));
+  return {name: "recall", u: uid, phase: "write", text: "", marks: {}, prev: ok ? {ts: p.ts, k: p.k, n: p.n, miss: p.miss.slice()} : null};
+}
+/* Per row, once marked (blind like the question record): how the same idea went last time.
+   Nothing when it was had both times -- the line is for what changed or what persists. */
+function recallWas(l){
+  const p = view.prev, m = view.marks[l.id];
+  if(!p || typeof m !== "boolean") return "";
+  const was = p.miss.includes(l.id);
+  const t = !m && was ? "Missed last time too" : !m ? "Had it last time" : was ? "Missed last time" : "";
+  return t ? `<p class="src rc-was${!m && was ? " rc-twice" : ""}">${t}</p>` : "";
+}
+function recallVsHtml(miss){
+  const p = view.prev;
+  if(!p) return "";
+  const both = miss.filter(l => p.miss.includes(l.id));
+  return `<p class="src rc-vs">Last time, ${esc(recallAgo(p.ts))}: ${p.k} of ${p.n}.${both.length ? ` <b>Missed both times:</b> ${both.map(l => tex(l.name)).join(", ")} — the ones a blank page keeps showing.` : ""}</p>`;
+}
 function recallUnit(){ return view.name === "recall" ? C.units.find(x => x.id === view.u) || null : null; }
 /* One self-mark. Recorded once every lesson is marked; changing a mark after that (a
    mis-tap) re-records, newest wins. */
@@ -2290,6 +2313,11 @@ function recallGapHtml(miss){
   const names = g.map(l => tex(l.name)).join(", ");
   return `<p class="src rc-gap"><b>Recognised, not recalled:</b> ${names}. You get ${g.length === 1 ? "its" : "their"} questions right but could not write ${g.length === 1 ? "it" : "them"} out — the options cue the answer and a derivation will not. Open the lesson rather than answering more of the same.</p>`;
 }
+/* WHAT THE "PRACTISE" BUTTON DRILLS. The rc-gap line tells a recognised lesson that more
+   of the same questions will not close the gap, so the button leaves those lessons out and
+   drills only the misses the questions also catch. When every miss is recognised there is
+   nothing else to drill, so it falls back to all of them rather than vanishing. */
+function recallDrill(miss){ const d = miss.filter(l => !recallRecognised(l)); return d.length ? d : miss; }
 function recallAgo(ts){ return agoText(ts).replace(/^practised /, ""); }
 function recallLine(c, u){
   const r = recallLast(c, u);
@@ -2307,18 +2335,21 @@ function recallView(){
   } else {
     const marked = u.lessons.filter(l => typeof view.marks[l.id] === "boolean").length;
     const miss = u.lessons.filter(l => view.marks[l.id] === false);
-    const its = marked === n ? recallItems(u, miss.map(l => l.id), revLen()) : [];
+    const drill = recallDrill(miss), skip = miss.filter(l => !drill.includes(l));
+    const its = marked === n ? recallItems(u, drill.map(l => l.id), revLen()) : [];
     body = `<div class="card"><p class="src">What you wrote</p><div class="rc-mine" style="white-space:pre-wrap">${esc(view.text)}</div></div>
       <p class="src">For each key idea: was it in what you wrote? Be strict — a name without the reason is a miss.</p>
       <div class="card"><ul class="sh-list">${u.lessons.map(l => { const m = view.marks[l.id];
         return `<li><b>${tex(l.name)}</b>. ${tex(l.idea)}
           <div class="rowbtns"><button class="opt${m === true ? " right" : ""}" data-rch="${esc(l.id)}" aria-pressed="${m === true}">I had it</button>
           <button class="opt${m === false ? " wrong" : ""}" data-rcm="${esc(l.id)}" aria-pressed="${m === false}">Missed it</button>
-          ${m === false ? `<button class="link" data-rco="${esc(l.id)}">Open the lesson</button>` : ""}</div>${typeof m === "boolean" ? recallQuizLine(l) : ""}</li>`; }).join("")}</ul></div>
+          ${m === false ? `<button class="link" data-rco="${esc(l.id)}">Open the lesson</button>` : ""}</div>${typeof m === "boolean" ? recallQuizLine(l) + recallWas(l) : ""}</li>`; }).join("")}</ul></div>
       ${marked === n ? `<div class="card rc-sum"><p class="sh-q"><b>${n - miss.length} of ${n}</b> key ideas recalled.</p>
         <p class="src">${miss.length ? "The misses are what a blank page shows and a multiple choice hides. <span class=\"rc-said\">They are on “Say back the points you missed” on the home screen too.</span>" : "Every one, from a blank page."}</p>
+        ${recallVsHtml(miss)}
         ${recallGapHtml(miss)}
-        ${its.length ? `<div class="rowbtns"><button class="primary" id="rc-go">Practise the ${miss.length === 1 ? "one" : miss.length} you missed · ${its.length} questions</button></div>` : ""}</div>`
+        ${its.length ? `<div class="rowbtns"><button class="primary" id="rc-go">Practise the ${drill.length === 1 ? "one" : drill.length} ${skip.length ? "not recognised" : "you missed"} · ${its.length} questions</button></div>` : ""}
+        ${its.length && skip.length ? `<p class="src rc-skip">Leaves out ${skip.map(l => tex(l.name)).join(", ")}: open ${skip.length === 1 ? "its lesson" : "their lessons"} above instead.</p>` : ""}</div>`
         : `<p class="src">${marked} of ${n} marked.</p>`}`;
   }
   el.innerHTML = `<h1>Write what you remember</h1>
@@ -2334,7 +2365,7 @@ function recallView(){
   el.querySelectorAll("button[data-rcm]").forEach(b => b.onclick = () => recallMark(b.dataset.rcm, false));
   el.querySelectorAll("button[data-rco]").forEach(b => b.onclick = () => openLesson(u.id, b.dataset.rco));
   const go = document.getElementById("rc-go");
-  if(go) go.onclick = () => { const miss = u.lessons.filter(l => view.marks[l.id] === false);
+  if(go) go.onclick = () => { const miss = recallDrill(u.lessons.filter(l => view.marks[l.id] === false));
     startSession(recallItems(u, miss.map(l => l.id), revLen()), `${u.name} — what you could not recall`,
       `From writing ${u.name} out from memory: ${miss.map(l => l.name).join(", ")}.`, false); };
   const ag = document.getElementById("rc-again");
