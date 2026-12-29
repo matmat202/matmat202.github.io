@@ -7203,6 +7203,27 @@ function openOtherWay(t){
   if(!sess || sess.ver !== "b") return;
   view = {name: "read", s: 0, k: 0}; render();
 }
+/* THE EXAM CARD, FOLDED ONCE IT HAS DONE ITS JOB (2026-12-29). At 390px the date field, the "which
+   exam" select, the anchor line and the forecast took ~140px of the first screen every visit, though
+   the field is set once. With no date (or a passed one) the card stays open: the empty field IS the
+   call to action. With a date today or ahead it folds into one line that keeps what the card is for:
+   the date, which exam, how far off, and the forecast's headline (mastery by exam morning). A tap
+   opens it; the open state rides S.navOpen.exam through the same ontoggle as the nav groups. */
+function examSummary(c){
+  const d = examDaysOff(c.id), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(examDate(c.id) || "");
+  const when = new Date(+m[1], +m[2]-1, +m[3]).toLocaleDateString("en-US", {month: "short", day: "numeric"});
+  const x = examFor(c), f = examForecast(c);
+  return `Exam <b>${esc(when)}</b>${x ? ` · ${esc(x.name.replace(/ practice$/i, ""))}` : ""} · ${esc(daysPhrase(d))}${
+    f ? ` <span class="src">· ${Math.round(f.then * 100)}% held by then</span>` : ""}`;
+}
+function examCard(inner){
+  const d = examDaysOff();
+  if(d === null || d < 0)
+    return `<div class="card" style="margin-bottom:14px;padding:11px 13px">${inner}</div>`;
+  const open = !!((S.navOpen || {}).exam);
+  return `<details class="navgrp examgrp" id="grp-exam"${open ? " open" : ""} style="margin-bottom:14px">
+    <summary>${examSummary(C)}</summary><div style="margin-top:8px">${inner}</div></details>`;
+}
 function home(){
   noteMastery(C); save();
   const due = dueItems(allItems()).length;
@@ -7219,7 +7240,7 @@ function home(){
    <div class="lvl" id="lvlbar"><div class="prog" role="progressbar" aria-label="progress to the next level"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(levelOf(C).band*100)}"><i style="width:${Math.round(levelOf(C).band*100)}%"></i></div>
      <p class="src" id="lvlline">${esc(levelLine(C))}</p></div></div>
-   <div class="card" style="margin-bottom:14px;padding:11px 13px">
+   ${examCard(`
      <label for="examdate" style="font-size:13px"><b>Exam date</b></label>
      <!-- 16px, NOT 13: iPhone Safari zooms the whole page in when a field smaller than
           that is tapped, and then the layout is stuck zoomed. The label beside it may stay
@@ -7233,7 +7254,7 @@ function home(){
      <div class="src" style="margin-top:6px">${esc(anchorLine())}</div>
      ${examForecastLine(C)}
      ${otherExamsLine()}
-   </div>
+`)}
    ${dueWeekRow()}
    <div class="rowbtns nav" style="margin-bottom:16px">
      <button class="primary" id="go-mixed">Mixed review${due?` (${due})`:""}</button>
