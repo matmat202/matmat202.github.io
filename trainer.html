@@ -19242,6 +19242,32 @@ const EMBEDDED={
            "what": "SSB/SSW with the df left out",
            "why": "F is a ratio of MEAN squares: (42/2)/(6/6)."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Three treatments: T1 $=\\{2,4,6\\}$, T2 $=\\{4,6,8\\}$, T3 $=\\{6,8,10\\}$. What is the one-way $F$ statistic?",
+           "answer": 3.0,
+           "f": "Means $4,6,8$, grand mean $6$. $SSB=3(4+0+4)=24$ on $k-1=2$ df and $SSW=8+8+8=24$ on $N-k=6$ df, so $F=\\frac{24/2}{24/6}=3<F_{2,6;0.95}=5.14$, so this one does NOT reject at 5%: the noise inside each group ($MSW=4$) is too large for means this far apart to stand out. Answering $1$ is $SSB/SSW$ with the degrees of freedom left out — $F$ is a ratio of MEAN squares.",
+           "traps": [
+            {
+             "v": 1.0,
+             "what": "SSB/SSW with the df left out",
+             "why": "F is a ratio of MEAN squares: (24/2)/(24/6)."
+            }
+           ]
+          },
+          {
+           "stem": "Three treatments: T1 $=\\{1,2,3\\}$, T2 $=\\{3,5,7\\}$, T3 $=\\{6,8,10\\}$. What is the one-way $F$ statistic?",
+           "answer": 9.0,
+           "f": "Means $2,5,8$, grand mean $5$. $SSB=3(9+0+9)=54$ on $k-1=2$ df and $SSW=2+8+8=18$ on $N-k=6$ df, so $F=\\frac{54/2}{18/6}=9>F_{2,6;0.95}=5.14$. Answering $3$ is $SSB/SSW$ with the degrees of freedom left out — $F$ is a ratio of MEAN squares.",
+           "traps": [
+            {
+             "v": 3.0,
+             "what": "SSB/SSW with the df left out",
+             "why": "F is a ratio of MEAN squares: (54/2)/(18/6)."
+            }
+           ]
+          }
          ]
         },
         {
@@ -22419,6 +22445,104 @@ const EMBEDDED={
               "10",
               "20",
               "50"
+             ]
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": "ca-hw-x2",
+         "kind": "num",
+         "stem": "The lecture's Hardy–Weinberg data: AA, Aa, aa $=50,30,20$ out of $n=100$. With $\\theta$ fitted by MLE, what is Pearson's $X^2$ (2 dp)?",
+         "answer": 11.6049,
+         "tol": 0.05,
+         "src": "categorical/the lecture's Hardy–Weinberg example",
+         "tag": "compute",
+         "f": "Count alleles: $\\hat\\theta=\\frac{2(50)+30}{200}=0.65$, so the fitted counts are $100(0.4225,\\,0.455,\\,0.1225)=42.25,\\,45.5,\\,12.25$ — fitted from the allele MARGINS, the same move as $R_iC_j/n$, since Hardy–Weinberg says the two alleles are independent draws. $X^2=\\frac{7.75^2}{42.25}+\\frac{15.5^2}{45.5}+\\frac{7.75^2}{12.25}=1.42+5.28+4.90=11.60$ on $3-1-1=1$ df, far past $3.84$: too few heterozygotes. Answering $34$ assumes $\\theta=\\frac12$ (expected $25,50,25$) instead of fitting it from the data, and then the df would be $2$.",
+         "unit": "",
+         "table": {
+          "head": [
+           "genotype",
+           "AA",
+           "Aa",
+           "aa",
+           "total"
+          ],
+          "rows": [
+           [
+            "count",
+            "50",
+            "30",
+            "20",
+            "100"
+           ]
+          ]
+         },
+         "traps": [
+          {
+           "v": 34.0,
+           "what": "θ = 1/2 assumed, not fitted",
+           "why": "Fit θ from the data: count alleles, 130/200 = 0.65."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "Genotype counts: AA, Aa, aa $=40,30,30$ out of $n=100$. With $\\theta$ fitted by MLE, what is Pearson's $X^2$ (2 dp)?",
+           "answer": 15.52,
+           "f": "Count alleles: $\\hat\\theta=\\frac{2(40)+30}{200}=0.55$, so the fitted counts are $100(0.3025,\\,0.495,\\,0.2025)=30.25,\\,49.5,\\,20.25$ — fitted from the allele MARGINS, the same move as $R_iC_j/n$, since Hardy–Weinberg says the two alleles are independent draws. $X^2=\\frac{9.75^2}{30.25}+\\frac{19.5^2}{49.5}+\\frac{9.75^2}{20.25}=3.14+7.68+4.69=15.52$ on $3-1-1=1$ df, far past $3.84$: too few heterozygotes. Answering $18$ assumes $\\theta=\\frac12$ (expected $25,50,25$) instead of fitting it from the data, and then the df would be $2$.",
+           "traps": [
+            {
+             "v": 18.0,
+             "what": "θ = 1/2 assumed, not fitted",
+             "why": "Fit θ from the data: count alleles, 110/200 = 0.55."
+            }
+           ],
+           "table": {
+            "head": [
+             "genotype",
+             "AA",
+             "Aa",
+             "aa",
+             "total"
+            ],
+            "rows": [
+             [
+              "count",
+              "40",
+              "30",
+              "30",
+              "100"
+             ]
+            ]
+           }
+          },
+          {
+           "stem": "Genotype counts: AA, Aa, aa $=50,40,10$ out of $n=100$. With $\\theta$ fitted by MLE, what is Pearson's $X^2$ (2 dp)?",
+           "answer": 0.23,
+           "f": "Count alleles: $\\hat\\theta=\\frac{2(50)+40}{200}=0.7$, so the fitted counts are $100(0.49,\\,0.42,\\,0.09)=49,\\,42,\\,9$ — fitted from the allele MARGINS, the same move as $R_iC_j/n$, since Hardy–Weinberg says the two alleles are independent draws. $X^2=\\frac{1^2}{49}+\\frac{2^2}{42}+\\frac{1^2}{9}=0.02+0.10+0.11=0.23$ on $3-1-1=1$ df, under $3.84$, so Hardy–Weinberg is NOT rejected. Answering $36$ assumes $\\theta=\\frac12$ (expected $25,50,25$) instead of fitting it from the data, and then the df would be $2$.",
+           "traps": [
+            {
+             "v": 36.0,
+             "what": "θ = 1/2 assumed, not fitted",
+             "why": "Fit θ from the data: count alleles, 140/200 = 0.7."
+            }
+           ],
+           "table": {
+            "head": [
+             "genotype",
+             "AA",
+             "Aa",
+             "aa",
+             "total"
+            ],
+            "rows": [
+             [
+              "count",
+              "50",
+              "40",
+              "10",
+              "100"
              ]
             ]
            }
@@ -35952,7 +36076,7 @@ const EMBEDDED={
      ]
     }
    ],
-   "item_count": 219,
+   "item_count": 220,
    "authored_items": 21,
    "builds_on": [
     {
