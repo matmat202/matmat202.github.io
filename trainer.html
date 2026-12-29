@@ -1572,7 +1572,8 @@ function startNcurves(only){
    A problem with no set is "exam2". lndItems keeps covering EVERY set (allItems uses it). */
 const E2E_SETS={exam2:{name:"Practice exam 2", btn:"go-lnd", all:"go-lnd-all", tip:"Your practice exam 2, one problem at a time, every part in order",
                        timed:"go-lnd-timed", minutes:120, xid:"e2e-exam2"},
-                probs:{name:"Practice problems", btn:"go-epp", all:"go-epp-all", tip:"Your Exam 2 practice problems, one at a time, every part in order"}};
+                probs:{name:"Practice problems", btn:"go-epp", all:"go-epp-all", tip:"Your Exam 2 practice problems, one at a time, every part in order",
+                       timed:"go-epp-timed", xid:"e2e-probs"}};
 function e2eSet(p){ return (p && p.set) || "exam2"; }
 function e2eProblems(c, set){ const ps=(c && c.e2e) || []; return set ? ps.filter(p=>e2eSet(p)===set) : ps; }
 function lndItems(c, set){ return e2eProblems(c, set).flatMap(p=>p.items); }
@@ -1609,17 +1610,41 @@ function startE2eAll(set){
    and the home button shows the last sitting. The results add a by-problem line that reads each
    problem's score and its TIME against its share of the paper's points (pts, from the source's
    \problem{title}{pts}): a 12-point problem is 24 of the 120 minutes. Only a set with minutes. */
+/* YOUR OWN CLOCK (2026-12-29): a set whose source names no time (the practice problems) can be sat timed
+   too, on minutes the user picks beside the button. The default is practice exam 2's own pace -- its 120
+   minutes over its parts -- times this set's parts, rounded to 5; a pick is kept in localStorage (one
+   device's preference, not study history, so it does not sync). The sitting is an exam like the paper's,
+   recorded under the set's own examHist id; with no points in the source, the By problem card reads time
+   per problem against the whole clock rather than a share of it, and no pace-by-points line is shown. */
+const E2E_MIN_KEY="s200-e2emin", E2E_MIN_OPTS=[15,30,45,60,75,90,120];
+function e2eDefaultMin(c, set){
+  const per=E2E_SETS.exam2.minutes/Math.max(1, lndItems(c, "exam2").length);
+  return Math.max(5, Math.round(per*lndItems(c, set).length/5)*5);
+}
+function e2eMinutes(c, set){
+  const m=E2E_SETS[set]; if(m.minutes) return m.minutes;
+  let v=0; try{ v=+(JSON.parse(localStorage.getItem(E2E_MIN_KEY)||"{}")[set]||0); }catch(e){}
+  return v>0 && v<=600 ? v : e2eDefaultMin(c, set);
+}
+function e2eSetMinutes(set, v){
+  let o={}; try{ o=JSON.parse(localStorage.getItem(E2E_MIN_KEY)||"{}")||{}; }catch(e){}
+  o[set]=v; try{ localStorage.setItem(E2E_MIN_KEY, JSON.stringify(o)); }catch(e){}
+}
 function e2eTimedButton(c, set){
   const ps=e2eProblems(c, set), m=E2E_SETS[set];
-  if(!m.minutes || ps.length<2) return "";
-  const h=examHist(c.id, m.xid), last=h[h.length-1];
-  return `<button id="${m.timed}" title="The whole paper as an exam: no feedback until the end, on its own clock">Sit ${m.name.toLowerCase()} timed · ${lndItems(c, set).length} parts · ${m.minutes} min${last?` · last: ${esc(sitText(last))}`:""}</button>`;
+  if(!m.timed || ps.length<2) return "";
+  const h=examHist(c.id, m.xid), last=h[h.length-1], min=e2eMinutes(c, set);
+  const dm=e2eDefaultMin(c, set);
+  const pick = m.minutes ? "" : `<div class="src" id="${m.timed}-pick" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%"><label for="${m.timed}-min">Your clock:</label> <select id="${m.timed}-min" aria-label="Minutes for the timed sitting" style="max-width:9em;font-size:16px">${
+    [...new Set([...E2E_MIN_OPTS, dm, min])].sort((a,b)=>a-b).map(v=>`<option value="${v}"${v===min?" selected":""}>${v} min</option>`).join("")}</select> <span>${dm} min is exam 2's pace</span></div>`;
+  return `<button id="${m.timed}" title="${m.minutes?"The whole paper as an exam: no feedback until the end, on its own clock":"The whole set as an exam: no feedback until the end, on the minutes you pick"}">Sit ${m.name.toLowerCase()} timed · ${lndItems(c, set).length} parts · ${min} min${last?` · last: ${esc(sitText(last))}`:""}</button>${pick}`;
 }
 function startE2eTimed(set){
   const m=E2E_SETS[set], ps=e2eProblems(C, set), its=lndItems(C, set);
-  if(!m || !m.minutes || ps.length<2 || !its.length) return false;
-  startSession(its, `${m.name} — timed`, "", true, "", "", m.minutes);
-  sess.e2eAll=set; sess.examId=m.xid;           // after: startSession builds a fresh sess
+  if(!m || !m.timed || ps.length<2 || !its.length) return false;
+  const min=e2eMinutes(C, set);
+  startSession(its, `${m.name} — timed`, m.minutes ? "" : `${its.length} parts on your own clock: ${min} minutes. The source names no time, so this is yours to beat.`, true, "", "", min);
+  sess.e2eAll=set; sess.examId=m.xid; sess.e2eMin=min;           // after: startSession builds a fresh sess
   if(view.name==="session") render();
   return true;
 }
@@ -1632,7 +1657,7 @@ function e2eTimedRows(){
   return ps.map((p,k)=>{
     const its=p.items.filter(q=>sess.items.slice(0, sessN()).some(y=>y.id===q.id));
     const r=its.filter(q=>by[q.id]&&by[q.id].ok).length, ms=its.reduce((t,q)=>t+(by[q.id]&&typeof by[q.id].ms==="number"?by[q.id].ms:0),0);
-    const budget = tot && p.pts ? m.minutes*6e4*p.pts/tot : 0;
+    const budget = tot && p.pts ? (sess.e2eMin||m.minutes)*6e4*p.pts/tot : 0;
     return {p, k, r, n: its.length, ms, pts: p.pts||0, budget};
   });
 }
@@ -1645,7 +1670,7 @@ function e2eTimedCard(){
   const rows=e2eTimedRows();
   if(!rows.length) return "";
   const tot=rows.reduce((t,e)=>t+e.pts,0), got=rows.reduce((t,e)=>t+e2ePtsOf(e),0);
-  return `<div class="card" id="e2etimed"><b>By problem</b> <span class="src">· time against each problem's share of the paper's ${E2E_SETS[sess.e2eAll].minutes} minutes</span>
+  return `<div class="card" id="e2etimed"><b>By problem</b> <span class="src">${tot?`· time against each problem's share of the paper's ${sess.e2eMin||E2E_SETS[sess.e2eAll].minutes} minutes`:`· time on each problem, of your ${sess.e2eMin} minutes (the source gives no points to share them by)`}</span>
     ${tot?`<p class="src" id="e2epts">In the paper's points: <b>about ${Math.round(got)} of ${tot}</b> — each problem's points split equally over its parts here, so an estimate, not a mark.</p>`:""}
     <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right${e.pts?` (about ${e2ePtsText(e2ePtsOf(e))} of ${e.pts} points)`:""} · ${esc(fmtDur(e.ms))}${e.budget?` of its ${Math.round(e.budget/6e4)} min (${e.pts} points)${e.ms>e.budget?" <b>(over)</b>":""}`:""}</span></li>`).join("")}</ol></div>`;
 }
@@ -1661,7 +1686,7 @@ function e2eWhere(q){
    reached against the minute it should start: "6 min behind", "4 min ahead", or "on pace" within a minute
    either way. Only in a timed sitting whose problems all carry pts, and only on its first pass. */
 function e2ePaceAt(sib, k){
-  const tot=sib.reduce((t,p)=>t+(p.pts||0),0), m=E2E_SETS[sess.e2eAll].minutes;
+  const tot=sib.reduce((t,p)=>t+(p.pts||0),0), m=sess.e2eMin||E2E_SETS[sess.e2eAll].minutes;
   if(!tot || !m || sib.some(p=>!p.pts)) return null;
   const before=sib.slice(0, k).reduce((t,p)=>t+p.pts,0);
   return {start: m*before/tot, end: m*(before+sib[k].pts)/tot};
@@ -7223,7 +7248,8 @@ function home(){
   { const gld=document.getElementById("go-lnd"); if(gld) gld.onclick=()=>startLindens(null, null, "exam2"); }
   { const gep=document.getElementById("go-epp"); if(gep) gep.onclick=()=>startLindens(null, null, "probs"); }
   for(const st in E2E_SETS){ const b=document.getElementById(E2E_SETS[st].all); if(b) b.onclick=()=>startE2eAll(st);
-    const t=E2E_SETS[st].timed && document.getElementById(E2E_SETS[st].timed); if(t) t.onclick=()=>startE2eTimed(st); }
+    const t=E2E_SETS[st].timed && document.getElementById(E2E_SETS[st].timed); if(t) t.onclick=()=>startE2eTimed(st);
+    const tm=E2E_SETS[st].timed && document.getElementById(E2E_SETS[st].timed+"-min"); if(tm) tm.onchange=()=>{ e2eSetMinutes(st, +tm.value); render(); }; }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
