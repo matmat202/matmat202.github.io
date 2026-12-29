@@ -7230,8 +7230,19 @@ function home(){
   el.innerHTML = `
    <h1>${esc(C.course)}</h1>
    <p class="sub">${tex(C.subtitle)}</p>
+   <!-- THE LEVEL PILL SAYS THE NUMBER, NOT THE RANK (2026-12-29). Measured at 390x844 on a
+        fresh profile: .bar wrapped to two lines (60px) because "Lv 0 · Blank page" is by far
+        the widest of the four pills -- and the rank name it carried was already on screen
+        70px below, in the level line ("Level 0, Blank page. Notation at 2% held — 2 points
+        to go."), at larger weight and beside the figure and the progress bar. Two renderings
+        of one fact, one of them costing a whole line of the first screen. The pill keeps the
+        number, which the line states only mid-sentence. It carries an id because the gate
+        read "the first .bar .pill" positionally, which is exactly how such a read goes
+        wrong -- and NO BACKTICK may appear in this comment: it sits inside a template
+        literal, so one closes the literal and the page dies with every probe reading
+        PROBE_ERROR (cost: one run, 2026-12-29). -->
    <div class="bar">
-     <span class="pill">Lv <b>${levelOf(C).n}</b> · <span class="rank">${esc(levelOf(C).name)}</span></span>
+     <span class="pill" id="lvpill">Lv <b>${levelOf(C).n}</b></span>
      <span class="pill">streak <b>${streak()}</b>d</span>
      <span class="pill">due now <b>${due}</b></span>
      <span class="pill">XP <b>${S.xp}</b></span>
