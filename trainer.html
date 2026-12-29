@@ -10440,6 +10440,7 @@ function resultsView(){
    ${sec.length?`<p class="src" id="secondtally">Second try: ${secR} of ${sec.length} right${secR<sec.length?" — the rest come back soonest":""}. Not scored; the first answers are what was scheduled.</p>`:""}
    ${sess.cross?`<p class="src" id="crosstally">By course: ${esc(crossTally())}</p>${namedTally()?`<p class="src" id="namedtally">${esc(namedTally())}</p>`:""}`:levelChange()}
    ${examDeltaLine()}
+   ${sayAgainHtml()}
    ${sess.exam&&sess.expired?`<div class="note"><b>Time.</b> The ${unreached} question${
        unreached===1?"":"s"} you did not reach ${unreached===1?"is":"are"} left ungraded and
        unscheduled — not reaching one is not the same as getting it wrong, so nothing has
@@ -10526,6 +10527,7 @@ function resultsView(){
     stopClock(); startSession(shuffle(its), "Not on the sheet — task "+(+b.dataset.tk+1), r.t, false);
   });
   if(sess.exam) sess.answers.forEach((x,k)=>{ if(x.ok) wireGuess(x,"guess-"+k,"rl-"+k); });
+  wireSayAgain();
   document.getElementById("home").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
   el.querySelectorAll("button[data-rv]").forEach(b=>b.onclick=()=>{
     const e=revisit[+b.dataset.rv]; stopClock();
@@ -10942,7 +10944,52 @@ function sayBackHtml(){
     <p class="src" style="margin-top:8px">The lesson's</p><div class="tf-say-idea">${tex(sess.idea)}</div>
     <div class="rowbtns"><button class="opt${m === true ? " right" : ""}" id="tf-say-had" aria-pressed="${m === true}">I had it</button><button class="opt${m === false ? " wrong" : ""}" id="tf-say-miss" aria-pressed="${m === false}">Missed it</button></div>
     ${m === true ? `<p class="src" id="tf-say-fb">Then the questions should feel like checking, not guessing.</p>`
-      : m === false ? `<p class="src" id="tf-say-fb">Read it once more. A name without the reason counts as a miss; the questions will ask for the reason.</p>` : ""}</div>`;
+      : m === false ? `<p class="src" id="tf-say-fb">Read it once more. A name without the reason counts as a miss; once the questions are done you get one more try at saying it.</p>` : ""}</div>`;
+}
+/* SAY IT AGAIN, AFTER THE QUESTIONS (2026-12-29). "Missed it" at the end of the deck used to
+   change nothing in the session that followed: same questions, same order, and the next
+   chance to say the point back was home's list, a day or more later. The lesson's own
+   questions are the cheapest teacher of its point, so the results screen of that same lesson
+   session offers the say-back again -- type, compare, judge -- while the questions are fresh.
+   "I had it" climbs the 1/3/7-day ladder exactly like the home drill (saidHad, src "after"),
+   "Still missed" keeps it on the list; tapping either again restores the record as the card
+   found it. Shown only when the deck-end mark was a MISS, the point is still on the missed
+   list, it is a single-lesson practice session (no exam, no cross-course) and at least one
+   question was answered. State lives on sess.say2; nothing typed is saved. Updates in place,
+   so the results screen above it is not rebuilt. */
+function sayAgainOn(){
+  return !!(sess && !sess.exam && !sess.cross && sess.key && sess.idea && sess.say
+    && (sess.say2 ? true : sess.say.mark === false && saidMissed(sess.key)) && sess.answers.length);
+}
+function sayAgainHtml(){
+  if(!sayAgainOn()) return "";
+  const st = sess.say2 = sess.say2 || {was: (S.said || {})[sess.key] || null}, n = sess.answers.length;
+  const head = `<p class="src"><b>Say the point again.</b> You could not say it back at the end of the slides; ${n} question${n === 1 ? "" : "s"} later, try once more.</p>`;
+  if(!st.shown) return `<div class="card" id="sayagain">${head}
+    <label for="sa-text" class="src">This lesson's point, in your own words. Nothing you type is saved.</label>
+    <textarea id="sa-text" rows="3" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin-top:6px">${esc(st.text || "")}</textarea>
+    <div class="rowbtns"><button id="sa-check"${(st.text || "").trim() ? "" : " disabled"}>Compare with the lesson's own</button></div></div>`;
+  const m = st.mark, r = (S.said || {})[sess.key] || {};
+  return `<div class="card" id="sayagain">${head}
+    <p class="src">Yours</p><div class="sa-mine" style="white-space:pre-wrap">${esc(st.text)}</div>
+    <p class="src" style="margin-top:8px">The lesson's</p><div class="sa-idea">${tex(sess.idea)}</div>
+    <div class="rowbtns"><button class="opt${m === true ? " right" : ""}" id="sa-had" aria-pressed="${m === true}">I had it</button><button class="opt${m === false ? " wrong" : ""}" id="sa-miss" aria-pressed="${m === false}">Still missed it</button></div>
+    ${m === true ? `<p class="src" id="sa-fb">Off the missed list. ${r.due ? `Back for a check in ${saidDays(r.due - r.ts)}, to see it stuck.` : ""}</p>`
+      : m === false ? `<p class="src" id="sa-fb">Kept on the list: home's “Say back the points you missed” brings it back. The slides to revisit, if any, are below.</p>` : ""}</div>`;
+}
+function wireSayAgain(){
+  const box = document.getElementById("sayagain"); if(!box || !sess || !sess.say2) return;
+  const st = sess.say2, key = sess.key;
+  const redo = f => () => { f(); const c = document.getElementById("sayagain"); if(c){ c.outerHTML = sayAgainHtml(); wireSayAgain(); } };
+  const restore = () => { (S.said = S.said || {})[key] = Object.assign({}, st.was || {had: false}, {ts: Date.now()}); save(); };
+  const on = (id, f) => { const b = document.getElementById(id); if(b) b.onclick = redo(f); };
+  on("sa-check", () => { if((st.text || "").trim()) st.shown = true; });
+  on("sa-had", () => { st.mark = st.mark === true ? undefined : true;
+    if(st.mark){ if(st.was) S.said[key] = Object.assign({}, st.was, {ts: Date.now() - 1}); saidHad(key, "after"); } else restore(); });
+  on("sa-miss", () => { st.mark = st.mark === false ? undefined : false;
+    if(st.mark === false) saidSet(key, false, "after"); else restore(); });
+  const ta = document.getElementById("sa-text"), ck = document.getElementById("sa-check");
+  if(ta) ta.oninput = () => { st.text = ta.value; if(ck) ck.disabled = !ta.value.trim(); };
 }
 function wireSayBack(){
   const sb = sess && (sess.say = sess.say || {}); if(!sb) return;
