@@ -7218,6 +7218,15 @@ function planRecallMissed(r){
   const x=recallLast(r.c, r.u);
   return recallFresh(x) && (x.miss||[]).includes(r.l.id) ? x : null;
 }
+/* The row's tag. When the fresh write-out's `twice` holds this lesson -- it was missed in
+   the write-out before as well -- the row says so: one miss may be a bad day, two running is
+   what a blank page keeps showing. */
+function planRecallTag(r){
+  const x=planRecallMissed(r);
+  if(!x) return "";
+  const two=Array.isArray(x.twice) && x.twice.includes(r.l.id), ago=esc(recallAgo(x.ts));
+  return ` · <span class="plan-missed${two?" plan-twice":""}">${two?`missed the last two times you wrote it out, latest ${ago}`:`missed when you wrote it out ${ago}`}</span>`;
+}
 function planRecallCard(e){
   if(!e) return "";
   const r=recallLast(e.c, e.u);
@@ -7277,7 +7286,7 @@ function planView(){
    ${rows.length ? rows.map((r,i)=>`
      <div class="card plan">
        <h3>${i+1}. ${tex(r.l.name)}</h3>
-       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered${planFadeTag(r)} · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}${planRecallMissed(r)?` · <span class="plan-missed">missed when you wrote it out ${esc(recallAgo(planRecallMissed(r).ts))}</span>`:""}${planSaidTag(r)}</p>
+       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered${planFadeTag(r)} · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}${planRecallTag(r)}${planSaidTag(r)}</p>
        <div class="rowbtns"><button class="primary" data-p="${i}">Start</button></div>
      </div>`).join("")
    : `<div class="card"><p>Every lesson in your dated courses is at ${Math.round(PLAN_DONE*100)}% or better. Mixed review keeps it there.</p></div>`}
