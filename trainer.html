@@ -14109,6 +14109,35 @@ const EMBEDDED={
          "steps": 3
         },
         {
+         "say": "See the pitfall. Here $\\rho=0.9$ stays fixed and you drag the helper's spread $S_x$ instead. At $S_x=10$ the ratio estimator's variance is 5 against $\\bar y$'s 25. Widen the helper and the $R^2S_x^2$ cost grows like a square while the covariance it buys grows only linearly — past $S_x=22.5$ it loses at $\\rho=0.9$.",
+         "fig": {
+          "kind": "ratio",
+          "rho": 0.9,
+          "sx": 10,
+          "sy": 5,
+          "mx": 50,
+          "my": 20,
+          "caption": "ρ fixed at 0.9: drag the helper's spread S_x",
+          "control": {
+           "field": "sx",
+           "min": 2,
+           "max": 40,
+           "step": 1,
+           "label": "S_x"
+          }
+         },
+         "ask": {
+          "q": "At S_x = 30 (CV_x 0.6, CV_y 0.25), the ratio estimator beats ȳ only if:",
+          "opts": [
+           "ρ > 1.2 — impossible, so it never does",
+           "ρ > 0.6",
+           "ρ > 0.4, as before"
+          ],
+          "correct": 0,
+          "why": "½ · 0.6/0.25 = 1.2, and no correlation exceeds 1. At ρ = 0.9 the variance is 25 − 3.6·30 + 0.16·900 = 61, more than double ȳ's 25."
+         }
+        },
+        {
          "say": "And notice what did the work. Nothing here was specific to a ratio: any estimator built from $(\\bar x,\\bar y)$ is linearised the same way, term by term.",
          "fig": {
           "kind": "map",
