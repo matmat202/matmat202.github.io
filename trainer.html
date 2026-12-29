@@ -11792,6 +11792,30 @@ const EMBEDDED={
           "width": 0.6,
           "caption": "the same band at μ = 16"
          }
+        },
+        {
+         "say": "Worked, on Poisson counts with $n=25$: $\\operatorname{SD}(\\bar X)=\\sqrt{\\mu}/5$ doubles from $\\mu=4$ to $\\mu=16$, but the slope of $\\sqrt x$ halves, so the band after the square root is the same width at both.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "μ = 4:   SD(X̄) = 2/5 = 0.4,   g′ = 1/4",
+           "         SD(√X̄) ≈ 0.4 × 1/4 = 0.1",
+           "μ = 16:  SD(X̄) = 4/5 = 0.8,   g′ = 1/8",
+           "         SD(√X̄) ≈ 0.8 × 1/8 = 0.1"
+          ],
+          "caption": "delta 0.1 at both; exact 0.1002 and 0.1000"
+         },
+         "ask": {
+          "q": "Same n = 25, now μ = 36. The delta method gives SD(√X̄) ≈",
+          "opts": [
+           "0.1 again",
+           "0.15",
+           "0.3"
+          ],
+          "correct": 0,
+          "why": "SD(X̄) = 6/5 = 1.2 and g′(36) = 1/(2·6) = 1/12, so 1.2/12 = 0.1. In general √μ/√n × 1/(2√μ) = 1/(2√n): μ cancels, which is why the square root stabilises the variance of counts. 0.3 is 1.2 times the slope at 4, not at the true μ = 36."
+         },
+         "steps": 4
         }
        ],
        "alt": {
