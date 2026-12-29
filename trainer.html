@@ -633,7 +633,7 @@ function returnLine(id, rid){
   const days=Math.round((it.due-Date.now())/DAY);
   const when = days<=0 ? "due again <b>today</b>" : days===1 ? "back <b>tomorrow</b>" : `back in <b>${days} days</b>`;
   const rec = it.seen===1 ? "First time you have answered this one" : `Your record on this one: <b>${it.right||0} of ${it.seen}</b> right`;
-  const lvl=it.lvl||0, held = days>0 && scheduleDays(lvl) < LADDER[lvl] ? " (held short of your exam date)" : "";
+  const lvl=it.lvl||0, held = days>0 && scheduleDays(lvl) < LADDER[lvl] && days <= scheduleDays(lvl) ? " (held short of your exam date)" : "";
   return `<p class="src${rid?" examreturn":""}" id="${rid||"returnline"}">${rec} · ${when}${held}.</p>`;
 }
 /* An exam holds feedback to the end, so the line above never rendered for a sitting: the
@@ -682,7 +682,15 @@ function grade(id, ok, partial){
   /* `partial` is only ever non-zero for an order item that got most of the sequence.
      It does NOT touch lvl: an argument you could not reproduce is due again today,
      which is the honest schedule for it. */
-  it.due = Date.now() + scheduleDays(it.lvl)*DAY;
+  /* A RIGHT ANSWER NEVER PULLS AN ITEM IN. The exam anchor caps the gap at half the time
+     left, so an item answered AHEAD of its due date -- in a mixed or cram session -- could
+     land EARLIER than it already sat: an item full at the exam, re-confirmed, got a due
+     date before the exam and began decaying there, so being right LOWERED its exam-morning
+     strength and the results screen counted it among questions that "now lapse". The cap
+     still decides for anything answered when due (its old due is already past, so the
+     later of the two is the new one). A miss still resets: that branch is not this one. */
+  const next = Date.now() + scheduleDays(it.lvl)*DAY;
+  it.due = ok && typeof it.due==="number" ? Math.max(it.due, next) : next;
   syncSoon();                    // best-effort; never blocks the answer being recorded
   const d=new Date().toISOString().slice(0,10);
   if(!S.days.includes(d)) S.days.push(d);
@@ -7066,6 +7074,27 @@ function otherExamsLine(){
    recommending it would spend a day on what you can already do. Ties keep course order,
    then unit order, then lesson order -- Array.prototype.sort is stable. */
 const PLAN_N=7, PLAN_DONE=0.9;
+/* WHAT A LESSON WILL BE WORTH ON EXAM MORNING. The plan ranks by mastery NOW, but the
+   home forecast and the results delta both speak of exam morning, and the two can sit far
+   apart: a lesson answered once a while ago reads 50% today and has decayed to a fifth of
+   that by the exam. Same instant as examMorning() (07:00 local on the exam day), same
+   strength(), so the row and the forecast cannot disagree. Null when that morning has
+   already begun -- there is nothing left to fade. */
+function lessonAtExam(c, l){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(examDate(c.id) || "");
+  if(!m || !l.items.length) return null;
+  const at=new Date(+m[1], +m[2]-1, +m[3], 7).getTime();
+  if(at<=Date.now()) return null;
+  return l.items.reduce((a,q)=>a+strength(q.id, at),0)/l.items.length;
+}
+/* Said on the row only when it moves the figure by PLAN_FADE points or more: a lesson that
+   holds to the exam needs no second number, and a 2-point drift is noise beside the score. */
+const PLAN_FADE=10;
+function planFadeTag(r){
+  if(r.em===null || r.em===undefined) return "";
+  const now=Math.round(r.m*100), ex=Math.round(r.em*100);
+  return now-ex>=PLAN_FADE ? ` · <span class="plan-fade">fades to ${ex}% by ${esc(examWord(r.c))} morning</span>` : "";
+}
 function planRows(n=PLAN_N){
   const rows=[];
   for(const c of DATA.courses){
@@ -7076,7 +7105,7 @@ function planRows(n=PLAN_N){
       if(x && !x.covers.includes(u.id)) continue;
       const m=lessonMastery(l);
       if(m>=PLAN_DONE) continue;
-      rows.push({c, u, l, d, m, score:(1-m)*tierOf(u)/(d+1)});
+      rows.push({c, u, l, d, m, em:lessonAtExam(c, l), score:(1-m)*tierOf(u)/(d+1)});
     }
   }
   rows.sort((a,b)=>b.score-a.score);
@@ -7189,7 +7218,7 @@ function planView(){
    ${rows.length ? rows.map((r,i)=>`
      <div class="card plan">
        <h3>${i+1}. ${tex(r.l.name)}</h3>
-       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}${planRecallMissed(r)?` · <span class="plan-missed">missed when you wrote it out ${esc(recallAgo(planRecallMissed(r).ts))}</span>`:""}${planSaidTag(r)}</p>
+       <p class="src">${esc(r.c.course)} · ${esc(r.u.name)} · ${Math.round(r.m*100)}% mastered${planFadeTag(r)} · ${esc(examWord(r.c))} ${esc(daysPhrase(r.d))}${planRecallMissed(r)?` · <span class="plan-missed">missed when you wrote it out ${esc(recallAgo(planRecallMissed(r).ts))}</span>`:""}${planSaidTag(r)}</p>
        <div class="rowbtns"><button class="primary" data-p="${i}">Start</button></div>
      </div>`).join("")
    : `<div class="card"><p>Every lesson in your dated courses is at ${Math.round(PLAN_DONE*100)}% or better. Mixed review keeps it there.</p></div>`}
