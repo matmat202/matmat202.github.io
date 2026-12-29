@@ -245,6 +245,9 @@ button:disabled{opacity:.55;cursor:default}
 .szcurve .szsup{display:none;fill:none;stroke:currentColor;stroke-width:2}
 #sizbox.done .szpick.picked .szsup,#sizbox.done .szpick.right .szsup{display:inline}
 .szname{font-size:.8em}
+.opt.ncvopt{display:flex;align-items:center;gap:10px}
+.opt.ncvopt .ncvcurve{flex:0 0 120px;width:120px}
+.opt.ncvopt .ncvt{flex:1 1 auto;min-width:0}
 /* crossed out (strikeToggle): still pressable -- a paper-exam strike is a note, not a lock */
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
@@ -1509,6 +1512,37 @@ function szSketchFb(q, a, rec){
   if(a>=0) return `You picked: $\\beta$ ${SZ_SHAPE_NAME[rec.shape]}. ${right.f}`;
   const [, why]=szSketchVerdict(Z.null, Z.tail, rec.shape, Z.param, Z.t0, Z.lo, Z.hi);
   return `You picked: $\\beta$ ${SZ_SHAPE_NAME[rec.shape]}. ${why} ${String(right.f).replace(/^Correct\.\s*/, "")} The size is attained ${String(right.t).replace(/^At/, "at")}.`;
+}
+/* MORE DATA, SAME SIZE (2026-12-29, courses/stats200_ncurve.py): the dashed curve is beta at n,
+   and the learner picks which solid curve is beta at 4n -- steeper through the same alpha at
+   theta_0 (keyed), lifted so beta(theta_0) exceeds alpha, the same curve, or flatter. A plain MCQ:
+   the curves are drawn INSIDE the ordinary option buttons (ncvSvg), so clicks, digits, strike-out,
+   grading and feedback are the MCQ path untouched; nothing is graded here and nothing is ported.
+   ncvBeta is a logistic in the plot's x through alpha (0.2 drawn) at x=60; k sets the steepness. */
+function ncvItems(c){ return (c && c.ncurves) || []; }
+function ncvMissedLast(c){ return ncvItems(c).filter(q=>{ const it=S.items[q.id]; return !!it && it.seen>0 && it.lvl===0; }); }
+const NCV_K={steep: 0.12, lift: 0.06, same: 0.06, shallow: 0.03};
+function ncvBeta(key, dir, x){
+  const L = key==="lift" ? Math.log(0.5/0.5) : Math.log(0.2/0.8), k = (dir==="up" ? 1 : -1) * NCV_K[key];
+  return 1/(1+Math.exp(-(k*(x-60)+L)));
+}
+function ncvSvg(q, n){
+  const Z=q.ncv, key=Z.keys[n], Y=b=>(62-52*b).toFixed(1), line=f=>{ const p=[]; for(let x=8; x<=112; x+=2) p.push(x+","+Y(f(x))); return p.join(" "); };
+  return `<svg class="szcurve ncvcurve" viewBox="0 0 120 72" width="120" height="72" aria-hidden="true" data-key="${key}" data-b0="${ncvBeta(key, Z.dir, 60).toFixed(3)}">
+    <line x1="8" y1="62" x2="112" y2="62" stroke="currentColor" stroke-width="1"/><line x1="60" y1="60" x2="60" y2="66" stroke="currentColor" stroke-width="1.5"/>
+    <line x1="8" y1="${Y(0.2)}" x2="112" y2="${Y(0.2)}" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.5"/>
+    <text x="113" y="${(+Y(0.2)+3).toFixed(1)}" font-size="9" fill="currentColor">α</text>
+    <polyline class="ncvold" points="${line(x=>ncvBeta("same", Z.dir, x))}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3" opacity="0.55"/>
+    <polyline class="ncvnew" points="${line(x=>ncvBeta(key, Z.dir, x))}" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`;
+}
+function startNcurves(only){
+  const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
+  const its = only&&only.length ? shuffle(only) : [0,1,2].flatMap(t=>shuffle(ncvItems(C).filter(q=>tier(q)===t)));
+  if(!its.length) return false;
+  startSession(its, "More data, same size",
+    "The dashed curve is the power function at n. Quadruple the sample and re-choose the cutoff for the same level: which curve is the power function now?", false);
+  if(view.name==="session") render();
+  return true;
 }
 function sizRecord(){
   if(!sess.sizv || sess.sizv.banked) return;
@@ -6524,7 +6558,7 @@ function levelLine(c){
   return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
-  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[], c.bounds||[], c.sizes||[]);
+  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[], c.bounds||[], c.sizes||[], c.ncurves||[]);
 }
 /* PROVENANCE, in the reader's words. "sourced" means every question cites a box in the
    user's own material; "authored" means someone wrote it for practice and the wrong
@@ -6889,7 +6923,8 @@ function home(){
      ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
      ${pivItems(C).length?`<button id="go-piv" title="The pivot and its law are given: put the quantiles in the right ends of the 95% interval">Pivot to interval (${pivItems(C).length})${pivMissedLast(C).length?` · ${pivMissedLast(C).length} missed last time`:""}</button>`:""}
      ${bndItems(C).length?`<button id="go-bnd" title="A one-sided 95% bound: one quantile, alpha NOT halved, and which end it lands in">One end only (${bndItems(C).length})${bndMissedLast(C).length?` · ${bndMissedLast(C).length} missed last time`:""}</button>`:""}
-     ${sizeItems(C).length?`<button id="go-siz" title="The size over a composite null is a supremum: monotone power says which point it sits at">Where the size lives (${sizeItems(C).length})${sizeMissedLast(C).length?` · ${sizeMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${sizeItems(C).length?`<button id="go-siz" title="The size over a composite null is a supremum: monotone power says which point it sits at">Where the size lives (${sizeItems(C).length})${sizeMissedLast(C).length?` · ${sizeMissedLast(C).length} missed last time`:""}
+     ${ncvItems(C).length?`<button id="go-ncv" title="Quadruple the sample at the same level: which curve is the power function now?">More data, same size (${ncvItems(C).length})${ncvMissedLast(C).length?` · ${ncvMissedLast(C).length} missed last time`:""}</button>`:""}</button>`:""}
      ${backItems(C).length?`<button id="go-back" title="The law is given: pick the design whose sizes produce it">Back to the design (${backItems(C).length})${backMissedLast(C).length?` · ${backMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -6978,6 +7013,7 @@ function home(){
   { const gpv=document.getElementById("go-piv"); if(gpv) gpv.onclick=()=>startPivots(); }
   { const gbd=document.getElementById("go-bnd"); if(gbd) gbd.onclick=()=>startBounds(); }
   { const gsz=document.getElementById("go-siz"); if(gsz) gsz.onclick=()=>startSizes(); }
+  { const gnc=document.getElementById("go-ncv"); if(gnc) gnc.onclick=()=>startNcurves(); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -8117,7 +8153,7 @@ function sessionView(){
     body=sizHtml(q);
   } else if(q.kind==="mcq"){
     const st=struckNow();
-    body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`; }).join("");
+    body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}${q.ncv?" ncvopt":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${q.ncv?`${ncvSvg(q, n)}<span class="ncvt">${tex(o.t)}</span>`:tex(o.t)}</button>`; }).join("");
   } else if(q.kind==="num"){
     body=`<div><input type="text" id="numin" inputmode="decimal" autocomplete="off"
             aria-label="your answer"> <button class="primary" id="numgo">Check</button></div>`;
@@ -32809,6 +32845,198 @@ const EMBEDDED={
        "alt",
        "data"
       ]
+     }
+    }
+   ],
+   "ncurves": [
+    {
+     "id": "nc-z",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_n$ iid $N(\\mu,\\sigma^2)$, $\\sigma$ known, testing $H_0:\\mu\\le\\mu_0$ by rejecting for large $\\bar X$. The dashed curve is this test's power function $\\beta(\\mu)$ at $n=9$, with the cutoff set so $\\beta(\\mu_0)=\\alpha$ and power rising for $\\mu$ above $\\mu_0$. The same test is run at $n=36$, its cutoff re-chosen for level $\\alpha$. Which solid curve is its power function?",
+     "src": "testing/power, Exam 2/notes-src/exam2_recap.tex:200",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Steeper, through the same $\\alpha$ at $\\mu_0$",
+       "f": "Correct. Power is $1-\\Phi(z_{1-\\alpha}-\\sqrt n(\\mu-\\mu_0)/\\sigma)$: at $\\mu_0$ the $\\sqrt n$ term is zero, so every $n$ gives exactly $\\alpha$, and above $\\mu_0$ it doubles when $n$ quadruples."
+      },
+      {
+       "t": "Raised everywhere, with $\\beta(\\mu_0)$ above $\\alpha$",
+       "f": "The size is the one thing that does NOT move: the cutoff is re-chosen for the new $n$ so that $\\beta(\\mu_0)=\\alpha$ again. A curve above $\\alpha$ at $\\mu_0$ is a test that spends more than its level. Power is $1-\\Phi(z_{1-\\alpha}-\\sqrt n(\\mu-\\mu_0)/\\sigma)$: at $\\mu_0$ the $\\sqrt n$ term is zero, so every $n$ gives exactly $\\alpha$, and above $\\mu_0$ it doubles when $n$ quadruples."
+      },
+      {
+       "t": "The same curve: $n$ does not enter $\\beta$",
+       "f": "$n$ enters $\\beta$ through the law of $T$: with four times the data its standard error halves, so at every alternative the standardised distance $\\sqrt n\\,|\\theta-\\mu_0|/\\sigma$ doubles. Power is $1-\\Phi(z_{1-\\alpha}-\\sqrt n(\\mu-\\mu_0)/\\sigma)$: at $\\mu_0$ the $\\sqrt n$ term is zero, so every $n$ gives exactly $\\alpha$, and above $\\mu_0$ it doubles when $n$ quadruples."
+      },
+      {
+       "t": "Flatter, through the same $\\alpha$ at $\\mu_0$",
+       "f": "Flatter is what LESS data does. With four times the sample, power at every alternative climbs toward $1$, and the curve only meets the old one at the calibration point. Power is $1-\\Phi(z_{1-\\alpha}-\\sqrt n(\\mu-\\mu_0)/\\sigma)$: at $\\mu_0$ the $\\sqrt n$ term is zero, so every $n$ gives exactly $\\alpha$, and above $\\mu_0$ it doubles when $n$ quadruples."
+      }
+     ],
+     "correct": 0,
+     "ncv": {
+      "dir": "up",
+      "keys": [
+       "steep",
+       "lift",
+       "same",
+       "shallow"
+      ],
+      "param": "\\mu",
+      "t0": "\\mu_0"
+     }
+    },
+    {
+     "id": "nc-zlow",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_n$ iid $N(\\mu,\\sigma^2)$, $\\sigma$ known, testing $H_0:\\mu\\ge\\mu_0$ by rejecting for small $\\bar X$. The dashed curve is this test's power function $\\beta(\\mu)$ at $n=16$, with the cutoff set so $\\beta(\\mu_0)=\\alpha$ and power rising for $\\mu$ below $\\mu_0$. The same test is run at $n=64$, its cutoff re-chosen for level $\\alpha$. Which solid curve is its power function?",
+     "src": "testing/power, Exam 2/notes-src/exam2_recap.tex:200",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Steeper, through the same $\\alpha$ at $\\mu_0$",
+       "f": "Correct. The mirror image: $\\beta(\\mu)=\\Phi(z_\\alpha-\\sqrt n(\\mu-\\mu_0)/\\sigma)$ is $\\alpha$ at $\\mu_0$ for every $n$, and below $\\mu_0$ the $\\sqrt n$ term pushes it toward $1$ twice as fast at $4n$."
+      },
+      {
+       "t": "Raised everywhere, with $\\beta(\\mu_0)$ above $\\alpha$",
+       "f": "The size is the one thing that does NOT move: the cutoff is re-chosen for the new $n$ so that $\\beta(\\mu_0)=\\alpha$ again. A curve above $\\alpha$ at $\\mu_0$ is a test that spends more than its level. The mirror image: $\\beta(\\mu)=\\Phi(z_\\alpha-\\sqrt n(\\mu-\\mu_0)/\\sigma)$ is $\\alpha$ at $\\mu_0$ for every $n$, and below $\\mu_0$ the $\\sqrt n$ term pushes it toward $1$ twice as fast at $4n$."
+      },
+      {
+       "t": "The same curve: $n$ does not enter $\\beta$",
+       "f": "$n$ enters $\\beta$ through the law of $T$: with four times the data its standard error halves, so at every alternative the standardised distance $\\sqrt n\\,|\\theta-\\mu_0|/\\sigma$ doubles. The mirror image: $\\beta(\\mu)=\\Phi(z_\\alpha-\\sqrt n(\\mu-\\mu_0)/\\sigma)$ is $\\alpha$ at $\\mu_0$ for every $n$, and below $\\mu_0$ the $\\sqrt n$ term pushes it toward $1$ twice as fast at $4n$."
+      },
+      {
+       "t": "Flatter, through the same $\\alpha$ at $\\mu_0$",
+       "f": "Flatter is what LESS data does. With four times the sample, power at every alternative climbs toward $1$, and the curve only meets the old one at the calibration point. The mirror image: $\\beta(\\mu)=\\Phi(z_\\alpha-\\sqrt n(\\mu-\\mu_0)/\\sigma)$ is $\\alpha$ at $\\mu_0$ for every $n$, and below $\\mu_0$ the $\\sqrt n$ term pushes it toward $1$ twice as fast at $4n$."
+      }
+     ],
+     "correct": 0,
+     "ncv": {
+      "dir": "down",
+      "keys": [
+       "steep",
+       "lift",
+       "same",
+       "shallow"
+      ],
+      "param": "\\mu",
+      "t0": "\\mu_0"
+     }
+    },
+    {
+     "id": "nc-bin",
+     "kind": "mcq",
+     "stem": "$X\\sim\\text{Binomial}(n,p)$, testing $H_0:p\\le p_0$ by rejecting for large $X$ (randomised at the cutoff). The dashed curve is this test's power function $\\beta(p)$ at $n=25$, with the cutoff set so $\\beta(p_0)=\\alpha$ and power rising for $p$ above $p_0$. The same test is run at $n=100$, its cutoff re-chosen for level $\\alpha$. Which solid curve is its power function?",
+     "src": "testing/size and level, Exam 2/notes-src/exam2_recap.tex:593",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Steeper, through the same $\\alpha$ at $p_0$",
+       "f": "Correct. Randomising at the cutoff makes the size exactly $\\alpha$ at every $n$; the standard error $\\sqrt{p(1-p)/n}$ halves at $4n$, so a fixed gap $p-p_0$ is twice as many standard errors."
+      },
+      {
+       "t": "Raised everywhere, with $\\beta(p_0)$ above $\\alpha$",
+       "f": "The size is the one thing that does NOT move: the cutoff is re-chosen for the new $n$ so that $\\beta(p_0)=\\alpha$ again. A curve above $\\alpha$ at $p_0$ is a test that spends more than its level. Randomising at the cutoff makes the size exactly $\\alpha$ at every $n$; the standard error $\\sqrt{p(1-p)/n}$ halves at $4n$, so a fixed gap $p-p_0$ is twice as many standard errors."
+      },
+      {
+       "t": "The same curve: $n$ does not enter $\\beta$",
+       "f": "$n$ enters $\\beta$ through the law of $T$: with four times the data its standard error halves, so at every alternative the standardised distance $\\sqrt n\\,|\\theta-p_0|/\\sigma$ doubles. Randomising at the cutoff makes the size exactly $\\alpha$ at every $n$; the standard error $\\sqrt{p(1-p)/n}$ halves at $4n$, so a fixed gap $p-p_0$ is twice as many standard errors."
+      },
+      {
+       "t": "Flatter, through the same $\\alpha$ at $p_0$",
+       "f": "Flatter is what LESS data does. With four times the sample, power at every alternative climbs toward $1$, and the curve only meets the old one at the calibration point. Randomising at the cutoff makes the size exactly $\\alpha$ at every $n$; the standard error $\\sqrt{p(1-p)/n}$ halves at $4n$, so a fixed gap $p-p_0$ is twice as many standard errors."
+      }
+     ],
+     "correct": 0,
+     "ncv": {
+      "dir": "up",
+      "keys": [
+       "steep",
+       "lift",
+       "same",
+       "shallow"
+      ],
+      "param": "p",
+      "t0": "p_0"
+     }
+    },
+    {
+     "id": "nc-var",
+     "kind": "mcq",
+     "stem": "$n$ iid $N(\\mu_0,\\sigma^2)$, $\\mu_0$ known, testing $H_0:\\sigma^2\\le\\sigma_0^2$ by rejecting for large $\\sum(X_i-\\mu_0)^2$. The dashed curve is this test's power function $\\beta(\\sigma^2)$ at $n=10$, with the cutoff set so $\\beta(\\sigma_0^2)=\\alpha$ and power rising for $\\sigma^2$ above $\\sigma_0^2$. The same test is run at $n=40$, its cutoff re-chosen for level $\\alpha$. Which solid curve is its power function?",
+     "src": "testing/Karlin-Rubin, Exam 2/notes-src/exam2_recap.tex:200",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Steeper, through the same $\\alpha$ at $\\sigma_0^2$",
+       "f": "Correct. The cutoff is $\\sigma_0^2\\chi^2_{n,1-\\alpha}$, so the size at $\\sigma_0^2$ is $\\alpha$ for every $n$; the chi-square concentrates around its mean as $n$ grows, so any $\\sigma^2>\\sigma_0^2$ clears the cutoff more often."
+      },
+      {
+       "t": "Raised everywhere, with $\\beta(\\sigma_0^2)$ above $\\alpha$",
+       "f": "The size is the one thing that does NOT move: the cutoff is re-chosen for the new $n$ so that $\\beta(\\sigma_0^2)=\\alpha$ again. A curve above $\\alpha$ at $\\sigma_0^2$ is a test that spends more than its level. The cutoff is $\\sigma_0^2\\chi^2_{n,1-\\alpha}$, so the size at $\\sigma_0^2$ is $\\alpha$ for every $n$; the chi-square concentrates around its mean as $n$ grows, so any $\\sigma^2>\\sigma_0^2$ clears the cutoff more often."
+      },
+      {
+       "t": "The same curve: $n$ does not enter $\\beta$",
+       "f": "$n$ enters $\\beta$ through the law of $T$: with four times the data its standard error halves, so at every alternative the standardised distance $\\sqrt n\\,|\\theta-\\sigma_0^2|/\\sigma$ doubles. The cutoff is $\\sigma_0^2\\chi^2_{n,1-\\alpha}$, so the size at $\\sigma_0^2$ is $\\alpha$ for every $n$; the chi-square concentrates around its mean as $n$ grows, so any $\\sigma^2>\\sigma_0^2$ clears the cutoff more often."
+      },
+      {
+       "t": "Flatter, through the same $\\alpha$ at $\\sigma_0^2$",
+       "f": "Flatter is what LESS data does. With four times the sample, power at every alternative climbs toward $1$, and the curve only meets the old one at the calibration point. The cutoff is $\\sigma_0^2\\chi^2_{n,1-\\alpha}$, so the size at $\\sigma_0^2$ is $\\alpha$ for every $n$; the chi-square concentrates around its mean as $n$ grows, so any $\\sigma^2>\\sigma_0^2$ clears the cutoff more often."
+      }
+     ],
+     "correct": 0,
+     "ncv": {
+      "dir": "up",
+      "keys": [
+       "steep",
+       "lift",
+       "same",
+       "shallow"
+      ],
+      "param": "\\sigma^2",
+      "t0": "\\sigma_0^2"
+     }
+    },
+    {
+     "id": "nc-unif",
+     "kind": "mcq",
+     "stem": "$X_1,\\dots,X_n$ iid Uniform$(0,\\theta)$, testing $H_0:\\theta\\ge\\theta_0$ by rejecting when $X_{(n)}\\le c$. The dashed curve is this test's power function $\\beta(\\theta)$ at $n=5$, with the cutoff set so $\\beta(\\theta_0)=\\alpha$ and power rising for $\\theta$ below $\\theta_0$. The same test is run at $n=20$, its cutoff re-chosen for level $\\alpha$. Which solid curve is its power function?",
+     "src": "testing/Karlin-Rubin, Exam 2/notes-src/exam2_recap.tex:194",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "Steeper, through the same $\\alpha$ at $\\theta_0$",
+       "f": "Correct. $c=\\theta_0\\alpha^{1/n}$ makes $\\beta(\\theta_0)=(c/\\theta_0)^n=\\alpha$ for every $n$, and below $\\theta_0$ $\\beta(\\theta)=\\alpha(\\theta_0/\\theta)^n$ -- the exponent is $n$, so quadrupling it raises power toward $1$ far faster."
+      },
+      {
+       "t": "Raised everywhere, with $\\beta(\\theta_0)$ above $\\alpha$",
+       "f": "The size is the one thing that does NOT move: the cutoff is re-chosen for the new $n$ so that $\\beta(\\theta_0)=\\alpha$ again. A curve above $\\alpha$ at $\\theta_0$ is a test that spends more than its level. $c=\\theta_0\\alpha^{1/n}$ makes $\\beta(\\theta_0)=(c/\\theta_0)^n=\\alpha$ for every $n$, and below $\\theta_0$ $\\beta(\\theta)=\\alpha(\\theta_0/\\theta)^n$ -- the exponent is $n$, so quadrupling it raises power toward $1$ far faster."
+      },
+      {
+       "t": "The same curve: $n$ does not enter $\\beta$",
+       "f": "$n$ enters $\\beta$ through the law of $T$: with four times the data its standard error halves, so at every alternative the standardised distance $\\sqrt n\\,|\\theta-\\theta_0|/\\sigma$ doubles. $c=\\theta_0\\alpha^{1/n}$ makes $\\beta(\\theta_0)=(c/\\theta_0)^n=\\alpha$ for every $n$, and below $\\theta_0$ $\\beta(\\theta)=\\alpha(\\theta_0/\\theta)^n$ -- the exponent is $n$, so quadrupling it raises power toward $1$ far faster."
+      },
+      {
+       "t": "Flatter, through the same $\\alpha$ at $\\theta_0$",
+       "f": "Flatter is what LESS data does. With four times the sample, power at every alternative climbs toward $1$, and the curve only meets the old one at the calibration point. $c=\\theta_0\\alpha^{1/n}$ makes $\\beta(\\theta_0)=(c/\\theta_0)^n=\\alpha$ for every $n$, and below $\\theta_0$ $\\beta(\\theta)=\\alpha(\\theta_0/\\theta)^n$ -- the exponent is $n$, so quadrupling it raises power toward $1$ far faster."
+      }
+     ],
+     "correct": 0,
+     "ncv": {
+      "dir": "down",
+      "keys": [
+       "steep",
+       "lift",
+       "same",
+       "shallow"
+      ],
+      "param": "\\theta",
+      "t0": "\\theta_0"
      }
     }
    ],
