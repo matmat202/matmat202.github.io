@@ -13423,6 +13423,30 @@ const EMBEDDED={
          }
         },
         {
+         "say": "What does it buy? Proportional allocation gives $\\frac1n\\sum_h W_hS_h^2$, Neyman gives $(\\sum_h W_hS_h)^2/n$, and their gap is a weighted VARIANCE of the stratum SDs around $\\bar S=\\sum_h W_hS_h$. Here $\\bar S=5$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "proportional: (0.5·2² + 0.5·8²)/50 = 34/50 = 0.68",
+           "Neyman:       (0.5·2 + 0.5·8)²/50  = 25/50 = 0.50",
+           "gap = (1/n) Σₕ Wₕ (Sₕ − S̄)²",
+           "    = (0.5·9 + 0.5·9)/50 = 0.18"
+          ],
+          "caption": "proportional minus Neyman, worked"
+         },
+         "ask": {
+          "q": "If both strata had Sₕ = 5, what would Neyman save over proportional?",
+          "opts": [
+           "nothing: the SDs have no spread, so the two splits coincide",
+           "0.18, the same as here",
+           "half of proportional's variance"
+          ],
+          "correct": 0,
+          "why": "The gap is a variance of the S_h. Equal SDs make every S_h equal S-bar, so the gap is 0 and Neyman's n_h proportional to W_hS_h IS proportional allocation. Neyman pays only when the strata differ in spread."
+         },
+         "steps": 4
+        },
+        {
          "say": "Keep that inequality in view: it is about to do this job twice more. Cramér–Rao is the same argument applied to an estimator and a score, and the most powerful test is the same argument applied to signal and noise."
         }
        ],
