@@ -1645,6 +1645,7 @@ function startE2eTimed(set){
   const min=e2eMinutes(C, set);
   startSession(its, `${m.name} — timed`, m.minutes ? "" : `${its.length} parts on your own clock: ${min} minutes. The source names no time, so this is yours to beat.`, true, "", "", min);
   sess.e2eAll=set; sess.examId=m.xid; sess.e2eMin=min;           // after: startSession builds a fresh sess
+  sess.e2eBefore=Object.fromEntries(ps.map(p=>[p.id, e2eStatus(p)]));   // each problem as it stood BEFORE this sitting
   if(view.name==="session") render();
   return true;
 }
@@ -1658,7 +1659,7 @@ function e2eTimedRows(){
     const its=p.items.filter(q=>sess.items.slice(0, sessN()).some(y=>y.id===q.id));
     const r=its.filter(q=>by[q.id]&&by[q.id].ok).length, ms=its.reduce((t,q)=>t+(by[q.id]&&typeof by[q.id].ms==="number"?by[q.id].ms:0),0);
     const wt=e2eWeight(ps), budget = wt ? (sess.e2eMin||m.minutes)*6e4*wt.w(p)/wt.tot : 0;
-    return {p, k, r, n: its.length, ms, pts: p.pts||0, budget, unit: wt ? wt.unit : ""};
+    return {p, k, r, n: its.length, ms, pts: p.pts||0, budget, unit: wt ? wt.unit : "", before: (sess.e2eBefore||{})[p.id] || null};
   });
 }
 /* BY PARTS WHEN THE SOURCE GIVES NO POINTS (2026-12-29): the practice problems carry no \pts, so the clock
@@ -1675,6 +1676,18 @@ function e2eWeight(sib){
 /* IN THE PAPER'S OWN POINTS (2026-12-29): "16 of 31 parts" is not the number the paper is marked in. The
    app's parts do not map one-to-one onto the source's \pts{} parts (problem 1 has 4 there, 11 here), so a
    problem's points are split EQUALLY over its parts -- an estimate, and the card says so with "about". */
+/* AGAINST HOW IT STOOD BEFORE (2026-12-29): each By problem row also says what the problem's parts did
+   before this sitting -- read from S.items when the sitting STARTED (sess.e2eBefore), so it counts every
+   earlier sitting and practice run, not just the last timed one, and needs no new stored field (sync.py
+   whitelists examHist row fields). A move ("up 2", "down 1", "same") only when every part had been seen
+   before, since an unseen part has no before to compare; otherwise the row names what was unseen. */
+function e2eBeforeText(e){
+  const b=e.before; if(!b || b.n!==e.n) return "";
+  if(!b.seen) return ` · <span id="e2ebefore-${e.k}">first time on it</span>`;
+  const was=b.seen-b.miss, d=e.r-was;
+  const move = b.seen<b.n ? ` (${b.n-b.seen} not seen before)` : d>0 ? ` — <b>up ${d}</b>` : d<0 ? ` — <b>down ${-d}</b>` : " — same";
+  return ` · <span id="e2ebefore-${e.k}">before: ${was} of ${b.n} right${move}</span>`;
+}
 function e2ePtsOf(e){ return e.pts && e.n ? e.pts*e.r/e.n : 0; }
 function e2ePtsText(x){ return (Math.round(x*10)/10).toFixed(1).replace(/\.0$/, ""); }
 function e2eTimedCard(){
@@ -1683,7 +1696,7 @@ function e2eTimedCard(){
   const tot=rows.reduce((t,e)=>t+e.pts,0), got=rows.reduce((t,e)=>t+e2ePtsOf(e),0);
   return `<div class="card" id="e2etimed"><b>By problem</b> <span class="src">${tot?`· time against each problem's share of the paper's ${sess.e2eMin||E2E_SETS[sess.e2eAll].minutes} minutes`:`· time against each problem's share of your ${sess.e2eMin} minutes, split by its parts (the source gives no points, so an estimate)`}</span>
     ${tot?`<p class="src" id="e2epts">In the paper's points: <b>about ${Math.round(got)} of ${tot}</b> — each problem's points split equally over its parts here, so an estimate, not a mark.</p>`:""}
-    <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right${e.pts?` (about ${e2ePtsText(e2ePtsOf(e))} of ${e.pts} points)`:""} · ${esc(fmtDur(e.ms))}${e.budget?` of its ${e.unit==="parts"?"about ":""}${Math.round(e.budget/6e4)} min (${e.unit==="parts"?`${e.p.items.length} parts`:`${e.pts} points`})${e.ms>e.budget?" <b>(over)</b>":""}`:""}</span></li>`).join("")}</ol></div>`;
+    <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right${e.pts?` (about ${e2ePtsText(e2ePtsOf(e))} of ${e.pts} points)`:""} · ${esc(fmtDur(e.ms))}${e.budget?` of its ${e.unit==="parts"?"about ":""}${Math.round(e.budget/6e4)} min (${e.unit==="parts"?`${e.p.items.length} parts`:`${e.pts} points`})${e.ms>e.budget?" <b>(over)</b>":""}`:""}${e2eBeforeText(e)}</span></li>`).join("")}</ol></div>`;
 }
 function e2eWhere(q){
   if(!sess || !sess.e2eAll || !q) return "";
@@ -8037,9 +8050,24 @@ function clockText(ms){
   const t=Math.max(0, Math.ceil(ms/1000));
   return `${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`;
 }
+/* TIME FOR WHAT IS LEFT (2026-12-29): the clock says how long remains, not whether it is enough. Beside it,
+   the time left divided by the questions not yet answered -- "1:28 a part" -- so "am I going too slow?" is
+   one glance, not mental arithmetic under pressure. Marked (the clock's own .low) once it falls below HALF
+   the paper's own average (its minutes over its questions): at that rate the rest cannot be done the way
+   the first part was, and it is time to choose what to leave. Written by tick() like the clock (rule 2). */
+function perqLeft(){ const left=sessN()-sess.i; return left>0 ? {n:left, ms:Math.max(0, msLeft())/left} : null; }
+function perqLow(pl){ if(!sess.perqAvg) sess.perqAvg=(sess.endsAt-sess.startedAt)/Math.max(1, sessN()); return pl.ms < sess.perqAvg/2; }   // the paper's average, fixed at the first read
+function perqText(pl){ return `${clockText(pl.ms)} a ${sess.e2eAll?"part":"question"}`; }
+function perqPill(){
+  if(!sess || !sess.endsAt || !sess.exam || isSecond()) return "";
+  const pl=perqLeft(); if(!pl) return "";
+  return `<span class="pill${perqLow(pl)?" low":""}" id="perq" title="${pl.n} left: the time remaining split evenly over them">${perqText(pl)}</span>`;
+}
 function tick(){
   if(!sess || !sess.endsAt){ stopClock(); return; }
   const left=msLeft();
+  const pq=document.getElementById("perq"), pl=pq && perqLeft();
+  if(pl){ pq.textContent=perqText(pl); pq.classList[perqLow(pl)?"add":"remove"]("low"); }
   const node=document.getElementById("clock");
   if(node){
     node.textContent=clockText(left);
@@ -8423,7 +8451,7 @@ function sessionView(){
     <div class="bar"><span class="pill">${tex(sess.title)}</span>
       <span class="pill">${second?`Second try ${sess.i-nn+1} / ${sess.items.length-nn}`:`${sess.i+1} / ${nn}`}</span>
       ${sess.exam?'<span class="pill">exam mode</span>':""}
-      ${sess.endsAt?`<span class="pill" id="clock">${clockText(msLeft())}</span>`:""}</div>
+      ${sess.endsAt?`<span class="pill" id="clock">${clockText(msLeft())}</span>`:""}${perqPill()}</div>
     <div class="prog"><i style="width:${pct}%"></i></div>
     ${sess.i===0&&sess.idea?`<div class="note">${tex(sess.idea)}</div>`:""}
     ${e2eWhere(q)}
