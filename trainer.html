@@ -1526,8 +1526,24 @@ function ncvBeta(key, dir, x){
   const L = key==="lift" ? Math.log(0.5/0.5) : Math.log(0.2/0.8), k = (dir==="up" ? 1 : -1) * NCV_K[key];
   return 1/(1+Math.exp(-(k*(x-60)+L)));
 }
+/* "lin" mode (courses/stats200_lindens.py): theta runs -1..1 across x 8..112, the tick is theta=0,
+   alpha drawn at 0.2. The keyed curve is the linear-density power function alpha+theta*alpha*(1-alpha);
+   the distractors are the S-curve every other picture draws, flat at alpha, and the line falling. */
+function lndBeta(key, x){
+  const a=0.2, t=(x-60)/52;
+  if(key==="line") return a+t*a*(1-a);
+  if(key==="down") return a-t*a*(1-a);
+  if(key==="flat") return a;
+  return 1/(1+Math.exp(-(6*t+Math.log(a/(1-a)))));
+}
 function ncvSvg(q, n){
   const Z=q.ncv, key=Z.keys[n], Y=b=>(62-52*b).toFixed(1), line=f=>{ const p=[]; for(let x=8; x<=112; x+=2) p.push(x+","+Y(f(x))); return p.join(" "); };
+  if(Z.mode==="lin") return `<svg class="szcurve ncvcurve" viewBox="0 0 120 72" width="120" height="72" aria-hidden="true" data-key="${key}" data-b0="${lndBeta(key, 60).toFixed(3)}" data-b1="${lndBeta(key, 112).toFixed(3)}">
+    <line x1="8" y1="62" x2="112" y2="62" stroke="currentColor" stroke-width="1"/><line x1="60" y1="60" x2="60" y2="66" stroke="currentColor" stroke-width="1.5"/>
+    <text x="4" y="71" font-size="8" fill="currentColor">−1</text><text x="108" y="71" font-size="8" fill="currentColor">1</text>
+    <line x1="8" y1="${Y(0.2)}" x2="112" y2="${Y(0.2)}" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.5"/>
+    <text x="113" y="${(+Y(0.2)+3).toFixed(1)}" font-size="9" fill="currentColor">α</text>
+    <polyline class="ncvnew" points="${line(x=>lndBeta(key, x))}" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`;
   return `<svg class="szcurve ncvcurve" viewBox="0 0 120 72" width="120" height="72" aria-hidden="true" data-key="${key}" data-b0="${ncvBeta(key, Z.dir, 60).toFixed(3)}">
     <line x1="8" y1="62" x2="112" y2="62" stroke="currentColor" stroke-width="1"/><line x1="60" y1="60" x2="60" y2="66" stroke="currentColor" stroke-width="1.5"/>
     <line x1="8" y1="${Y(0.2)}" x2="112" y2="${Y(0.2)}" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.5"/>
@@ -1541,6 +1557,30 @@ function startNcurves(only){
   if(!its.length) return false;
   startSession(its, "More data, same size",
     "The dashed curve is the power function at n. Quadruple the sample and re-choose the cutoff for the same level: which curve is the power function now?", false);
+  if(view.name==="session") render();
+  return true;
+}
+/* PRACTICE EXAM 2, PART BY PART (2026-12-29): C.e2e is a list of the user's own practice-exam problems,
+   each {id, title, src, items} (courses/stats200_lindens.py, stats200_poisglrt.py), every one with an
+   EMPTY solution block in the source. A problem is dealt IN THE EXAM'S ORDER -- a later part uses an
+   earlier one -- so never shuffled, and a retry of its misses keeps that order. The home button starts
+   e2eNext: the first problem with an unseen part, else the first with a part missed last time, else
+   problem 1. MCQ and num items only: the ordinary session path. */
+function e2eProblems(c){ return (c && c.e2e) || []; }
+function lndItems(c){ return e2eProblems(c).flatMap(p=>p.items); }
+function e2eSeen(q){ const it=S.items[q.id]; return !!it && it.seen>0; }
+function lndMissedLast(c){ return lndItems(c).filter(q=>e2eSeen(q) && S.items[q.id].lvl===0); }
+function e2eNext(c){
+  const ps=e2eProblems(c);
+  return ps.find(p=>p.items.some(q=>!e2eSeen(q))) || ps.find(p=>p.items.some(q=>S.items[q.id].lvl===0)) || ps[0] || null;
+}
+function startLindens(only, pid){
+  const p = pid ? e2eProblems(C).find(x=>x.id===pid) : only&&only.length ? e2eProblems(C).find(x=>x.items.some(q=>q.id===only[0].id)) : e2eNext(C);
+  if(!p) return false;
+  const its = only&&only.length ? p.items.filter(q=>only.some(o=>o.id===q.id)) : p.items.slice();
+  if(!its.length) return false;
+  const k=e2eProblems(C).indexOf(p)+1;
+  startSession(its, p.title, `Practice exam 2, problem ${k} of ${e2eProblems(C).length}, every part in the exam's order — a later part may use an earlier one.`, false);
   if(view.name==="session") render();
   return true;
 }
@@ -6558,7 +6598,7 @@ function levelLine(c){
   return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
-  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[], c.bounds||[], c.sizes||[], c.ncurves||[]);
+  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[], c.bounds||[], c.sizes||[], c.ncurves||[], lndItems(c));
 }
 /* PROVENANCE, in the reader's words. "sourced" means every question cites a box in the
    user's own material; "authored" means someone wrote it for practice and the wrong
@@ -6923,8 +6963,9 @@ function home(){
      ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
      ${pivItems(C).length?`<button id="go-piv" title="The pivot and its law are given: put the quantiles in the right ends of the 95% interval">Pivot to interval (${pivItems(C).length})${pivMissedLast(C).length?` · ${pivMissedLast(C).length} missed last time`:""}</button>`:""}
      ${bndItems(C).length?`<button id="go-bnd" title="A one-sided 95% bound: one quantile, alpha NOT halved, and which end it lands in">One end only (${bndItems(C).length})${bndMissedLast(C).length?` · ${bndMissedLast(C).length} missed last time`:""}</button>`:""}
-     ${sizeItems(C).length?`<button id="go-siz" title="The size over a composite null is a supremum: monotone power says which point it sits at">Where the size lives (${sizeItems(C).length})${sizeMissedLast(C).length?` · ${sizeMissedLast(C).length} missed last time`:""}
-     ${ncvItems(C).length?`<button id="go-ncv" title="Quadruple the sample at the same level: which curve is the power function now?">More data, same size (${ncvItems(C).length})${ncvMissedLast(C).length?` · ${ncvMissedLast(C).length} missed last time`:""}</button>`:""}</button>`:""}
+     ${sizeItems(C).length?`<button id="go-siz" title="The size over a composite null is a supremum: monotone power says which point it sits at">Where the size lives (${sizeItems(C).length})${sizeMissedLast(C).length?` · ${sizeMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${ncvItems(C).length?`<button id="go-ncv" title="Quadruple the sample at the same level: which curve is the power function now?">More data, same size (${ncvItems(C).length})${ncvMissedLast(C).length?` · ${ncvMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${e2eProblems(C).length?`<button id="go-lnd" title="Your practice exam 2, one problem at a time, every part in order">Practice exam 2, part by part (${e2eProblems(C).length} problems) · next: ${e2eNext(C).title}${lndMissedLast(C).length?` · ${lndMissedLast(C).length} missed last time`:""}</button>`:""}
      ${backItems(C).length?`<button id="go-back" title="The law is given: pick the design whose sizes produce it">Back to the design (${backItems(C).length})${backMissedLast(C).length?` · ${backMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -7014,6 +7055,7 @@ function home(){
   { const gbd=document.getElementById("go-bnd"); if(gbd) gbd.onclick=()=>startBounds(); }
   { const gsz=document.getElementById("go-siz"); if(gsz) gsz.onclick=()=>startSizes(); }
   { const gnc=document.getElementById("go-ncv"); if(gnc) gnc.onclick=()=>startNcurves(); }
+  { const gld=document.getElementById("go-lnd"); if(gld) gld.onclick=()=>startLindens(); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -33038,6 +33080,677 @@ const EMBEDDED={
       "param": "\\theta",
       "t0": "\\theta_0"
      }
+    }
+   ],
+   "e2e": [
+    {
+     "id": "lindens",
+     "title": "A UMP test for a linear density",
+     "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+     "items": [
+      {
+       "id": "ld-density",
+       "kind": "mcq",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (a): why is $f(x;\\theta)$ a density for every allowed $\\theta$?",
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$\\int_0^1(2x-1)\\,dx=0$, so it integrates to $1$; and $|2x-1|<1$ with $|\\theta|\\le1$ keeps it $\\ge 0$",
+         "f": "Correct. Both halves are needed: the integral is $1$ for EVERY real $\\theta$, so it is the nonnegativity that restricts $\\theta$ to $[-1,1]$ -- at $\\theta=2$, $f(0.1)=1-1.6<0$."
+        },
+        {
+         "t": "It integrates to $1$ for every $\\theta$, and that is all a density needs",
+         "f": "A density must also be nonnegative. The integral is $1$ for $\\theta=5$ too, where $f(0)=-4$: nonnegativity is what limits $\\theta$ to $[-1,1]$."
+        },
+        {
+         "t": "It is nonnegative because $\\theta\\ge0$, and it integrates to $1$",
+         "f": "$\\theta$ ranges over $[-1,1]$, negatives included -- the null is $\\theta\\le0$. Nonnegativity comes from $|\\theta(2x-1)|\\le|2x-1|<1$, not from the sign of $\\theta$."
+        },
+        {
+         "t": "It integrates to $1+\\theta/2$, so it is a density only at $\\theta=0$",
+         "f": "$\\int_0^1(2x-1)\\,dx=[x^2-x]_0^1=0$: the $\\theta$ term integrates to nothing, so the total is $1$ for every $\\theta$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "ld-mlr",
+       "kind": "mcq",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (a): for fixed $\\theta_1>0$, what is $f(x;\\theta_1)/f(x;0)$, and how does it move in $x$?",
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$1+\\theta_1(2x-1)$: its slope in $x$ is $2\\theta_1>0$, so strictly increasing",
+         "f": "Correct. $f(x;0)=1$ is the uniform, so the ratio IS $f(x;\\theta_1)$, a line with slope $2\\theta_1$. Increasing in $x$ is what lets Neyman--Pearson's 'reject for large ratio' become 'reject for large $X$'."
+        },
+        {
+         "t": "$1+\\theta_1(2x-1)$: decreasing for $x<1/2$, where $2x-1<0$",
+         "f": "The SIGN of $2x-1$ is not the slope. Below $1/2$ the ratio is under $1$, but it is still rising: its derivative is $2\\theta_1>0$ everywhere."
+        },
+        {
+         "t": "$\\theta_1(2x-1)$, increasing in $x$",
+         "f": "$f(x;0)=1+0=1$, so the ratio is $f(x;\\theta_1)/1=1+\\theta_1(2x-1)$ -- the $1$ does not cancel. Monotone either way, but the ratio itself is wrong."
+        },
+        {
+         "t": "Constant in $x$, so Neyman--Pearson gives no direction",
+         "f": "Only $\\theta_1=0$ makes it constant. For $\\theta_1>0$ the ratio $1+\\theta_1(2x-1)$ has slope $2\\theta_1$, which is the whole point of part (a)."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "ld-size",
+       "kind": "mcq",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (b): why does this test have size $\\alpha$ for the COMPOSITE null $\\theta\\le0$?",
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$\\beta(\\theta)=\\alpha+\\theta\\alpha(1-\\alpha)$ rises in $\\theta$, so $\\sup_{\\theta\\le0}\\beta(\\theta)=\\beta(0)=\\alpha$",
+         "f": "Correct. Size is the sup over the WHOLE null. $\\beta(0)=P_0(X>1-\\alpha)=\\alpha$ because $f(x;0)$ is uniform, and every $\\theta<0$ rejects less often, so the boundary attains the sup."
+        },
+        {
+         "t": "$P_\\theta(X>1-\\alpha)=\\alpha$ for every $\\theta\\le0$",
+         "f": "Only at $\\theta=0$. $P_\\theta(X>1-\\alpha)=\\alpha+\\theta\\alpha(1-\\alpha)$ is BELOW $\\alpha$ for $\\theta<0$ -- at $\\theta=-1$ it is $\\alpha^2$."
+        },
+        {
+         "t": "The sup over the null is attained at $\\theta=-1$, the null's far end",
+         "f": "At $\\theta=-1$ the rejection rate is $\\alpha^2$, the SMALLEST in the null. $\\beta$ increases in $\\theta$, so the sup sits at the boundary $\\theta=0$."
+        },
+        {
+         "t": "Size is $\\beta(1)$, the rejection rate at the alternative's far end",
+         "f": "$\\beta(1)$ is POWER: $\\theta=1$ is in $H_1$. Size is the worst rejection rate when $H_0$ is true, $\\sup_{\\theta\\le0}\\beta(\\theta)$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "ld-ump",
+       "kind": "mcq",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (b): why is the test UMP of level $\\alpha$?",
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "For every $\\theta_1>0$, NP for $0$ vs $\\theta_1$ rejects for large $X$, the SAME test; it has size $\\alpha$ over $\\theta\\le0$",
+         "f": "Correct. The ratio is increasing in $x$, so the most powerful level-$\\alpha$ test of $0$ vs $\\theta_1$ is $X>1-\\alpha$, whatever $\\theta_1>0$ is. One test, most powerful at every alternative, and level $\\alpha$ for the whole null -- Karlin--Rubin's argument done by hand."
+        },
+        {
+         "t": "Because it is a likelihood ratio test, and LR tests are UMP",
+         "f": "Generalised LR tests need not be UMP; most problems have no UMP test at all. What makes this one UMP is that the NP test does not depend on which $\\theta_1>0$ you aim at."
+        },
+        {
+         "t": "Because Neyman--Pearson applies directly to $\\theta\\le0$ against $\\theta>0$",
+         "f": "NP is about two SIMPLE hypotheses. It is applied to $0$ vs each $\\theta_1$, and the composite step needs two more facts: the test is the same for every $\\theta_1$, and its size over $\\theta\\le0$ is $\\alpha$."
+        },
+        {
+         "t": "Because its power reaches $1$ at $\\theta=1$",
+         "f": "It does not: $\\beta(1)=\\alpha(2-\\alpha)$, under $2\\alpha$. UMP means no level-$\\alpha$ test does better at any alternative, not that power is high."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "ld-curve",
+       "kind": "mcq",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (c): which solid curve is its power function $\\beta(\\theta)$ on $[-1,1]$? The tick is $\\theta=0$; the dashed line is $\\alpha$.",
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "A straight line through $\\alpha$ at $0$, rising",
+         "f": "Correct. $\\beta(\\theta)=\\alpha+\\theta\\alpha(1-\\alpha)$ is LINEAR in $\\theta$, because the density is linear in $\\theta$ and $\\beta$ is its integral over a fixed region."
+        },
+        {
+         "t": "An S-curve through $\\alpha$ at $0$, climbing toward $1$",
+         "f": "Monotone is not S-shaped. The logistic is what a normal-mean test draws; here $\\beta$ integrates a density that is linear in $\\theta$, so $\\beta$ is linear too, and it tops out at $\\alpha(2-\\alpha)$, nowhere near $1$."
+        },
+        {
+         "t": "Flat at $\\alpha$ across $[-1,1]$",
+         "f": "Only $\\theta=0$ gives the uniform. The rejection region $(1-\\alpha,1)$ sits where $2x-1>0$, so a larger $\\theta$ puts more mass there: $\\beta$ has slope $\\alpha(1-\\alpha)>0$."
+        },
+        {
+         "t": "A straight line through $\\alpha$ at $0$, falling",
+         "f": "The test rejects for LARGE $X$, and a larger $\\theta$ tilts the density toward $x=1$: power RISES in $\\theta$. A falling $\\beta$ would make the null the most-rejected side."
+        }
+       ],
+       "correct": 0,
+       "ncv": {
+        "dir": "up",
+        "keys": [
+         "line",
+         "scurve",
+         "flat",
+         "down"
+        ],
+        "param": "\\theta",
+        "t0": "0",
+        "mode": "lin"
+       }
+      },
+      {
+       "id": "ld-bm1",
+       "kind": "num",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (c): at $\\alpha=0.05$, find $\\beta(-1)$.",
+       "answer": 0.0025,
+       "tol": 0.0001,
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "compute",
+       "f": "$\\beta(-1)=\\alpha-\\alpha(1-\\alpha)=\\alpha^2=0.0025$. At the null's far end the test rejects far LESS often than its size: the size is attained only at the boundary $\\theta=0$.",
+       "unit": ""
+      },
+      {
+       "id": "ld-b1",
+       "kind": "num",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (c): at $\\alpha=0.05$, find $\\beta(1)$.",
+       "answer": 0.0975,
+       "tol": 0.0001,
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "compute",
+       "f": "$\\beta(1)=\\alpha+\\alpha(1-\\alpha)=\\alpha(2-\\alpha)=0.0975$. Even at the farthest alternative, one observation buys under twice the size in power -- UMP is a ranking, not a promise of power.",
+       "unit": ""
+      },
+      {
+       "id": "ld-bhalf",
+       "kind": "num",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (c): at $\\alpha=0.1$, find $\\beta(1/2)$.",
+       "answer": 0.145,
+       "tol": 0.0001,
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "compute",
+       "f": "$\\beta(1/2)=0.1+\\tfrac12(0.1)(0.9)=0.145$. The line's slope is $\\alpha(1-\\alpha)=0.09$.",
+       "unit": ""
+      },
+      {
+       "id": "ld-illus",
+       "kind": "mcq",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (c): $\\beta(-1)=\\alpha^2$ and $\\beta(1)=\\alpha(2-\\alpha)$. What do these illustrate?",
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$\\beta<\\alpha$ inside the null and only up to $\\alpha(2-\\alpha)<2\\alpha$ under $H_1$: size lives at the boundary, and one observation gives little power",
+         "f": "Correct. The rejection rate is below $\\alpha$ everywhere in $\\theta<0$ (size is a sup, attained at $0$), and above $\\alpha$ under $H_1$ (unbiased) -- but never even $2\\alpha$, since $n=1$."
+        },
+        {
+         "t": "The test is biased, since $\\beta(-1)<\\alpha$",
+         "f": "Unbiased asks $\\beta\\le\\alpha$ on $H_0$ and $\\beta\\ge\\alpha$ on $H_1$. $\\beta(-1)=\\alpha^2<\\alpha$ is the GOOD side; this test is unbiased."
+        },
+        {
+         "t": "The test is not level $\\alpha$, since $\\beta(1)>\\alpha$",
+         "f": "$\\theta=1$ is an ALTERNATIVE; rejecting more than $\\alpha$ there is power, the point of the test. Level is about $\\sup_{\\theta\\le0}\\beta$, which is $\\alpha$."
+        },
+        {
+         "t": "The UMP test is perfect at the far alternative",
+         "f": "$\\beta(1)=\\alpha(2-\\alpha)$: at $\\alpha=0.05$, under $0.1$. Most of the time it fails to reject even when $\\theta=1$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "ld-pform",
+       "kind": "mcq",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (d): what is the one-sided $p$-value for an observed $X=x_{\\text{obs}}$?",
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$1-x_{\\text{obs}}$, the sup over $\\theta\\le0$ of $P_\\theta(X\\ge x_{\\text{obs}})$, attained at $\\theta=0$",
+         "f": "Correct. $P_\\theta(X\\ge x)=(1-x)+\\theta x(1-x)$ rises in $\\theta$, so over the composite null the sup is at the boundary, where $X$ is uniform: $1-x_{\\text{obs}}$."
+        },
+        {
+         "t": "$(1-x_{\\text{obs}})^2$, at $\\theta=-1$",
+         "f": "That is the INF over the null. A composite-null $p$-value takes the sup -- the most favourable null value for $H_0$ -- which is $\\theta=0$, not $\\theta=-1$."
+        },
+        {
+         "t": "$(1-x_{\\text{obs}})(1+x_{\\text{obs}})$, at $\\theta=1$",
+         "f": "$\\theta=1$ is in $H_1$. The $p$-value is computed under the null, $\\theta\\le0$."
+        },
+        {
+         "t": "$x_{\\text{obs}}$, the probability below the observation",
+         "f": "Large $X$ is the evidence against $H_0$ (the test rejects for $X>1-\\alpha$), so the tail is $P(X\\ge x_{\\text{obs}})$, not $P(X\\le x_{\\text{obs}})$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "ld-p9",
+       "kind": "num",
+       "stem": "$X$ has density $f(x;\\theta)=1+\\theta(2x-1)$ on $0<x<1$, $-1\\le\\theta\\le 1$; test $H_0:\\theta\\le 0$ against $H_1:\\theta>0$, rejecting when $X>1-\\alpha$. Part (d): find the $p$-value when $x_{\\text{obs}}=9/10$.",
+       "answer": 0.1,
+       "tol": 0.0001,
+       "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
+       "tag": "compute",
+       "f": "$\\sup_{\\theta\\le0}P_\\theta(X\\ge 0.9)=P_0(X\\ge0.9)=1-0.9=0.1$: reject at level $\\alpha$ exactly when $\\alpha>0.1$, matching the test $X>1-\\alpha$.",
+       "unit": ""
+      }
+     ]
+    },
+    {
+     "id": "poisglrt",
+     "title": "A Poisson GLRT",
+     "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
+     "items": [
+      {
+       "id": "pg-mle",
+       "kind": "mcq",
+       "stem": "$A_1,\\dots,A_n$ iid Poisson$(\\lambda)$, $B_1,\\dots,B_n$ iid Poisson$(\\mu)$, all independent; $A=\\sum A_i$, $B=\\sum B_i$, $T=A+B$. Test $H_0:\\lambda=\\mu$ against $H_1:\\lambda\\neq\\mu$. Part (a): the unrestricted MLEs, and the restricted MLE under $H_0$?",
+       "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$\\hat\\lambda=A/n$, $\\hat\\mu=B/n$; under $H_0$, $\\hat\\lambda_0=\\hat\\mu_0=T/(2n)$",
+         "f": "Correct. Each Poisson mean is estimated by its own sample mean; under $H_0$ the $2n$ counts share one rate, so its MLE is their grand mean $T/(2n)$."
+        },
+        {
+         "t": "$\\hat\\lambda=A/n$, $\\hat\\mu=B/n$; under $H_0$, $\\hat\\lambda_0=T/n$",
+         "f": "Under $H_0$ there are $2n$ observations with one common rate, and their total is $T$: the MLE is $T/(2n)$. $T/n$ is the rate of the SUM $A_i+B_i$, twice the common $\\lambda$."
+        },
+        {
+         "t": "$\\hat\\lambda=A$, $\\hat\\mu=B$; under $H_0$, $\\hat\\lambda_0=T/2$",
+         "f": "Those are the MLEs of the TOTALS' means, $n\\lambda$ and $n\\mu$. The rate per day divides by $n$."
+        },
+        {
+         "t": "$\\hat\\lambda=A/n$, $\\hat\\mu=B/n$; under $H_0$, $\\hat\\lambda_0=\\sqrt{AB}/n$",
+         "f": "Maximise $T\\log\\lambda-2n\\lambda$: the derivative $T/\\lambda-2n$ vanishes at the ARITHMETIC mean $T/(2n)$, not the geometric one (which is $0$ whenever $B=0$)."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pg-cancel",
+       "kind": "mcq",
+       "stem": "$A_1,\\dots,A_n$ iid Poisson$(\\lambda)$, $B_1,\\dots,B_n$ iid Poisson$(\\mu)$, all independent; $A=\\sum A_i$, $B=\\sum B_i$, $T=A+B$. Test $H_0:\\lambda=\\mu$ against $H_1:\\lambda\\neq\\mu$. Part (b): in $W=-2\\log\\Lambda$, what happens to the $e^{-n\\lambda}e^{-n\\mu}$ factors?",
+       "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "They cancel: both fits have total rate $n(\\hat\\lambda+\\hat\\mu)=T=2n\\cdot T/(2n)$, leaving $2[A\\log\\frac{2A}{T}+B\\log\\frac{2B}{T}]$",
+         "f": "Correct. The unrestricted exponent is $-(A+B)$ and the restricted one is $-2n\\cdot\\frac{T}{2n}=-T$: equal, so only the $\\lambda^{A}\\mu^{B}$ parts survive, and the factorials cancel too."
+        },
+        {
+         "t": "They leave a term $2(A-B)$ in $W$",
+         "f": "Unrestricted: $e^{-n(A/n+B/n)}=e^{-T}$. Restricted: $e^{-2n\\cdot T/(2n)}=e^{-T}$. Same exponent, so nothing is left over."
+        },
+        {
+         "t": "They make $W$ depend on $n$, so $W$ needs $n$ to compute",
+         "f": "$n$ enters only through $\\hat\\lambda=A/n$ etc., and in the ratio $\\hat\\lambda/\\hat\\lambda_0=2A/T$ it cancels. $W$ is a function of $A$ and $B$ alone."
+        },
+        {
+         "t": "They are dropped because Poisson counts are approximately normal",
+         "f": "Nothing is approximated in (b): the cancellation is exact algebra. The normal/chi-square approximation is part (d), and it is the step that fails here."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pg-w4",
+       "kind": "num",
+       "stem": "$A_1,\\dots,A_n$ iid Poisson$(\\lambda)$, $B_1,\\dots,B_n$ iid Poisson$(\\mu)$, all independent; $A=\\sum A_i$, $B=\\sum B_i$, $T=A+B$. Test $H_0:\\lambda=\\mu$ against $H_1:\\lambda\\neq\\mu$. Observed $A=4$, $B=0$. Compute $W$ (use $0\\log0=0$; 3 dp).",
+       "answer": 5.545,
+       "tol": 0.01,
+       "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
+       "tag": "compute",
+       "f": "$T=4$: $W=2[4\\log\\frac{8}{4}+0]=8\\log2\\approx5.545$. Above $\\chi^2_{1,0.95}=3.84$.",
+       "unit": ""
+      },
+      {
+       "id": "pg-cond",
+       "kind": "mcq",
+       "stem": "$A_1,\\dots,A_n$ iid Poisson$(\\lambda)$, $B_1,\\dots,B_n$ iid Poisson$(\\mu)$, all independent; $A=\\sum A_i$, $B=\\sum B_i$, $T=A+B$. Test $H_0:\\lambda=\\mu$ against $H_1:\\lambda\\neq\\mu$. Part (c): under $H_0$ with common rate $\\lambda$, why is $A\\mid T=t\\sim$ Binomial$(t,1/2)$?",
+       "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$P(A=a,B=t-a)/P(T=t)$ with $A,B\\sim$ Poisson$(n\\lambda)$ and $T\\sim$ Poisson$(2n\\lambda)$ is $\\frac{t!}{a!(t-a)!}2^{-t}$: $\\lambda$ cancels",
+         "f": "Correct. $\\frac{e^{-n\\lambda}(n\\lambda)^a}{a!}\\frac{e^{-n\\lambda}(n\\lambda)^{t-a}}{(t-a)!}/\\frac{e^{-2n\\lambda}(2n\\lambda)^t}{t!}=\\frac{t!}{a!(t-a)!}(\\tfrac12)^t$. That $\\lambda$ cancels is what makes the conditional test EXACT."
+        },
+        {
+         "t": "Because $E[A]=E[B]$, so $A$ is half of $T$",
+         "f": "Equal means give $E[A\\mid T]=T/2$, a mean, not a law. The binomial comes from dividing the joint Poisson pmf by $T$'s Poisson pmf."
+        },
+        {
+         "t": "By the central limit theorem, as $n\\to\\infty$",
+         "f": "It is exact for every $n$ and $t$ -- no limit. Conditioning on $T$ removes the unknown $\\lambda$, which is the whole appeal over the chi-square approximation."
+        },
+        {
+         "t": "$A\\mid T=t\\sim$ Poisson$(t/2)$, which is close to Binomial$(t,1/2)$",
+         "f": "Given $T=t$, $A$ cannot exceed $t$; a Poisson can. The conditional law is exactly Binomial$(t,1/2)$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pg-pexact",
+       "kind": "num",
+       "stem": "$A_1,\\dots,A_n$ iid Poisson$(\\lambda)$, $B_1,\\dots,B_n$ iid Poisson$(\\mu)$, all independent; $A=\\sum A_i$, $B=\\sum B_i$, $T=A+B$. Test $H_0:\\lambda=\\mu$ against $H_1:\\lambda\\neq\\mu$. Part (c): with $A=4$, $B=0$, the exact two-sided conditional $p$-value, outcomes equally far from $T/2$ equally extreme?",
+       "answer": 0.125,
+       "tol": 0.0005,
+       "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
+       "tag": "compute",
+       "f": "$A\\mid T=4\\sim$ Binomial$(4,\\tfrac12)$; as far from $2$ as $4$ is: $A=4$ and $A=0$. $p=\\tfrac1{16}+\\tfrac1{16}=0.125$.",
+       "unit": ""
+      },
+      {
+       "id": "pg-compare",
+       "kind": "mcq",
+       "stem": "$A_1,\\dots,A_n$ iid Poisson$(\\lambda)$, $B_1,\\dots,B_n$ iid Poisson$(\\mu)$, all independent; $A=\\sum A_i$, $B=\\sum B_i$, $T=A+B$. Test $H_0:\\lambda=\\mu$ against $H_1:\\lambda\\neq\\mu$. Part (d): $A=4$, $B=0$; $W=8\\log2\\approx5.55$, $\\chi^2_{1,0.95}=3.84$, exact $p=0.125$. At level $0.05$?",
+       "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "The chi-square approximation rejects, the exact test does not: $T=4$ is far too few counts for $W\\approx\\chi^2_1$",
+         "f": "Correct. $W\\to\\chi^2_1$ needs large counts ($n\\lambda_0\\to\\infty$); with $T=4$ the null law of $W$ is a handful of discrete atoms, and the chi-square tail ($\\approx0.019$) badly understates the exact $0.125$."
+        },
+        {
+         "t": "Both reject: $W>3.84$ and the exact test agrees",
+         "f": "The exact $p$-value is $0.125>0.05$, so the exact test does NOT reject. Only the approximation does."
+        },
+        {
+         "t": "Neither rejects: $W<3.84$",
+         "f": "$8\\log2=8(0.693)=5.545$, which exceeds $3.84$. The approximation rejects; it is the exact test that does not."
+        },
+        {
+         "t": "The exact test does not, and it is the one to distrust: conditioning on $T$ throws information away",
+         "f": "$T$ is ancillary-like for the comparison: conditioning removes the nuisance $\\lambda$ and leaves an EXACT null law. The approximation is the unreliable one at $T=4$."
+        }
+       ],
+       "correct": 0
+      }
+     ]
+    },
+    {
+     "id": "pairpool",
+     "title": "Paired versus pooled t",
+     "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+     "items": [
+      {
+       "id": "pp-var",
+       "kind": "mcq",
+       "stem": "Five people measured before ($X_i$) and after ($Y_i$), $D_i=Y_i-X_i$; pairs iid bivariate normal, $\\text{Var}X_i=\\text{Var}Y_i=\\sigma^2$, $\\text{Corr}(X_i,Y_i)=\\rho$. Observed $\\bar x=4$, $\\bar y=6$, $s_X^2=s_Y^2=4$, $s_{XY}=3$. Test $H_0:\\mu_Y-\\mu_X=0$, two-sided. Part (a): $\\text{Var}[\\bar D]$, against $\\text{Var}[\\bar Y-\\bar X]$ for two independent samples of five?",
+       "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$2\\sigma^2(1-\\rho)/5$, against $2\\sigma^2/5$: pairing wins exactly when $\\rho>0$",
+         "f": "Correct. $\\text{Var}D_i=\\sigma^2+\\sigma^2-2\\rho\\sigma^2$, divided by $n=5$. Independent samples have no covariance to subtract, so $2\\sigma^2/5$."
+        },
+        {
+         "t": "$2\\sigma^2(1+\\rho)/5$, against $2\\sigma^2/5$",
+         "f": "$\\text{Var}(Y-X)=\\text{Var}Y+\\text{Var}X-2\\text{Cov}$: the covariance is SUBTRACTED for a difference. $+2\\rho\\sigma^2$ is the variance of a sum."
+        },
+        {
+         "t": "$\\sigma^2(1-\\rho)/5$, against $\\sigma^2/5$",
+         "f": "A difference carries BOTH variances: $\\text{Var}D_i=2\\sigma^2(1-\\rho)$, not $\\sigma^2(1-\\rho)$."
+        },
+        {
+         "t": "$2\\sigma^2/5$ either way: pairing changes the test, not the variance",
+         "f": "Pairing changes the variance -- that is its whole point. The $-2\\rho\\sigma^2$ term removes the between-person variation both measurements share."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pp-sd2",
+       "kind": "num",
+       "stem": "Five people measured before ($X_i$) and after ($Y_i$), $D_i=Y_i-X_i$; pairs iid bivariate normal, $\\text{Var}X_i=\\text{Var}Y_i=\\sigma^2$, $\\text{Corr}(X_i,Y_i)=\\rho$. Observed $\\bar x=4$, $\\bar y=6$, $s_X^2=s_Y^2=4$, $s_{XY}=3$. Test $H_0:\\mu_Y-\\mu_X=0$, two-sided. Part (b): compute $s_D^2$.",
+       "answer": 2,
+       "tol": 0.001,
+       "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+       "tag": "compute",
+       "f": "$s_D^2=s_X^2+s_Y^2-2s_{XY}=4+4-6=2$. The covariance is what makes it far smaller than $8$.",
+       "unit": ""
+      },
+      {
+       "id": "pp-tpair",
+       "kind": "num",
+       "stem": "Five people measured before ($X_i$) and after ($Y_i$), $D_i=Y_i-X_i$; pairs iid bivariate normal, $\\text{Var}X_i=\\text{Var}Y_i=\\sigma^2$, $\\text{Corr}(X_i,Y_i)=\\rho$. Observed $\\bar x=4$, $\\bar y=6$, $s_X^2=s_Y^2=4$, $s_{XY}=3$. Test $H_0:\\mu_Y-\\mu_X=0$, two-sided. Part (b): the paired $t$-statistic (3 dp)?",
+       "answer": 3.162,
+       "tol": 0.005,
+       "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+       "tag": "compute",
+       "f": "$\\bar d=2$, $t=\\bar d/(s_D/\\sqrt5)=2/\\sqrt{2/5}=\\sqrt{10}\\approx3.162$, above $t_{4,0.975}=2.776$: reject.",
+       "unit": ""
+      },
+      {
+       "id": "pp-null",
+       "kind": "mcq",
+       "stem": "Five people measured before ($X_i$) and after ($Y_i$), $D_i=Y_i-X_i$; pairs iid bivariate normal, $\\text{Var}X_i=\\text{Var}Y_i=\\sigma^2$, $\\text{Corr}(X_i,Y_i)=\\rho$. Observed $\\bar x=4$, $\\bar y=6$, $s_X^2=s_Y^2=4$, $s_{XY}=3$. Test $H_0:\\mu_Y-\\mu_X=0$, two-sided. Part (b): the paired $t$-statistic's exact null distribution?",
+       "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$t_4$",
+         "f": "Correct. The paired test is a one-sample $t$ on the five $D_i$, iid normal: $n-1=4$ df."
+        },
+        {
+         "t": "$t_8$",
+         "f": "$t_8$ is the POOLED two-sample df, $5+5-2$. The paired test has five differences, so $5-1=4$."
+        },
+        {
+         "t": "$t_9$",
+         "f": "$9=10-1$ counts all ten measurements as one sample. There are five independent differences."
+        },
+        {
+         "t": "$N(0,1)$",
+         "f": "With $\\sigma^2$ estimated by $s_D^2$ the exact law is $t$, and at $n=5$ its tails are far heavier than the normal's."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pp-tpool",
+       "kind": "num",
+       "stem": "Five people measured before ($X_i$) and after ($Y_i$), $D_i=Y_i-X_i$; pairs iid bivariate normal, $\\text{Var}X_i=\\text{Var}Y_i=\\sigma^2$, $\\text{Corr}(X_i,Y_i)=\\rho$. Observed $\\bar x=4$, $\\bar y=6$, $s_X^2=s_Y^2=4$, $s_{XY}=3$. Test $H_0:\\mu_Y-\\mu_X=0$, two-sided. Part (c): treating them as two independent samples, the pooled $t$-statistic (3 dp)?",
+       "answer": 1.581,
+       "tol": 0.005,
+       "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+       "tag": "compute",
+       "f": "$s_p^2=(4\\cdot4+4\\cdot4)/8=4$, $t=2/\\sqrt{4(1/5+1/5)}=\\sqrt{5/2}\\approx1.581$, under $t_{8,0.975}=2.306$: does not reject.",
+       "unit": ""
+      },
+      {
+       "id": "pp-compare",
+       "kind": "mcq",
+       "stem": "Five people measured before ($X_i$) and after ($Y_i$), $D_i=Y_i-X_i$; pairs iid bivariate normal, $\\text{Var}X_i=\\text{Var}Y_i=\\sigma^2$, $\\text{Corr}(X_i,Y_i)=\\rho$. Observed $\\bar x=4$, $\\bar y=6$, $s_X^2=s_Y^2=4$, $s_{XY}=3$. Test $H_0:\\mu_Y-\\mu_X=0$, two-sided. Part (c): paired $t=3.16$ on $t_4$, pooled $t=1.58$ on $t_8$. Which is right, and why?",
+       "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Paired: the pooled test assumes independent samples, ignores $s_{XY}=3>0$, and so overstates the standard error",
+         "f": "Correct. The same people are measured twice, so $X_i$ and $Y_i$ are positively correlated; the pooled standard error $\\sqrt{8/5}$ uses $\\text{Var}X+\\text{Var}Y$ with no $-2\\text{Cov}$, against the paired $\\sqrt{2/5}$."
+        },
+        {
+         "t": "Pooled: it has more degrees of freedom, so it is more powerful",
+         "f": "More df only helps a VALID test. The pooled test's independence assumption is false here, and its standard error is twice the right one."
+        },
+        {
+         "t": "Both are valid; they just disagree at this level",
+         "f": "Only one model fits the design: the pairs are dependent, so the pooled $t$ does not have a $t_8$ null law."
+        },
+        {
+         "t": "Neither: with $n=5$ only a rank test is valid",
+         "f": "The pairs are given as bivariate normal, so the differences are exactly normal and the paired $t$ is exact at any $n$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pp-cilo",
+       "kind": "num",
+       "stem": "Five people measured before ($X_i$) and after ($Y_i$), $D_i=Y_i-X_i$; pairs iid bivariate normal, $\\text{Var}X_i=\\text{Var}Y_i=\\sigma^2$, $\\text{Corr}(X_i,Y_i)=\\rho$. Observed $\\bar x=4$, $\\bar y=6$, $s_X^2=s_Y^2=4$, $s_{XY}=3$. Test $H_0:\\mu_Y-\\mu_X=0$, two-sided. Part (d): the LOWER end of the paired 95% interval for $\\mu_Y-\\mu_X$ ($t_{4,0.975}=2.776$; 3 dp)?",
+       "answer": 0.244,
+       "tol": 0.005,
+       "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
+       "tag": "compute",
+       "f": "$2\\pm2.776\\sqrt{2/5}=2\\pm1.756$, so $(0.244,\\,3.756)$. It excludes $0$, exactly as the level-$0.05$ paired test rejects: the interval is the set of $\\mu_0$ the test would not reject.",
+       "unit": ""
+      }
+     ]
+    },
+    {
+     "id": "ranksum",
+     "title": "An exact rank-sum test",
+     "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+     "items": [
+      {
+       "id": "rs-uw",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1,X_2$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks, $U$ is the number of pairs $(i,j)$ with $X_i>Y_j$. Test $H_0:F_X=F_Y$ against $X$ tending to be larger. Part (a): why is $U=W-3$?",
+       "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "An $X$'s rank is $1+$(Ys below it)$+$(Xs below it); summed over both $X$s the X-below counts give $0+1$, so $W=U+3$",
+         "f": "Correct. $W=(1+1)+U+(0+1)=U+3$: each $X$ contributes $1$, the Ys below the two $X$s add up to $U$, and only the larger $X$ has an $X$ below it. Check: ranks $\\{1,2\\}$ give $W=3$, $U=0$."
+        },
+        {
+         "t": "Because $W$ ranges over $3..9$ and $U$ over $0..6$, so they differ by $3$",
+         "f": "Matching RANGES does not make two statistics differ by a constant -- $9-W$ has the same range shift. The identity comes from counting what each $X$'s rank is made of."
+        },
+        {
+         "t": "Because $3$ is the number of $Y$s",
+         "f": "The $3$ is $1+2$, the smallest possible $X$ rank sum, which is $m(m+1)/2$ with $m=2$ $X$s. With three $X$s and three $Y$s it would be $6$."
+        },
+        {
+         "t": "It holds only on average: $E[U]=E[W]-3$",
+         "f": "It is an exact identity for every sample, not an expectation: each $X$'s rank is $1$ plus everything below it."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "rs-unif",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1,X_2$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks, $U$ is the number of pairs $(i,j)$ with $X_i>Y_j$. Test $H_0:F_X=F_Y$ against $X$ tending to be larger. Part (b): why is the set of $X$ ranks uniform over the $10$ possible pairs under $H_0$?",
+       "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Under $H_0$ the five values are iid continuous, so all $5!$ orderings are equally likely; each rank pair gets $2!\\,3!$ of them",
+         "f": "Correct. Exchangeability: $120$ orderings, $12$ per pair of $X$ ranks, so each of the $10$ pairs has probability $1/10$ -- whatever the common $F$ is."
+        },
+        {
+         "t": "Because the ranks are uniform on $1..5$, independently for each $X$",
+         "f": "The two $X$ ranks cannot coincide, so they are NOT independent; it is the PAIR that is uniform over the $10$ subsets."
+        },
+        {
+         "t": "Because $F_X=F_Y$ is a normal distribution",
+         "f": "No shape is assumed: any continuous common $F$ makes the observations exchangeable. That is why the test is distribution-free."
+        },
+        {
+         "t": "By the central limit theorem applied to $W$",
+         "f": "The law is exact for every sample size; the CLT only gives the normal approximation for LARGE samples."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "rs-p1",
+       "kind": "num",
+       "stem": "Independent samples $X_1,X_2$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks, $U$ is the number of pairs $(i,j)$ with $X_i>Y_j$. Test $H_0:F_X=F_Y$ against $X$ tending to be larger. Part (b): observed $X$ ranks $4$ and $5$. The exact one-sided $p$-value?",
+       "answer": 0.1,
+       "tol": 0.001,
+       "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+       "tag": "compute",
+       "f": "$W=9$, the largest possible; only $\\{4,5\\}$ attains it, so $p=P(W\\ge9)=1/10$.",
+       "unit": ""
+      },
+      {
+       "id": "rs-p2",
+       "kind": "num",
+       "stem": "Independent samples $X_1,X_2$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks, $U$ is the number of pairs $(i,j)$ with $X_i>Y_j$. Test $H_0:F_X=F_Y$ against $X$ tending to be larger. Part (b): observed $X$ ranks $4$ and $5$. The exact two-sided $p$-value, equally extreme tails?",
+       "answer": 0.2,
+       "tol": 0.001,
+       "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+       "tag": "compute",
+       "f": "Equally extreme at the bottom is $W=3$, ranks $\\{1,2\\}$: $p=2/10=0.2$.",
+       "unit": ""
+      },
+      {
+       "id": "rs-min",
+       "kind": "num",
+       "stem": "Independent samples $X_1,X_2$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks, $U$ is the number of pairs $(i,j)$ with $X_i>Y_j$. Test $H_0:F_X=F_Y$ against $X$ tending to be larger. Part (c): the smallest attainable positive level of a nonrandomized upper-tail rank-sum test?",
+       "answer": 0.1,
+       "tol": 0.001,
+       "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+       "tag": "compute",
+       "f": "The smallest nonempty upper rejection region is $\\{W=9\\}$, probability $1/10$. Nothing between $0$ and $0.1$ is attainable without randomising.",
+       "unit": ""
+      },
+      {
+       "id": "rs-rand",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1,X_2$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks, $U$ is the number of pairs $(i,j)$ with $X_i>Y_j$. Test $H_0:F_X=F_Y$ against $X$ tending to be larger. Part (c): a test of size EXACTLY $0.05$, randomising at the most extreme rank sum?",
+       "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Reject with probability $1/2$ when $W=9$, never otherwise",
+         "f": "Correct. $P_0(W=9)\\cdot\\tfrac12=\\tfrac1{10}\\cdot\\tfrac12=0.05$."
+        },
+        {
+         "t": "Reject when $W\\ge8$",
+         "f": "$W\\ge8$ is $\\{3,5\\},\\{4,5\\}$: size $2/10=0.2$, four times too big -- and still nonrandomized."
+        },
+        {
+         "t": "Reject with probability $0.05$ when $W=9$",
+         "f": "That gives size $0.1\\times0.05=0.005$. The randomisation probability is $\\alpha/P_0(W=9)=0.5$."
+        },
+        {
+         "t": "Impossible: rank tests cannot have size $0.05$ here",
+         "f": "Nonrandomized ones cannot; randomising at the boundary atom fills the gap exactly."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "rs-perm",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1,X_2$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks, $U$ is the number of pairs $(i,j)$ with $X_i>Y_j$. Test $H_0:F_X=F_Y$ against $X$ tending to be larger. Part (d): instead, two of five subjects were assigned to treatment uniformly at random. Under the sharp null, why is the same test exact, and must outcomes be normal?",
+       "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "The five outcomes are fixed; only the assignment is random, uniform over the same $10$ subsets. No normality needed",
+         "f": "Correct. The randomisation itself supplies the null law: each of the $10$ treated pairs is equally likely by design, so the rank sum has exactly the distribution in (b), whatever the outcomes look like."
+        },
+        {
+         "t": "It is exact only if the outcomes are normal",
+         "f": "Nothing about the outcomes' distribution is used: under the sharp null they are constants. The probability comes from the coin the experimenter flipped."
+        },
+        {
+         "t": "It is exact only if the five subjects are a random sample from a population",
+         "f": "That is the POPULATION model of (b). The randomisation model needs only random assignment, and its inference is about these five subjects."
+        },
+        {
+         "t": "It is approximate: the null law of $W$ follows from the CLT",
+         "f": "With $10$ equally likely assignments the law is enumerated exactly; no limit theorem is involved."
+        }
+       ],
+       "correct": 0
+      }
+     ]
     }
    ],
    "item_count": 213,
