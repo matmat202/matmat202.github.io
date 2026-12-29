@@ -336,6 +336,7 @@ input[type=text].exprin{width:calc(100% - 96px);max-width:420px}
 .tch{display:none;margin:8px 0 0;font:12px var(--fm);color:var(--ink-3)}
 @media (pointer:coarse){.tch{display:block}}
 .tk-miss{font-weight:600}.tk-ok{opacity:.75}#bytask .revisit{list-style:none;padding-left:0}
+#e2eset .e2e-cur{border-left:3px solid var(--accent,currentColor);padding-left:6px;margin-left:-9px}
 .revisit{margin:6px 0 0;padding-left:18px}.revisit li{margin:4px 0}.revisit .link{text-align:left}
 .calnum{font-family:var(--fm);font-size:30px;font-weight:600;letter-spacing:-.5px;
   margin:2px 0 2px;font-variant-numeric:tabular-nums}
@@ -1581,8 +1582,8 @@ function e2eNext(c, set){
   return ps.find(p=>p.items.some(q=>!e2eSeen(q))) || ps.find(p=>p.items.some(q=>S.items[q.id].lvl===0)) || ps[0] || null;
 }
 function e2eButton(c, set){
-  const ps=e2eProblems(c, set), m=E2E_SETS[set], ms=lndMissedLast(c, set).length;
-  return ps.length ? `<button id="${m.btn}" title="${m.tip}">${m.name}, part by part (${ps.length} problems) · next: ${e2eNext(c, set).title}${ms?` · ${ms} missed last time`:""}</button>` : "";
+  const ps=e2eProblems(c, set), m=E2E_SETS[set], ms=lndMissedLast(c, set).length, held=ps.filter(p=>e2eStatus(p).held).length;
+  return ps.length ? `<button id="${m.btn}" title="${m.tip}">${m.name}, part by part (${ps.length} problems) · next: ${e2eNext(c, set).title}${ms?` · ${ms} missed last time`:""}${held?` · ${held} of ${ps.length} held`:""}</button>` : "";
 }
 function startLindens(only, pid, set){
   const all=e2eProblems(C);
@@ -1594,6 +1595,41 @@ function startLindens(only, pid, set){
   startSession(its, p.title, `${E2E_SETS[e2eSet(p)].name}, problem ${k} of ${sib.length}, every part in the source's order — a later part may use an earlier one.`, false);
   if(view.name==="session") render();
   return true;
+}
+/* WHERE YOU ARE IN THE SET (2026-12-29): a sitting made only of one practice problem's parts (the
+   problem itself, or a retry of its misses) ends with the whole set on one card -- every problem in the
+   source's order with what its parts did LAST time (all right / k missed / k not seen / not started),
+   the one just done marked, each row reopening its problem, and a primary "Next problem" button: the
+   next problem in the source's order, else the set's e2eNext while any part is unseen or missed, else
+   none and the card says the set is held. Status is read from S.items, so it counts every sitting,
+   not just this one. Never in an exam. */
+function e2eOfSess(){
+  if(!sess || sess.exam || !sess.items || !sess.items.length) return null;
+  return e2eProblems(C).find(p=>sess.items.every(q=>p.items.some(x=>x.id===q.id))) || null;
+}
+function e2eStatus(p){
+  const n=p.items.length, seen=p.items.filter(e2eSeen), miss=seen.filter(q=>S.items[q.id].lvl===0).length;
+  return {n, seen: seen.length, miss, held: seen.length===n && !miss};
+}
+function e2eStatusText(st){
+  if(!st.seen) return "not started";
+  if(st.held) return `all ${st.n} parts right last time`;
+  return [st.miss?`${st.miss} of ${st.n} missed last time`:"", st.seen<st.n?`${st.n-st.seen} not seen`:""].filter(Boolean).join(" · ");
+}
+function e2eAfter(p){
+  const sib=e2eProblems(C, e2eSet(p)), k=sib.indexOf(p);
+  if(k>=0 && k<sib.length-1) return sib[k+1];
+  const nx=e2eNext(C, e2eSet(p));
+  return nx && nx!==p && !e2eStatus(nx).held ? nx : null;
+}
+function e2eSetCard(){
+  const p=e2eOfSess();
+  if(!p) return "";
+  const set=e2eSet(p), sib=e2eProblems(C, set), sts=sib.map(e2eStatus), held=sts.filter(x=>x.held).length, nx=e2eAfter(p);
+  return `<div class="card" id="e2eset"><b>${esc(E2E_SETS[set].name)}</b> <span class="src">· problem ${sib.indexOf(p)+1} of ${sib.length} · ${
+      held===sib.length ? `every part of all ${sib.length} problems right last time` : `${held} of ${sib.length} problems with every part right last time`}</span>
+    <ol class="revisit">${sib.map((x,k)=>`<li class="${sts[k].held?"tk-ok":sts[k].seen?"tk-miss":""}${x===p?" e2e-cur":""}"><button class="link" data-e2p="${esc(x.id)}">${tex(x.title)}</button> <span class="src">· ${esc(e2eStatusText(sts[k]))}${x===p?" · just done":""}</span></li>`).join("")}</ol>
+    ${nx?`<div class="rowbtns"><button class="primary" id="e2enext">Next problem: ${tex(nx.title)}</button></div>`:""}</div>`;
 }
 function sizRecord(){
   if(!sess.sizv || sess.sizv.banked) return;
@@ -9917,6 +9953,7 @@ function resultsView(){
    ${kindExamLine()}
    ${pacingCard()}
    ${taskCard()}
+   ${e2eSetCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
        e.n>1?` <span class="src">· ${e.n} misses</span>`:""}${sess.cross?` <span class="src">· ${esc(e.course)}</span>`:""}</li>`).join("")}</ul></div>`:""}
@@ -9942,6 +9979,9 @@ function resultsView(){
   const dm=document.getElementById("drillmiss");
   if(dm){ const ms=drillItems(), t=sess.title, tail=examMisses().length ? "the ones you missed" : "the ones you did not reach";
           dm.onclick=()=>{ stopClock(); startSession(ms, `${t} — ${tail}`, "", false, "", ""); }; }
+  { const en=document.getElementById("e2enext"), p=e2eOfSess(), nx=p&&e2eAfter(p);
+    if(en && nx) en.onclick=()=>{ stopClock(); startLindens(null, nx.id); }; }
+  el.querySelectorAll("button[data-e2p]").forEach(b=>b.onclick=()=>{ stopClock(); startLindens(null, b.dataset.e2p); });
   const chw=document.getElementById("choosehow");
   if(chw && sess.choose) chw.onclick=()=>{ view={name:"choosehow", miss: chooseMissIds()}; render(); };
   /* REDO THIS PAIR: the two questions of one broken pair, swap first, still side by side. */
