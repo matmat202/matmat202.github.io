@@ -1288,13 +1288,137 @@ function sizeDeal(c){
   const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
   return [0,1,2].flatMap(t=>shuffle(sizeItems(c).filter(q=>tier(q)===t)));
 }
-function startSizes(only){
+function startSizes(ver, only){
   const its=only&&only.length ? shuffle(only) : sizeDeal(C);
   if(!its.length) return false;
-  startSession(its, "Where the size lives",
-    "The null is a SET, so the size is a supremum over it. Monotone power collapses that to one point — which one depends on the null's shape AND the tail the test rejects in.", false);
+  const v = ver==="a"||ver==="b" ? ver : sizVer();
+  setSizVer(v);
+  startSession(its, v==="b" ? "Where the size lives — build it" : "Where the size lives",
+    v==="b" ? "Build the size in two steps: first which way the power function moves in the parameter, then which edge of the null set its supremum sits at."
+            : "The null is a SET, so the size is a supremum over it. Monotone power collapses that to one point — which one depends on the null's shape AND the tail the test rejects in.", false);
+  sess.sizv = {ver: v, banked: false};
   if(view.name==="session") render();
   return true;
+}
+/* VERSION B, "build it" (2026-12-29): two steps instead of four options -- the power function's
+   DIRECTION in the parameter, then WHICH EDGE of the null set its supremum sits at. That splits the
+   rule into its two halves, so a learner who reads the direction right and the null's shape wrong
+   is told which half slipped. szVerdict and szBuildVerdict port sverdict() and bsverdict() from
+   courses/stats200_size.py; test/size_test.mjs holds them to Python on ok AND text for all four
+   builds of every shipped item and every (null shape, tail). */
+const SIZKEY="trainer.sizver", SIZSTATS="trainer.sizstats";
+function sizVer(){ try{ return localStorage.getItem(SIZKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
+function setSizVer(v){ try{ if(v==="b") localStorage.setItem(SIZKEY,"b"); else localStorage.removeItem(SIZKEY); }catch(e){} }
+function sizBuildNow(q){
+  return !!(sess && sess.sizv && sess.sizv.ver==="b" && q && q.kind==="mcq" && q.siz && sizeItems(C).some(x=>x.id===q.id));
+}
+const szDir=tl=> tl==="large" ? "up" : "down";
+const szWhere=(n, tl)=> (n==="le")===(tl==="large") ? "boundary" : "far";
+const szWhereFor=(n, d)=> (n==="le")===(d==="up") ? "boundary" : "far";
+const szFar=(n, lo, hi)=> n==="le" ? lo : hi;
+const szNull=(n, pm, t0)=> n==="le" ? "H_0:"+pm+"\\le "+t0 : "H_0:"+pm+"\\ge "+t0;
+const szRise=(d, pm)=> d==="up" ? "rise with $"+pm+"$" : "fall as $"+pm+"$ rises";
+function szVerdict(n, tl, pick, pm, t0, lo, hi){
+  const want=szWhere(n, tl), rise=szRise(szDir(tl), pm), edge=szFar(n, lo, hi);
+  if(pick===want) return [true, ""];
+  if(pick==="alt"){
+    const rel = n==="le" ? "\\le" : "\\ge";
+    return [false, "The size is a supremum over the NULL, $\\{"+pm+"\\;:\\;"+pm+rel+" "+t0+"\\}$, and that "
+                 + "value is in the alternative. Power there is power, not size."];
+  }
+  if(pick==="data") return [false, "The size is a property of the TEST, fixed before any data: it is "
+                 + "$\\sup\\beta("+pm+")$ over the null. The observed $T$ and the MLE do not enter it."];
+  if(pick==="boundary") return [false, "Not here. Rejecting for "+tl+" $T$ makes $\\beta$ "+rise+", so across "
+                 + "$"+szNull(n, pm, t0)+"$ the boundary $"+pm+"="+t0+"$ is $\\beta$'s "
+                 + "MINIMUM, not its supremum. The size is taken at $"+pm+"="+edge+"$ instead, and this "
+                 + "test is therefore not level $\\alpha$ at all -- it is the wrong tail for this null."];
+  return [false, "Not here. Rejecting for "+tl+" $T$ makes $\\beta$ "+rise+", so across "
+                 + "$"+szNull(n, pm, t0)+"$ it is largest AT the boundary: "
+                 + "$\\sup\\beta=\\beta("+t0+")$. $"+pm+"="+edge+"$ is where this test has the LEAST power."];
+}
+function szBuildVerdict(n, tl, d, w, pm, t0, lo, hi){
+  const td=szDir(tl), want=szWhere(n, tl);
+  if(d===td && w===want) return [true, ""];
+  const bits=[];
+  if(d!==td) bits.push("With MLR in $T$ a larger $"+pm+"$ pushes $T$ up, so a test that rejects for "+tl+" $T$ rejects "
+                 + (td==="up"?"MORE":"LESS")+" often as $"+pm+"$ rises: $\\beta$ must "+szRise(td, pm)+".");
+  if(w!==want){
+    if(d!==td && w===szWhereFor(n, d)) bits.push("Your edge does follow from the direction you picked, so the direction is the whole slip.");
+    bits.push(szVerdict(n, tl, w, pm, t0, lo, hi)[1]);
+  } else {
+    const other=szWhereFor(n, d), edge = other==="boundary" ? t0 : szFar(n, lo, hi);
+    bits.push("The edge is right, but not by that route: a $\\beta$ that did "+szRise(d, pm)+" would put "
+                 + "the supremum at $"+pm+"="+edge+"$.");
+  }
+  return [false, bits.join(" ")];
+}
+function szSee(Z, d, w){
+  const sup="\\sup_{"+szNull(Z.null, Z.param, Z.t0).slice(4)+"}\\beta("+Z.param+")";
+  if(!w) return "$\\text{size}="+sup+"=\\ ?$";
+  return "$\\text{size}="+sup+"=\\beta("+(w==="boundary" ? Z.t0 : szFar(Z.null, Z.lo, Z.hi))+")$";
+}
+function sizHtml(q){
+  const Z=q.siz, pick=sess.sizPick && sess.sizPick.i===sess.i ? sess.sizPick : {d: null, w: null};
+  const btn=(attr, val, on, label)=>`<button type="button" class="opt pivq${on?" picked":""}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
+  const dirRow=`<div class="pivrow" role="group" aria-label="which way the power function moves"><span class="src">As ${tex("$"+Z.param+"$")} rises, ${tex("$\\beta$")}</span> ${
+    btn("d", "up", pick.d==="up", "rises")} ${btn("d", "down", pick.d==="down", "falls")}</div>`;
+  const whRow=`<div class="pivrow" role="group" aria-label="where the supremum sits"><span class="src">Over the null its supremum sits at</span> ${
+    btn("w", "boundary", pick.w==="boundary", tex("$"+Z.param+"="+Z.t0+"$")+", the boundary")} ${
+    btn("w", "far", pick.w==="far", tex("$"+Z.param+"="+szFar(Z.null, Z.lo, Z.hi)+"$")+", the far edge")}</div>`;
+  return `<div id="sizbox"><p class="src">Build where the size of this test is attained.</p>
+    ${dirRow}${whRow}
+    <p id="sizsee" aria-live="polite">${tex(szSee(Z, pick.d, pick.w))}</p>
+    <div class="rowbtns"><button class="primary" id="sizgo">Check</button></div></div>`;
+}
+function wireSiz(q){
+  if(!sess.sizPick || sess.sizPick.i!==sess.i) sess.sizPick={i: sess.i, d: null, w: null};
+  const see=document.getElementById("sizsee"), go=document.getElementById("sizgo"), Z=q.siz;
+  const check=()=>{ if(sess.sizDone===sess.i) return;
+    const k=sess.sizPick;
+    if(k.d===null || k.w===null){ see.innerHTML=`<b>Not built yet:</b> choose ${k.d===null?"which way the power function moves":"where its supremum sits"}.`; return; }
+    const [ok]=szBuildVerdict(Z.null, Z.tail, k.d, k.w, Z.param, Z.t0, Z.lo, Z.hi);
+    sess.sizBuilt={i: sess.i, d: k.d, w: k.w};
+    sess.sizDone=sess.i;
+    el.querySelectorAll("#sizbox button").forEach(x=>x.disabled=true);
+    answer(q, ok ? q.correct : -1); };
+  el.querySelectorAll("#sizbox .pivq").forEach(b=>b.onclick=()=>{
+    if(sess.sizDone===sess.i) return;
+    const isD=b.dataset.d!==undefined;
+    if(isD) sess.sizPick.d=b.dataset.d; else sess.sizPick.w=b.dataset.w;
+    el.querySelectorAll(`#sizbox .pivq[data-${isD?"d":"w"}]`).forEach(x=>{ const on=x===b; x.classList.toggle("picked", on); x.setAttribute("aria-pressed", String(on)); });
+    see.innerHTML=tex(szSee(Z, sess.sizPick.d, sess.sizPick.w)); });
+  if(go){ go.onclick=check; }
+  const box=document.getElementById("sizbox");
+  if(box) box.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.id!=="sizgo"){ e.preventDefault(); e.stopPropagation(); check(); } });
+}
+function sizFb(q, a, rec){
+  const right=q.options[q.correct], Z=q.siz;
+  if(!rec || a>=0) return right.f;
+  const [, why]=szBuildVerdict(Z.null, Z.tail, rec.d, rec.w, Z.param, Z.t0, Z.lo, Z.hi);
+  return `You built: $\\beta$ ${rec.d==="up"?"rises":"falls"}, supremum ${rec.w==="boundary"?"at the boundary":"at the far edge"}. ${why} ${String(right.f).replace(/^Correct\.\s*/, "")} The size is attained ${String(right.t).replace(/^At/, "at")}.`;
+}
+function sizRecord(){
+  if(!sess.sizv || sess.sizv.banked) return;
+  sess.sizv.banked=true;
+  const first=sess.answers.slice(0, sessN()), n=first.length;
+  if(!n) return;
+  let all={}; try{ all=JSON.parse(localStorage.getItem(SIZSTATS)||"{}")||{}; }catch(e){}
+  const c=all[C.id]=all[C.id]||{}, v=c[sess.sizv.ver]=c[sess.sizv.ver]||{d:0, r:0, n:0};
+  v.d++; v.r+=first.filter(x=>x.ok).length; v.n+=n;
+  try{ localStorage.setItem(SIZSTATS, JSON.stringify(all)); }catch(e){}
+}
+function sizStats(){ try{ const o=JSON.parse(localStorage.getItem(SIZSTATS)||"{}"); return o && typeof o==="object" ? (o[C.id]||{}) : {}; }catch(e){ return {}; } }
+function sizCard(){
+  if(!sess.sizv || sess.exam) return "";
+  sizRecord();
+  const c=sizStats(), part=(v, name)=>{ const x=c[v]; return x && x.n ? `${name}: ${Math.round(100*x.r/x.n)}% over ${x.d} drill${x.d===1?"":"s"}` : `${name}: not tried yet`; };
+  const first=sess.answers.slice(0, sessN());
+  const built=first.filter(x=>!x.ok && x.builtSize), dirs=built.filter(x=>x.builtSize.d!==szDir(x.q.siz.tail)).length,
+        edges=built.filter(x=>x.builtSize.d===szDir(x.q.siz.tail)).length;
+  return `<div class="card" id="sizab"><b>Two ways to find where the size lives</b>
+    <p class="src" id="sizabread">${part("a", "Places shown")} · ${part("b", "Built")}</p>
+    ${built.length?`<p class="src" id="sizslips">This drill's slips: ${dirs} with the power function's direction wrong, ${edges} with the direction right and the edge wrong.</p>`:""}
+    <div class="rowbtns"><button id="sizswap">${sess.sizv.ver==="b" ? "Try it with the places shown" : "Try building it"}</button></div></div>`;
 }
 function startNulls(ver, only){
   const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
@@ -5967,7 +6091,7 @@ function setCover(on){
   render();
 }
 function coveredNow(q){
-  if(typedNow(q) || backTypedNow(q) || pivBuildNow(q) || bndBuildNow(q)) return false;
+  if(typedNow(q) || backTypedNow(q) || pivBuildNow(q) || bndBuildNow(q) || sizBuildNow(q)) return false;
   return !!(q && q.kind==="mcq" && sess && !sess.exam && coverOn() && sess.shownAt!==sess.i);
 }
 function coverRow(){
@@ -7829,6 +7953,8 @@ function answerSecond(q,a){
     f=pivFb(q, a, sess.pivBuilt && sess.pivBuilt.i===sess.i ? sess.pivBuilt : null);
   } else if(bndBuildNow(q)){
     f=bndFb(q, a, sess.bndBuilt && sess.bndBuilt.i===sess.i ? sess.bndBuilt : null);
+  } else if(sizBuildNow(q)){
+    f=sizFb(q, a, sess.sizBuilt && sess.sizBuilt.i===sess.i ? sess.sizBuilt : null);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
@@ -7870,6 +7996,8 @@ function sessionView(){
     body=pivHtml(q);
   } else if(bndBuildNow(q)){
     body=bndHtml(q);
+  } else if(sizBuildNow(q)){
+    body=sizHtml(q);
   } else if(q.kind==="mcq"){
     const st=struckNow();
     body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`; }).join("");
@@ -7904,7 +8032,7 @@ function sessionView(){
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${stemHtml(q)}</div>
       ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${unitSaidLine(q)}${body}
       ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:backTypedNow(q)?`<p class="kbd" id="kbdhint">Keys: Enter moves to the next box, then checks</p>`:pivBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 place the lower end's quantile, 5–8 the upper's, Enter to check</p>`:bndBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–2 choose the end, 3–6 the quantile, Enter to check</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
-      ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!pivBuildNow(q)&&!bndBuildNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
+      ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!pivBuildNow(q)&&!bndBuildNow(q)&&!sizBuildNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -7925,7 +8053,8 @@ function sessionView(){
   if(backTypedNow(q)) wireBack(q);
   if(pivBuildNow(q)) wirePiv(q);
   if(bndBuildNow(q)) wireBnd(q);
-  if(q.kind==="mcq"&&!pivBuildNow(q)&&!bndBuildNow(q)) el.querySelectorAll(".opt[data-n]").forEach(b=>{
+  if(sizBuildNow(q)) wireSiz(q);
+  if(q.kind==="mcq"&&!pivBuildNow(q)&&!bndBuildNow(q)&&!sizBuildNow(q)) el.querySelectorAll(".opt[data-n]").forEach(b=>{
     b.onclick=()=>{ if(b.__held){ b.__held=false; return; } answer(q,+b.dataset.n); };
     b.addEventListener("contextmenu",e=>{ e.preventDefault(); strikeToggle(+b.dataset.n); });
     /* A long press, for touch screens that send no contextmenu (iOS). Android sends BOTH,
@@ -8025,6 +8154,11 @@ function sessionKey(ev){
   const bq=el.querySelectorAll("#bndbox .pivq");
   if(bq.length){ if(/^[1-6]$/.test(ev.key) && bq[+ev.key-1] && !bq[+ev.key-1].disabled){ ev.preventDefault(); bq[+ev.key-1].click(); }
     else if(ev.key==="Enter"){ const g=document.getElementById("bndgo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
+    return; }
+  /* and for where the size lives: 1-2 the direction, 3-4 the edge */
+  const zq=el.querySelectorAll("#sizbox .pivq");
+  if(zq.length){ if(/^[1-4]$/.test(ev.key) && zq[+ev.key-1] && !zq[+ev.key-1].disabled){ ev.preventDefault(); zq[+ev.key-1].click(); }
+    else if(ev.key==="Enter"){ const g=document.getElementById("sizgo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
     return; }
   const lf=el.querySelectorAll("#lawfam .lawf");
   if(lf.length){ if(/^[1-9]$/.test(ev.key) && lf[+ev.key-1] && !lf[+ev.key-1].disabled){ ev.preventDefault(); lf[+ev.key-1].click(); }
@@ -8373,6 +8507,7 @@ function answer(q,a){
   if(backTypedNow(q) && sess.backTyped && sess.backTyped.i===sess.i) entry.typedDesign={args: sess.backTyped.args, law: sess.backTyped.law};
   if(pivBuildNow(q) && sess.pivBuilt && sess.pivBuilt.i===sess.i) entry.built={lo: sess.pivBuilt.lo, hi: sess.pivBuilt.hi};
   if(bndBuildNow(q) && sess.bndBuilt && sess.bndBuilt.i===sess.i) entry.builtBound={side: sess.bndBuilt.side, p: sess.bndBuilt.p};
+  if(sizBuildNow(q) && sess.sizBuilt && sess.sizBuilt.i===sess.i) entry.builtSize={d: sess.sizBuilt.d, w: sess.sizBuilt.w};
   entry.why = sess.whyAt===sess.i ? (sess.whyText||"") : null;     // session only, never S
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
@@ -8458,6 +8593,8 @@ function answer(q,a){
     f=pivFb(q, a, entry.built);
   } else if(bndBuildNow(q)){
     f=bndFb(q, a, entry.builtBound);
+  } else if(sizBuildNow(q)){
+    f=sizFb(q, a, entry.builtSize);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{
@@ -9566,7 +9703,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${backCard()}${pivCard()}${bndCard()}${pairsHeldCard()}
+   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${backCard()}${pivCard()}${bndCard()}${sizCard()}${pairsHeldCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
@@ -9615,6 +9752,8 @@ function resultsView(){
   if(psw && sess.pivv){ const v=sess.pivv.ver==="b"?"a":"b"; psw.onclick=()=>{ stopClock(); startPivots(v); }; }
   const bndsw=document.getElementById("bndswap");
   if(bndsw && sess.bndv){ const v=sess.bndv.ver==="b"?"a":"b"; bndsw.onclick=()=>{ stopClock(); startBounds(v); }; }
+  const sizsw=document.getElementById("sizswap");
+  if(sizsw && sess.sizv){ const v=sess.sizv.ver==="b"?"a":"b"; sizsw.onclick=()=>{ stopClock(); startSizes(v); }; }
   const bog=document.getElementById("backoffgo");
   if(bog && sess.backv){ const its=backOffList().map(o=>o.q); bog.onclick=()=>{ stopClock(); startBacks("b", its); }; }
   const ofg=document.getElementById("offgo");
