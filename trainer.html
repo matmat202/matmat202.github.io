@@ -2277,7 +2277,10 @@ function recallMark(lid, had){
   if(!had) saidSet(lkey, false, "recall"); else if(saidMissed(lkey) || saidDue(lkey)) saidHad(lkey, "recall");
   if(u.lessons.every(l => typeof view.marks[l.id] === "boolean")){
     const miss = u.lessons.filter(l => view.marks[l.id] === false).map(l => l.id);
-    (S.recall = S.recall || {})[recallKey(C, u)] = {ts: Date.now(), k: u.lessons.length - miss.length, n: u.lessons.length, miss};
+    /* `twice`: the misses that were ALSO missed last time (view.prev, the snapshot), stored
+       only when there are some, so the home card can say what a blank page keeps showing. */
+    const twice = view.prev ? miss.filter(id => view.prev.miss.includes(id)) : [];
+    (S.recall = S.recall || {})[recallKey(C, u)] = Object.assign({ts: Date.now(), k: u.lessons.length - miss.length, n: u.lessons.length, miss}, twice.length ? {twice} : {});
     save(); if(typeof syncSoon === "function") syncSoon();
   }
   render();
@@ -2321,7 +2324,10 @@ function recallDrill(miss){ const d = miss.filter(l => !recallRecognised(l)); re
 function recallAgo(ts){ return agoText(ts).replace(/^practised /, ""); }
 function recallLine(c, u){
   const r = recallLast(c, u);
-  return r ? `<p class="src recall-last">Written from memory: ${r.k} of ${r.n} key ideas · ${esc(recallAgo(r.ts))}</p>` : "";
+  if(!r) return "";
+  /* Missed twice running: only ids still in this record's misses AND still lessons of the unit. */
+  const tw = Array.isArray(r.twice) && Array.isArray(r.miss) ? u.lessons.filter(l => r.twice.includes(l.id) && r.miss.includes(l.id)) : [];
+  return `<p class="src recall-last">Written from memory: ${r.k} of ${r.n} key ideas · ${esc(recallAgo(r.ts))}${tw.length ? ` · <b class="rc-tw">${tw.length} missed twice running</b>` : ""}</p>`;
 }
 function recallView(){
   const u = recallUnit();
