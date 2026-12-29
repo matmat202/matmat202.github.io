@@ -6992,6 +6992,45 @@ function examForecastLine(c){
     f.lapse ? `; ${f.lapse} of the ${f.held} item${f.held === 1 ? "" : "s"} you hold would lapse to nothing` : `; all ${f.held} item${f.held === 1 ? "" : "s"} you hold still count`}.${
     f.worst ? ` Losing most: ${tex(f.worst.u.name)} (&minus;${f.worst.pts} points). <button class="link" id="go-fcast">Practise it</button>` : ""}</div>`;
 }
+/* WHAT THIS SESSION DID TO EXAM MORNING. The forecast above says where the course stands
+   on exam morning if nothing more is answered; the results screen is the one moment the
+   learner HAS just answered more, and it said nothing about that line. examMorning()
+   snapshots every unit item's strength AT exam morning (07:00 on the date); startSession
+   takes one, resultsView takes another at the SAME instant `at`, and the difference is the
+   session's effect in the app's own model -- no learning rate guessed, the same
+   assumption the forecast already makes. Rescued = would have lapsed to nothing, now
+   still counts; dropped = counted, now lapses (a miss sends an item back to the bottom of
+   its ladder). The points are the difference of the two ROUNDED percentages, so they
+   always agree with the two numbers printed beside them. Silent when nothing moved, with
+   no future date, and on a cross-course session (C is not the only course touched). */
+function examMorning(c, at){
+  if(at === undefined){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(examDate(c.id) || "");
+    if(!m) return null;
+    at = new Date(+m[1], +m[2]-1, +m[3], 7).getTime();
+  }
+  if(at <= Date.now()) return null;
+  const s = {};
+  for(const u of c.units) for(const l of u.lessons) for(const q of l.items) s[q.id] = strength(q.id, at);
+  return {c: c.id, at, s};
+}
+function examDeltaLine(){
+  const f0 = sess && sess.fc0;
+  if(!f0 || sess.cross || !C || C.id !== f0.c) return "";
+  const f1 = examMorning(C, f0.at); if(!f1) return "";
+  const ids = Object.keys(f0.s); if(!ids.length) return "";
+  const mean = f => ids.reduce((a, id) => a + (f.s[id] || 0), 0) / ids.length;
+  const a = Math.round(mean(f0) * 100), b = Math.round(mean(f1) * 100);
+  const up = ids.filter(id => !f0.s[id] && f1.s[id] > 0).length;
+  const down = ids.filter(id => f0.s[id] > 0 && !f1.s[id]).length;
+  if(a === b && !up && !down) return "";
+  const pl = n => `${n} question${n === 1 ? "" : "s"}`;
+  const d = b - a, pts = d === 0 ? "no change in points" : `${d > 0 ? "+" : "&minus;"}${Math.abs(d)} point${Math.abs(d) === 1 ? "" : "s"}`;
+  const parts = [];
+  if(up) parts.push(`${pl(up)} that would have lapsed by then now still count${up === 1 ? "s" : ""}`);
+  if(down) parts.push(`${pl(down)} that counted now lapse${down === 1 ? "s" : ""} (a miss starts its ladder over)`);
+  return `<p class="src" id="fcdelta">Exam morning, with no more practice after this: mastery <b>${a}% &rarr; ${b}%</b> (${pts})${parts.length ? ". " + parts.join("; ") : ""}.</p>`;
+}
 /* ACROSS COURSES. The anchor is per course, so a learner revising two exams saw neither
    from the other's page -- the date that should reorder their week was one click and one
    remembered course away. These read the SAME examDaysOff() the anchor reads, by id,
@@ -8480,7 +8519,8 @@ function startSession(items, title, idea, examMode, readText, key, minutes, teac
            abandons the sitting, which is the right outcome for a measurement. */
         endsAt: examMode && minutes ? Date.now()+minutes*6e4 : 0,
         startedAt: Date.now(), expired:false, lvlStart: C ? levelOf(C).n : 0,
-        dayNew: !S.days.includes(new Date().toISOString().slice(0,10))};
+        dayNew: !S.days.includes(new Date().toISOString().slice(0,10)),
+        fc0: C ? examMorning(C) : null};
   /* TWO VERSIONS OF ONE LESSON. A lesson may ship a second deck arguing the same result a
      different way, for the user to judge between. `sess.teach` stays THE ACTIVE DECK, so
      every reader of it below is unchanged and cannot forget which version is showing; the
@@ -10370,6 +10410,7 @@ function resultsView(){
      ${streakPill()}</div>
    ${sec.length?`<p class="src" id="secondtally">Second try: ${secR} of ${sec.length} right${secR<sec.length?" — the rest come back soonest":""}. Not scored; the first answers are what was scheduled.</p>`:""}
    ${sess.cross?`<p class="src" id="crosstally">By course: ${esc(crossTally())}</p>${namedTally()?`<p class="src" id="namedtally">${esc(namedTally())}</p>`:""}`:levelChange()}
+   ${examDeltaLine()}
    ${sess.exam&&sess.expired?`<div class="note"><b>Time.</b> The ${unreached} question${
        unreached===1?"":"s"} you did not reach ${unreached===1?"is":"are"} left ungraded and
        unscheduled — not reaching one is not the same as getting it wrong, so nothing has
