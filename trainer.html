@@ -7595,12 +7595,18 @@ function missWords(t){
     for(const w of findNorm(m).replace(/[^a-z ]/g, " ").split(" ")) if(w && !MISS_TEX.has(w)) out.add("$" + w);
   return out;
 }
-function missSlide(c, q, a){
+function missSlide(c, q, a, other){
   if(!c || !q) return null;
   let u = null, l = null;
   for(const uu of c.units) for(const ll of uu.lessons) if(!l && (ll.items || []).some(x => x.id === q.id)){ u = uu; l = ll; }
   if(!l) return null;
-  const deck = lessonDeckFor(c, u, l) || [];
+  /* `other`: score the version the reader is NOT reading instead (revisitList's second
+     link). Null for a lesson that ships one deck -- there is no other way in. */
+  let deck = lessonDeckFor(c, u, l) || [];
+  if(other){
+    if(!(l.alt && l.alt.deck && l.alt.deck.length && l.teach && l.teach.length)) return null;
+    deck = deck === l.alt.deck ? l.teach : l.alt.deck;
+  }
   if(!deck.length) return null;
   const why = q.kind === "mcq" ? ((q.options || [])[a] || {}).f : q.kind === "num" || q.kind === "expr" ? q.f : q.note;
   /* The feedback's words count double: the stem is shared by every option, the feedback
@@ -9217,6 +9223,16 @@ function answer(q,a){
     ? `<span class="plab">You said:</span> <span class="pwas">${pred==="sure"?"I can do this":"Not sure"}</span>`
     : `<span class="plab">No prediction on this one.</span>`;
   const miss = ok ? null : missSlide(C, q, a);
+  /* THE OTHER WAY IN, AT THE MISS (2026-12-29) -- only while that version is UNREAD. The
+     results screen offers the other deck on every revisit row; here, mid-session, a second
+     link on every miss is clutter, so it appears only when the reader has met the point one
+     way alone. Same scorer (missSlide's other-deck mode), same opener (missOpen). */
+  const missB = miss ? missSlide(C, q, a, true) : null;
+  if(missB){
+    const L = lessonForKey(C, `${C.id}:${missB.u}:${missB.l}`);
+    missB.vname = ((L && L.l.alt && L.l.alt.names) || [])[missB.ver === "b" ? 1 : 0] || "version " + missB.ver.toUpperCase();
+  }
+  const missAlt = missB && !deckSeen(`${C.id}:${missB.u}:${missB.l}`, missB.ver) ? missB : null;
   const extra = ok ? null : extraItem(q);
   /* THE CASE THE POST-ANSWER TOGGLE CANNOT SEE. Said plainly, and only when it happened. */
   const cocky = pred==="sure" && !ok
@@ -9228,7 +9244,7 @@ function answer(q,a){
      ${sess.cross&&sess.from[q.id]?`<div class="fromline" id="fromline">From <b>${tex(sess.from[q.id].where)}</b>${namedLine(entry)}</div>`:""}
      ${pairSideHtml(q)}${returnLine(q.id)}
      <div class="src">source: ${esc(q.src)}</div>
-     ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button></p>`:""}
+     ${miss?`<p class="missread"><button class="link" id="missread">Re-read: slide ${miss.s+1} of ${tex(miss.name)}</button>${missAlt?`<br><span class="src">or, not read yet: <button class="link" id="missalt">${tex(missAlt.vname)} (slide ${missAlt.s+1})</button></span>`:""}</p>`:""}
      ${extra?`<p class="missread"><button class="link" id="extraq">Try another from ${tex(extra.l.name)}</button></p>`:""}
      <div class="rowbtns"><button class="primary" id="nextq">Continue</button>
        ${ok?guessBtn(entry,"guessq"):""}</div>
@@ -9240,6 +9256,8 @@ function answer(q,a){
   wireReport(q.id); wireNote(q.id);
   const mr=document.getElementById("missread");
   if(mr&&miss) mr.onclick=()=>missOpen(miss);
+  const ma=document.getElementById("missalt");
+  if(ma&&missAlt) ma.onclick=()=>missOpen(missAlt);
   const ex=document.getElementById("extraq");
   if(ex&&extra) ex.onclick=()=>{ if(addExtra(q)) next(); };
   document.getElementById("nextq").onclick=next;
@@ -9875,6 +9893,18 @@ function revisitList(answers){
     const k = `${c.id}:${h.u}:${h.l}:${h.ver}:${h.s}`;
     if(seen.has(k)){ seen.get(k).n++; continue; }
     const e = {c: c.id, course: c.course, h, n: 1};
+    /* THE SAME POINT, THE OTHER WAY IN (2026-12-29). A miss after reading one version says
+       that version did not land; the lesson's other deck makes the same point by a different
+       route, and until now the results screen only ever pointed back into the deck that just
+       failed. `alt` is the best slide of the OTHER deck for the same miss, plus whether that
+       deck has been read at all (an unread one is the stronger suggestion). */
+    const o = missSlide(c, x.q, x.a, true);
+    if(o){
+      const L = lessonForKey(c, `${c.id}:${o.u}:${o.l}`);
+      o.vname = ((L && L.l.alt && L.l.alt.names) || [])[o.ver === "b" ? 1 : 0] || "version " + o.ver.toUpperCase();
+      o.unread = !deckSeen(`${c.id}:${o.u}:${o.l}`, o.ver);
+      e.alt = o;
+    }
     seen.set(k, e); out.push(e);
   }
   return out;
@@ -10341,7 +10371,8 @@ function resultsView(){
    ${e2eSetCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
-       e.n>1?` <span class="src">· ${e.n} misses</span>`:""}${sess.cross?` <span class="src">· ${esc(e.course)}</span>`:""}</li>`).join("")}</ul></div>`:""}
+       e.n>1?` <span class="src">· ${e.n} misses</span>`:""}${sess.cross?` <span class="src">· ${esc(e.course)}</span>`:""}${
+       e.alt?`<br><span class="src rv-alt"><button class="link" data-rva="${k}">Same point, ${tex(e.alt.vname)} (slide ${e.alt.s+1})</button>${e.alt.unread?" · not read yet":""}</span>`:""}</li>`).join("")}</ul></div>`:""}
    ${(sess.exam?sess.answers:wrong).map((x,k)=>`
      <div class="card">
        <div class="stem" style="font-size:15px">${stemHtml(x.q)}</div>
@@ -10414,6 +10445,11 @@ function resultsView(){
     const e=revisit[+b.dataset.rv]; stopClock();
     if(e.c!==C.id) setCourse(DATA.courses.find(c=>c.id===e.c));
     sess=null; findOpen(e.h);
+  });
+  el.querySelectorAll("button[data-rva]").forEach(b=>b.onclick=()=>{
+    const e=revisit[+b.dataset.rva]; stopClock();
+    if(e.c!==C.id) setCourse(DATA.courses.find(c=>c.id===e.c));
+    sess=null; findOpen(e.alt);
   });
 }
 
