@@ -1657,9 +1657,20 @@ function e2eTimedRows(){
   return ps.map((p,k)=>{
     const its=p.items.filter(q=>sess.items.slice(0, sessN()).some(y=>y.id===q.id));
     const r=its.filter(q=>by[q.id]&&by[q.id].ok).length, ms=its.reduce((t,q)=>t+(by[q.id]&&typeof by[q.id].ms==="number"?by[q.id].ms:0),0);
-    const budget = tot && p.pts ? (sess.e2eMin||m.minutes)*6e4*p.pts/tot : 0;
-    return {p, k, r, n: its.length, ms, pts: p.pts||0, budget};
+    const wt=e2eWeight(ps), budget = wt ? (sess.e2eMin||m.minutes)*6e4*wt.w(p)/wt.tot : 0;
+    return {p, k, r, n: its.length, ms, pts: p.pts||0, budget, unit: wt ? wt.unit : ""};
   });
+}
+/* BY PARTS WHEN THE SOURCE GIVES NO POINTS (2026-12-29): the practice problems carry no \pts, so the clock
+   the user picked used to stand whole -- no share per problem after, no pace line during. Their clock is
+   now split by each problem's PART COUNT instead: an estimate (a part is not a fixed amount of work), and
+   every line that uses it says "by parts" and "about". A set whose problems ALL carry points keeps points;
+   a set with a mix falls back to parts rather than give a pointless problem a zero share. */
+function e2eWeight(sib){
+  if(!sib.length) return null;
+  if(sib.every(p=>p.pts)) return {unit:"points", w:p=>p.pts, tot: sib.reduce((t,p)=>t+p.pts,0)};
+  const tot=sib.reduce((t,p)=>t+p.items.length,0);
+  return tot ? {unit:"parts", w:p=>p.items.length, tot} : null;
 }
 /* IN THE PAPER'S OWN POINTS (2026-12-29): "16 of 31 parts" is not the number the paper is marked in. The
    app's parts do not map one-to-one onto the source's \pts{} parts (problem 1 has 4 there, 11 here), so a
@@ -1670,9 +1681,9 @@ function e2eTimedCard(){
   const rows=e2eTimedRows();
   if(!rows.length) return "";
   const tot=rows.reduce((t,e)=>t+e.pts,0), got=rows.reduce((t,e)=>t+e2ePtsOf(e),0);
-  return `<div class="card" id="e2etimed"><b>By problem</b> <span class="src">${tot?`· time against each problem's share of the paper's ${sess.e2eMin||E2E_SETS[sess.e2eAll].minutes} minutes`:`· time on each problem, of your ${sess.e2eMin} minutes (the source gives no points to share them by)`}</span>
+  return `<div class="card" id="e2etimed"><b>By problem</b> <span class="src">${tot?`· time against each problem's share of the paper's ${sess.e2eMin||E2E_SETS[sess.e2eAll].minutes} minutes`:`· time against each problem's share of your ${sess.e2eMin} minutes, split by its parts (the source gives no points, so an estimate)`}</span>
     ${tot?`<p class="src" id="e2epts">In the paper's points: <b>about ${Math.round(got)} of ${tot}</b> — each problem's points split equally over its parts here, so an estimate, not a mark.</p>`:""}
-    <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right${e.pts?` (about ${e2ePtsText(e2ePtsOf(e))} of ${e.pts} points)`:""} · ${esc(fmtDur(e.ms))}${e.budget?` of its ${Math.round(e.budget/6e4)} min (${e.pts} points)${e.ms>e.budget?" <b>(over)</b>":""}`:""}</span></li>`).join("")}</ol></div>`;
+    <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right${e.pts?` (about ${e2ePtsText(e2ePtsOf(e))} of ${e.pts} points)`:""} · ${esc(fmtDur(e.ms))}${e.budget?` of its ${e.unit==="parts"?"about ":""}${Math.round(e.budget/6e4)} min (${e.unit==="parts"?`${e.p.items.length} parts`:`${e.pts} points`})${e.ms>e.budget?" <b>(over)</b>":""}`:""}</span></li>`).join("")}</ol></div>`;
 }
 function e2eWhere(q){
   if(!sess || !sess.e2eAll || !q) return "";
@@ -1684,12 +1695,12 @@ function e2eWhere(q){
    by which its problem should be done if the paper's minutes are split by its points (12 of 50 points of
    120 min: problem 1 by minute 29), and the FIRST card of every later problem compares the minute it was
    reached against the minute it should start: "6 min behind", "4 min ahead", or "on pace" within a minute
-   either way. Only in a timed sitting whose problems all carry pts, and only on its first pass. */
+   either way. Only in a timed sitting, and only on its first pass; a set without points splits by parts (e2eWeight). */
 function e2ePaceAt(sib, k){
-  const tot=sib.reduce((t,p)=>t+(p.pts||0),0), m=sess.e2eMin||E2E_SETS[sess.e2eAll].minutes;
-  if(!tot || !m || sib.some(p=>!p.pts)) return null;
-  const before=sib.slice(0, k).reduce((t,p)=>t+p.pts,0);
-  return {start: m*before/tot, end: m*(before+sib[k].pts)/tot};
+  const wt=e2eWeight(sib), m=sess.e2eMin||E2E_SETS[sess.e2eAll].minutes;
+  if(!wt || !m) return null;
+  const before=sib.slice(0, k).reduce((t,p)=>t+wt.w(p),0);
+  return {start: m*before/wt.tot, end: m*(before+wt.w(sib[k]))/wt.tot, unit: wt.unit, w: wt.w(sib[k]), tot: wt.tot};
 }
 function e2ePace(q, sib, k){
   if(!sess.exam || !sess.endsAt || sess.i>=sessN()) return "";
@@ -1700,12 +1711,12 @@ function e2ePace(q, sib, k){
     sess.paceAt=sess.paceAt||{};
     if(sess.paceAt[k]===undefined) sess.paceAt[k]=(Date.now()-sess.startedAt)/6e4;     // the minute it was REACHED, kept across re-renders
     const d=sess.paceAt[k]-at.start;
-    cmp=` You reached it at minute ${Math.round(sess.paceAt[k])}, against ${Math.round(at.start)} by points: <b>${
+    cmp=` You reached it at minute ${Math.round(sess.paceAt[k])}, against ${Math.round(at.start)} by ${at.unit}: <b>${
       Math.abs(d)<=1 ? "on pace" : d>0 ? `${Math.round(d)} min behind` : `${Math.round(-d)} min ahead`}</b>.`;
     const ow=e2eOwed().filter(j=>j!==k);
     if(ow.length) cmp+=` Still owed: problem${ow.length>1?"s":""} ${ow.map(j=>j+1).join(" and ")}, which you skipped.`;
   }
-  return `<p class="src" id="e2epace">By points (${sib[k].pts} of ${sib.reduce((t,p)=>t+p.pts,0)}), done by minute ${Math.round(at.end)}.${cmp}</p>`;
+  return `<p class="src" id="e2epace">By ${at.unit} (${at.w} of ${at.tot}), done by ${at.unit==="parts"?"about ":""}minute ${Math.round(at.end)}.${cmp}</p>`;
 }
 function startLindens(only, pid, set){
   const all=e2eProblems(C);
