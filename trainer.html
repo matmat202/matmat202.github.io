@@ -230,6 +230,11 @@ button:disabled{opacity:.55;cursor:default}
 .opt.right{background:var(--go-soft);border-color:var(--go)}
 .opt.wrong{background:var(--no-soft);border-color:var(--no)}
 .opt.picked{border-color:var(--accent,#2c5f8a);box-shadow:inset 0 0 0 1px var(--accent,#2c5f8a)}
+.pivrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.pivrow .src{flex-basis:100%;margin:0}
+.pivrow .opt.pivq{flex:1 1 0;min-width:60px;width:auto;margin:0;text-align:center;padding:8px 4px}
+#pivsee{font-size:1.1em;text-align:center;margin:10px 0}
+.pivrow .opt.pivq.picked{background:var(--key);color:var(--bg);border-color:var(--key)}
 /* crossed out (strikeToggle): still pressable -- a paper-exam strike is a note, not a lock */
 .opt.struck{text-decoration:line-through;text-decoration-thickness:2px;color:var(--ink-3)}
 .opt[data-n]{-webkit-touch-callout:none}
@@ -1035,6 +1040,119 @@ function backOffCard(){
     <p class="src">You typed sizes none of the listed slips use, so the card could only show the law they give. Work out which df formula you inverted:</p>
     <ul>${L.map(o=>`<li>${tex(backText(o.q.typed, o.args))} gives ${tex(lawTeX(backLawKey(o.law)))}; the law was ${tex(lawTeX(backLawKey(o.q.typed.target)))}</li>`).join("")}</ul>
     <div class="rowbtns"><button id="backoffgo">Again, typed: ${L.length===1?"this one":`these ${L.length}`}</button></div></div>`;
+}
+/* PIVOT TO INTERVAL (2026-12-28, courses/stats200_pivots.py): the pivot and its law are given,
+   the learner turns them into the equal-tailed 95% interval -- which quantile goes in which
+   endpoint. Version A shows four intervals; version B, "build it", has the learner place a
+   quantile in each endpoint themselves, from q_0.025, q_0.05, q_0.95, q_0.975. pivVerdict is a
+   port of verdict() in the Python module (test/pivot_test.mjs holds the two to the same ok AND
+   the same text for every pair on every item), so a pair no option lists still gets a reason. */
+const PIVKEY="trainer.pivver", PIVSTATS="trainer.pivstats";
+function pivVer(){ try{ return localStorage.getItem(PIVKEY)==="b" ? "b" : "a"; }catch(e){ return "a"; } }
+function setPivVer(v){ try{ if(v==="b") localStorage.setItem(PIVKEY,"b"); else localStorage.removeItem(PIVKEY); }catch(e){} }
+function pivItems(c){ return (c && c.pivots) || []; }
+function pivMissedLast(c){ return pivItems(c).filter(q=>{ const it=S.items[q.id]; return !!it && it.seen>0 && it.lvl===0; }); }
+function pivDeal(c){
+  const tier=q=>{ const it=S.items[q.id]; return !it||!it.seen ? 1 : it.lvl===0 ? 0 : 2; };
+  return [0,1,2].flatMap(t=>shuffle(pivItems(c).filter(q=>tier(q)===t)));
+}
+function startPivots(ver, only){
+  const its=only&&only.length ? shuffle(only) : pivDeal(C);
+  if(!its.length) return false;
+  const v = ver==="a"||ver==="b" ? ver : pivVer();
+  setPivVer(v);
+  startSession(its, v==="b" ? "Pivot to interval — build it" : "Pivot to interval",
+    v==="b" ? "The pivot and its law are given: put a quantile in each end of the 95% interval. Watch which way the endpoint moves as the quantile grows."
+            : "The pivot and its law are given: pick the equal-tailed 95% interval. Each q is a quantile of the pivot's law, and the 0.975 one is the BIG one.", false);
+  sess.pivv = {ver: v, banked: false, off: []};
+  if(view.name==="session") render();
+  return true;
+}
+function pivBuildNow(q){
+  return !!(sess && sess.pivv && sess.pivv.ver==="b" && q && q.kind==="mcq" && q.piv && pivItems(C).some(x=>x.id===q.id));
+}
+const pivQ=p=>`q_{${p}}`;
+const pivPct=x=>String(Math.round(x*1000)/10);
+function pivVerdict(dir, pa, pb){
+  if(pa===pb) return [false, `Both ends use $${pivQ(pa)}$, so the interval has no width: it covers $0\\%$.`];
+  const loBig=pa>pb, ordered = dir==="dec" ? loBig : !loBig, cover=Math.abs(pb-pa);
+  const r4=x=>Math.round(x*1e4)/1e4, tails=[r4(Math.min(pa, pb)), r4(1-Math.max(pa, pb))];
+  const bits=[];
+  if(!ordered) bits.push("The ends are the wrong way round: with these two quantiles your LOWER end is the larger number."
+    + (dir==="dec" ? " The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end."
+                   : " The endpoint formula rises with $q$, so the SMALLER quantile gives the LOWER end."));
+  if(Math.abs(cover-0.95)>1e-9 || tails[0]!==tails[1]){
+    if((pa<0.5)===(pb<0.5)) bits.push(`Both quantiles come from the same tail, so it covers only $${pivPct(cover)}\\%$: one end needs a small quantile and the other a big one.`);
+    else if(tails[0]===tails[1]) bits.push(`It covers $${pivPct(cover)}\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$.`);
+    else bits.push(`It covers $${pivPct(cover)}\\%$ with unequal tails ($${tails[0]}$ and $${tails[1]}$): only one tail was halved. Each gets $\\alpha/2=0.025$.`);
+  }
+  return bits.length ? [false, bits.join(" ")] : [true, ""];
+}
+function pivInterval(P, pa, pb){
+  const f=p=>p===null ? P.tpl.split("@q@").join("\\,?\\,") : P.tpl.split("@q@").join(pivQ(p));
+  return `$[\\,${f(pa)},\\ ${f(pb)}\\,]$`;
+}
+function pivHtml(q){
+  const P=q.piv, pick=sess.pivPick && sess.pivPick.i===sess.i ? sess.pivPick : {lo: null, hi: null};
+  const row=(end, name)=>`<div class="pivrow" role="group" aria-label="${name} end"><span class="src">${name} end uses</span> ${P.ps.map(p=>
+    `<button type="button" class="opt pivq${pick[end]===p?" picked":""}" data-end="${end}" data-p="${p}" aria-pressed="${pick[end]===p}">${tex("$"+pivQ(p)+"$")}</button>`).join(" ")}</div>`;
+  return `<div id="pivbox"><p class="src">Build the interval for ${tex("$"+P.param+"$")}: choose the quantile for each end.</p>
+    ${row("lo", "Lower")}${row("hi", "Upper")}
+    <p id="pivsee" aria-live="polite">${tex(pivInterval(P, pick.lo, pick.hi))}</p>
+    <div class="rowbtns"><button class="primary" id="pivgo">Check</button></div></div>`;
+}
+function wirePiv(q){
+  if(!sess.pivPick || sess.pivPick.i!==sess.i) sess.pivPick={i: sess.i, lo: null, hi: null};
+  const see=document.getElementById("pivsee"), go=document.getElementById("pivgo");
+  const check=()=>{ if(sess.pivDone===sess.i) return;
+    const k=sess.pivPick;
+    if(k.lo===null || k.hi===null){ see.innerHTML=`<b>Not built yet:</b> choose a quantile for ${k.lo===null?"the lower":"the upper"} end.`; return; }
+    const [ok]=pivVerdict(q.piv.dir, k.lo, k.hi);
+    const j=q.piv.ends.findIndex(e=>e[0]===k.lo && e[1]===k.hi);
+    sess.pivBuilt={i: sess.i, lo: k.lo, hi: k.hi};
+    if(j<0 && !ok && sess.pivv){ sess.pivv.off=sess.pivv.off||[]; sess.pivv.off.push({id: q.id, lo: k.lo, hi: k.hi}); }
+    sess.pivDone=sess.i;
+    el.querySelectorAll("#pivbox button").forEach(x=>x.disabled=true);
+    answer(q, j>=0 ? j : ok ? q.correct : -1); };
+  el.querySelectorAll("#pivbox .pivq").forEach(b=>b.onclick=()=>{
+    if(sess.pivDone===sess.i) return;
+    sess.pivPick[b.dataset.end]=+b.dataset.p;
+    el.querySelectorAll(`#pivbox .pivq[data-end="${b.dataset.end}"]`).forEach(x=>{ const on=x===b; x.classList.toggle("picked", on); x.setAttribute("aria-pressed", String(on)); });
+    see.innerHTML=tex(pivInterval(q.piv, sess.pivPick.lo, sess.pivPick.hi)); });
+  if(go){ go.onclick=check; }
+  const box=document.getElementById("pivbox");
+  if(box) box.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.id!=="pivgo"){ e.preventDefault(); e.stopPropagation(); check(); } });
+}
+function pivFb(q, a, rec){
+  const right=q.options[q.correct];
+  if(!rec || a>=0) return a>=0 ? q.options[a].f : right.f;
+  const [, why]=pivVerdict(q.piv.dir, rec.lo, rec.hi);
+  return `You built ${pivInterval(q.piv, rec.lo, rec.hi)}. ${why} ${String(right.f).replace(/^Correct\.\s*/, "")} The interval is ${right.t}.`;
+}
+function pivRecord(){
+  if(!sess.pivv || sess.pivv.banked) return;
+  sess.pivv.banked=true;
+  const first=sess.answers.slice(0, sessN()), n=first.length;
+  if(!n) return;
+  let all={}; try{ all=JSON.parse(localStorage.getItem(PIVSTATS)||"{}")||{}; }catch(e){}
+  const c=all[C.id]=all[C.id]||{}, v=c[sess.pivv.ver]=c[sess.pivv.ver]||{d:0, r:0, n:0};
+  v.d++; v.r+=first.filter(x=>x.ok).length; v.n+=n;
+  try{ localStorage.setItem(PIVSTATS, JSON.stringify(all)); }catch(e){}
+}
+function pivStats(){ try{ const o=JSON.parse(localStorage.getItem(PIVSTATS)||"{}"); return o && typeof o==="object" ? (o[C.id]||{}) : {}; }catch(e){ return {}; } }
+function pivCard(){
+  if(!sess.pivv || sess.exam) return "";
+  pivRecord();
+  const c=pivStats(), part=(v, name)=>{ const x=c[v]; return x && x.n ? `${name}: ${Math.round(100*x.r/x.n)}% over ${x.d} drill${x.d===1?"":"s"}` : `${name}: not tried yet`; };
+  const first=sess.answers.slice(0, sessN()), slip=re=>first.filter(x=>!x.ok && x.q.piv && x.a>=0 && re.test(x.q.options[x.a].f)).length;
+  const sw=slip(/wrong way round/), half=slip(/not halved|one tail/);
+  const off=[], seen=new Set();
+  for(const o of sess.pivv.off||[]){ if(seen.has(o.id)) continue; seen.add(o.id); const q=pivItems(C).find(x=>x.id===o.id); if(q) off.push({q, o}); }
+  return `<div class="card" id="pivab"><b>Two ways to build an interval</b>
+    <p class="src" id="pivabread">${part("a", "Intervals shown")} · ${part("b", "Built")}</p>
+    ${sw||half?`<p class="src" id="pivslips">This drill's slips: ${sw} swapped end${sw===1?"":"s"}, ${half} with $\\alpha$ not halved.</p>`.replace(/\$\\alpha\$/, "α"):""}
+    ${off.length?`<p class="src" id="pivoff">Built with no listed slip: ${off.map(({q, o})=>tex(pivInterval(q.piv, o.lo, o.hi))).join("; ")}</p>`:""}
+    <div class="rowbtns"><button id="pivswap">${sess.pivv.ver==="b" ? "Try it with the intervals shown" : "Try building it"}</button></div></div>`;
 }
 function startNulls(ver, only){
   const its=only&&only.length ? shuffle(only) : nullDeal(C); if(!its.length) return false;
@@ -5707,7 +5825,7 @@ function setCover(on){
   render();
 }
 function coveredNow(q){
-  if(typedNow(q) || backTypedNow(q)) return false;
+  if(typedNow(q) || backTypedNow(q) || pivBuildNow(q)) return false;
   return !!(q && q.kind==="mcq" && sess && !sess.exam && coverOn() && sess.shownAt!==sess.i);
 }
 function coverRow(){
@@ -6023,7 +6141,7 @@ function levelLine(c){
   return `Level ${L.n}, ${L.name}. ${L.next} at ${Math.round(L.at*100)}% held — ${pts} point${pts===1?"":"s"} to go.`;
 }
 function courseItems(c){
-  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[]);
+  return c.units.flatMap(u=>u.lessons.flatMap(l=>l.items)).concat(c.mixed||[], c.nulls||[], c.backs||[], c.pivots||[]);
 }
 /* PROVENANCE, in the reader's words. "sourced" means every question cites a box in the
    user's own material; "authored" means someone wrote it for practice and the wrong
@@ -6386,6 +6504,7 @@ function home(){
      ${slipItems(C).length?`<button id="go-slips">Spot the slip (${slipItems(C).length})${slipLastMissed(C).length?` · ${slipLastMissed(C).length} missed last time`:""}</button>`:""}
      ${diagItems(C).length>=4?`<button id="go-diag" title="A finished answer: name its slip, or say it is right">Mark this answer (${diagItems(C).length})${diagLastMissed(C).length?` · ${diagLastMissed(C).length} missed last time`:""}${diagLastUnfixed(C).length?` · ${diagLastUnfixed(C).length} not fixed`:""}</button>`:""}
      ${nullItems(C).length?`<button id="go-null" title="The method is given: name the law it follows under H₀, df and all">Under the null (${nullItems(C).length})${nullMissedLast(C).length?` · ${nullMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${pivItems(C).length?`<button id="go-piv" title="The pivot and its law are given: put the quantiles in the right ends of the 95% interval">Pivot to interval (${pivItems(C).length})${pivMissedLast(C).length?` · ${pivMissedLast(C).length} missed last time`:""}</button>`:""}
      ${backItems(C).length?`<button id="go-back" title="The law is given: pick the design whose sizes produce it">Back to the design (${backItems(C).length})${backMissedLast(C).length?` · ${backMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -6471,6 +6590,7 @@ function home(){
   { const gsl=document.getElementById("go-slips"); if(gsl) gsl.onclick=()=>{ view=slipsStart(); render(); }; }
   { const gnl=document.getElementById("go-null"); if(gnl) gnl.onclick=()=>startNulls(); }
   { const gbk=document.getElementById("go-back"); if(gbk) gbk.onclick=()=>startBacks(); }
+  { const gpv=document.getElementById("go-piv"); if(gpv) gpv.onclick=()=>startPivots(); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -7559,6 +7679,8 @@ function answerSecond(q,a){
     f=lawFb(q, a, sess.lawTyped && sess.lawTyped.i===sess.i ? sess.lawTyped.key : null);
   } else if(backTypedNow(q)){
     f=backFb(q, a, sess.backTyped && sess.backTyped.i===sess.i ? sess.backTyped : null);
+  } else if(pivBuildNow(q)){
+    f=pivFb(q, a, sess.pivBuilt && sess.pivBuilt.i===sess.i ? sess.pivBuilt : null);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{ const n=+b.dataset.n; b.disabled=true; b.classList.remove("struck");
@@ -7596,6 +7718,8 @@ function sessionView(){
     body=lawHtml();
   } else if(backTypedNow(q)){
     body=backHtml(q);
+  } else if(pivBuildNow(q)){
+    body=pivHtml(q);
   } else if(q.kind==="mcq"){
     const st=struckNow();
     body=optPerm(q).map(n=>{ const o=q.options[n]; return `<button class="opt${st.includes(n)?" struck":""}" data-n="${n}"${st.includes(n)?' aria-description="crossed out"':""}>${tex(o.t)}</button>`; }).join("");
@@ -7629,8 +7753,8 @@ function sessionView(){
         sess.teach&&sess.teach.length?"Replay the lesson":"Read the argument"}</button></div>`:""}
     <div class="card"><span class="exno" aria-hidden="true">${sess.i+1}.</span><div class="stem">${stemHtml(q)}</div>
       ${second?`<p class="src" id="secondhead">You missed this one earlier. Try it again.</p>`:`${q.altOf?`<p class="src" id="freshhead">Same question, new numbers: work it again rather than recall it.</p>`:""}${nameRow()}${predictRow()}`}${unitSaidLine(q)}${body}
-      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:backTypedNow(q)?`<p class="kbd" id="kbdhint">Keys: Enter moves to the next box, then checks</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
-      ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
+      ${unitFirstNow(q)&&!second?`<p class="kbd" id="kbdhint">Keys: 1–${C.units.length} to name the unit</p>`:covered?`<p class="kbd" id="kbdhint">Keys: Enter or Space to show the options</p>`:typedNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 to pick the family, Enter to check</p>`:backTypedNow(q)?`<p class="kbd" id="kbdhint">Keys: Enter moves to the next box, then checks</p>`:pivBuildNow(q)?`<p class="kbd" id="kbdhint">Keys: 1–4 place the lower end's quantile, 5–8 the upper's, Enter to check</p>`:q.kind!=="num"&&q.kind!=="expr"?`<p class="kbd" id="kbdhint">Keys: ${q.kind==="mcq"?`1–${q.options.length} to answer, Shift+1–${q.options.length} or right-click to cross one out`:"1–9 to place a step, Backspace to undo, Enter to check"}, then Enter to continue</p>`:""}
+      ${q.kind==="mcq"&&!typedNow(q)&&!backTypedNow(q)&&!pivBuildNow(q)&&!covered&&!(unitFirstNow(q)&&!second)?`<p class="tch" id="tchhint">Press and hold an option to cross it out.</p>`:""}
       <div id="fb"></div></div>
     <div class="rowbtns"><button id="quit">Leave</button>${canSkip()?'<button id="skipq" title="Move it to the end of this session (key: S)">Skip for now</button>':""}</div>`;
   document.getElementById("quit").onclick=()=>{stopClock();sess=null;view={name:"home"};render();};
@@ -7649,7 +7773,8 @@ function sessionView(){
   if(uc) uc.onclick=()=>{ sess.shownAt=sess.i; render(); };
   if(typedNow(q)) wireLaw(q);
   if(backTypedNow(q)) wireBack(q);
-  if(q.kind==="mcq") el.querySelectorAll(".opt[data-n]").forEach(b=>{
+  if(pivBuildNow(q)) wirePiv(q);
+  if(q.kind==="mcq"&&!pivBuildNow(q)) el.querySelectorAll(".opt[data-n]").forEach(b=>{
     b.onclick=()=>{ if(b.__held){ b.__held=false; return; } answer(q,+b.dataset.n); };
     b.addEventListener("contextmenu",e=>{ e.preventDefault(); strikeToggle(+b.dataset.n); });
     /* A long press, for touch screens that send no contextmenu (iOS). Android sends BOTH,
@@ -7740,6 +7865,10 @@ function sessionKey(ev){
   if(uc){ if(ev.key==="Enter" || ev.key===" "){ ev.preventDefault(); uc.click(); } return; }
   /* Shift+digit crosses out. Read from ev.code: with Shift held ev.key is "!" or "@" (and
      differs by keyboard layout), so the plain-digit test below never sees these. */
+  const pq=el.querySelectorAll("#pivbox .pivq");
+  if(pq.length){ if(/^[1-8]$/.test(ev.key) && pq[+ev.key-1] && !pq[+ev.key-1].disabled){ ev.preventDefault(); pq[+ev.key-1].click(); }
+    else if(ev.key==="Enter"){ const g=document.getElementById("pivgo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
+    return; }
   const lf=el.querySelectorAll("#lawfam .lawf");
   if(lf.length){ if(/^[1-9]$/.test(ev.key) && lf[+ev.key-1] && !lf[+ev.key-1].disabled){ ev.preventDefault(); lf[+ev.key-1].click(); }
     else if(ev.key==="Enter"){ const g=document.getElementById("lawgo"); if(g && !g.disabled){ ev.preventDefault(); g.click(); } }
@@ -8085,6 +8214,7 @@ function answer(q,a){
   entry.ms = qSpent(q);
   if(typedNow(q) && sess.lawTyped && sess.lawTyped.i===sess.i) entry.typed=sess.lawTyped.key;
   if(backTypedNow(q) && sess.backTyped && sess.backTyped.i===sess.i) entry.typedDesign={args: sess.backTyped.args, law: sess.backTyped.law};
+  if(pivBuildNow(q) && sess.pivBuilt && sess.pivBuilt.i===sess.i) entry.built={lo: sess.pivBuilt.lo, hi: sess.pivBuilt.hi};
   entry.why = sess.whyAt===sess.i ? (sess.whyText||"") : null;     // session only, never S
   /* WHICH wrong option, not just that one was wrong. Every distractor here is a named
      mistake from the course's own pitfall boxes, so the option index IS the misconception
@@ -8166,6 +8296,8 @@ function answer(q,a){
     f=lawFb(q, a, entry.typed);
   } else if(backTypedNow(q)){
     f=backFb(q, a, entry.typedDesign);
+  } else if(pivBuildNow(q)){
+    f=pivFb(q, a, entry.built);
   } else if(q.kind==="mcq"){
     f=q.options[a].f;
     el.querySelectorAll(".opt[data-n]").forEach(b=>{
@@ -9274,7 +9406,7 @@ function resultsView(){
    ${sess.exam?`<p class="sub">${esc(`Finished in about ${usedMin} min.`)} Every question
      you answered, with the reasoning. The ones you missed are now scheduled to come back
      soon.</p>`:""}
-   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${backCard()}${pairsHeldCard()}
+   ${sess.choose&&sess.choose.quick?retriedLine():""}${chooseMissCard()}${nullCard()}${backCard()}${pivCard()}${pairsHeldCard()}
    ${histCard()}
    ${unitTallyLine()}
    ${kindExamLine()}
@@ -9319,6 +9451,8 @@ function resultsView(){
   if(nsw && sess.nullv){ const v=sess.nullv.ver==="b"?"a":"b"; nsw.onclick=()=>{ stopClock(); startNulls(v); }; }
   const bsw=document.getElementById("backswap");
   if(bsw && sess.backv){ const v=sess.backv.ver==="b"?"a":"b"; bsw.onclick=()=>{ stopClock(); startBacks(v); }; }
+  const psw=document.getElementById("pivswap");
+  if(psw && sess.pivv){ const v=sess.pivv.ver==="b"?"a":"b"; psw.onclick=()=>{ stopClock(); startPivots(v); }; }
   const bog=document.getElementById("backoffgo");
   if(bog && sess.backv){ const its=backOffList().map(o=>o.q); bog.onclick=()=>{ stopClock(); startBacks("b", its); }; }
   const ofg=document.getElementById("offgo");
@@ -30968,6 +31102,456 @@ const EMBEDDED={
         ]
        }
       ]
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "id": "pv-s2",
+     "kind": "mcq",
+     "stem": "$n=12$ iid normals, $\\mu$ unknown: the pivot $11S^2/\\sigma^2$ follows $\\chi^2_{11}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\sigma^2$?",
+     "src": "toolkit/CI, Exam 1/notes-src/exam1_notes.tex:703",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.975}},\\ \\dfrac{11S^2}{q_{0.025}}\\,]$",
+       "f": "Correct. Solve $q_{0.025}\\le 11S^2/\\sigma^2\\le q_{0.975}$ for $\\sigma^2$: dividing by the pivot flips both inequalities, so $\\sigma^2\\ge 11S^2/q_{0.975}$ — the big quantile sits under the LOWER end."
+      },
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.025}},\\ \\dfrac{11S^2}{q_{0.975}}\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end. Solve $q_{0.025}\\le 11S^2/\\sigma^2\\le q_{0.975}$ for $\\sigma^2$: dividing by the pivot flips both inequalities, so $\\sigma^2\\ge 11S^2/q_{0.975}$ — the big quantile sits under the LOWER end."
+      },
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.95}},\\ \\dfrac{11S^2}{q_{0.05}}\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. Solve $q_{0.025}\\le 11S^2/\\sigma^2\\le q_{0.975}$ for $\\sigma^2$: dividing by the pivot flips both inequalities, so $\\sigma^2\\ge 11S^2/q_{0.975}$ — the big quantile sits under the LOWER end."
+      },
+      {
+       "t": "$[\\,\\dfrac{11S^2}{q_{0.975}},\\ \\dfrac{11S^2}{q_{0.05}}\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.05$ and $0.025$): only one tail was halved. Each gets $\\alpha/2=0.025$. Solve $q_{0.025}\\le 11S^2/\\sigma^2\\le q_{0.975}$ for $\\sigma^2$: dividing by the pivot flips both inequalities, so $\\sigma^2\\ge 11S^2/q_{0.975}$ — the big quantile sits under the LOWER end."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "dec",
+      "tpl": "\\dfrac{11S^2}{@q@}",
+      "ends": [
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.95,
+        0.05
+       ],
+       [
+        0.975,
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\sigma^2"
+     }
+    },
+    {
+     "id": "pv-mut",
+     "kind": "mcq",
+     "stem": "$n=16$ iid normals, $\\sigma$ unknown: the pivot $(\\bar X-\\mu)/(S/4)$ follows $t_{15}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\mu$?",
+     "src": "toolkit/CI, Exam 1/notes-src/exam1_notes.tex:702",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\bar X-q_{0.975}\\,\\dfrac{S}{4},\\ \\bar X-q_{0.025}\\,\\dfrac{S}{4}\\,]$",
+       "f": "Correct. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so $\\mu\\ge\\bar X-q_{0.975}S/4$. By symmetry $q_{0.025}=-q_{0.975}$, which is where the familiar $\\bar X\\pm t_{15;0.975}S/4$ comes from."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.025}\\,\\dfrac{S}{4},\\ \\bar X-q_{0.975}\\,\\dfrac{S}{4}\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so $\\mu\\ge\\bar X-q_{0.975}S/4$. By symmetry $q_{0.025}=-q_{0.975}$, which is where the familiar $\\bar X\\pm t_{15;0.975}S/4$ comes from."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.95}\\,\\dfrac{S}{4},\\ \\bar X-q_{0.05}\\,\\dfrac{S}{4}\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so $\\mu\\ge\\bar X-q_{0.975}S/4$. By symmetry $q_{0.025}=-q_{0.975}$, which is where the familiar $\\bar X\\pm t_{15;0.975}S/4$ comes from."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.975}\\,\\dfrac{S}{4},\\ \\bar X-q_{0.05}\\,\\dfrac{S}{4}\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.05$ and $0.025$): only one tail was halved. Each gets $\\alpha/2=0.025$. $\\mu=\\bar X-T\\,S/4$ falls as $T$ rises, so $\\mu\\ge\\bar X-q_{0.975}S/4$. By symmetry $q_{0.025}=-q_{0.975}$, which is where the familiar $\\bar X\\pm t_{15;0.975}S/4$ comes from."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "dec",
+      "tpl": "\\bar X-@q@\\,\\dfrac{S}{4}",
+      "ends": [
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.95,
+        0.05
+       ],
+       [
+        0.975,
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\mu"
+     }
+    },
+    {
+     "id": "pv-expon",
+     "kind": "mcq",
+     "stem": "$n=8$ iid Exponential($\\lambda$), $T=\\sum X_i$: the pivot $2\\lambda T$ follows $\\chi^2_{16}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\lambda$?",
+     "src": "testing/null law, Final Review/Checkpoint_Answers.tex:153",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\dfrac{q_{0.025}}{2T},\\ \\dfrac{q_{0.975}}{2T}\\,]$",
+       "f": "Correct. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $q_{0.025}\\le2\\lambda T$ gives $\\lambda\\ge q_{0.025}/(2T)$, and the small quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\dfrac{q_{0.975}}{2T},\\ \\dfrac{q_{0.025}}{2T}\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula rises with $q$, so the SMALLER quantile gives the LOWER end. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $q_{0.025}\\le2\\lambda T$ gives $\\lambda\\ge q_{0.025}/(2T)$, and the small quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\dfrac{q_{0.05}}{2T},\\ \\dfrac{q_{0.95}}{2T}\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $q_{0.025}\\le2\\lambda T$ gives $\\lambda\\ge q_{0.025}/(2T)$, and the small quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\dfrac{q_{0.025}}{2T},\\ \\dfrac{q_{0.95}}{2T}\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.025$ and $0.05$): only one tail was halved. Each gets $\\alpha/2=0.025$. $2\\lambda T$ RISES with $\\lambda$, so nothing flips: $q_{0.025}\\le2\\lambda T$ gives $\\lambda\\ge q_{0.025}/(2T)$, and the small quantile gives the lower end."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "inc",
+      "tpl": "\\dfrac{@q@}{2T}",
+      "ends": [
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.05,
+        0.95
+       ],
+       [
+        0.025,
+        0.95
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\lambda"
+     }
+    },
+    {
+     "id": "pv-muvar",
+     "kind": "mcq",
+     "stem": "$n=10$ iid normals, mean $\\mu_0$ KNOWN: the pivot $\\sum(X_i-\\mu_0)^2/\\sigma^2$ follows $\\chi^2_{10}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\sigma^2$?",
+     "src": "toolkit/reference laws, Final Review/part1.tex:46",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.975}},\\ \\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.025}}\\,]$",
+       "f": "Correct. Same shape as the $S^2$ interval with all $10$ df: the parameter sits in the DENOMINATOR of the pivot, so the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.025}},\\ \\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.975}}\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end. Same shape as the $S^2$ interval with all $10$ df: the parameter sits in the DENOMINATOR of the pivot, so the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.95}},\\ \\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.05}}\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. Same shape as the $S^2$ interval with all $10$ df: the parameter sits in the DENOMINATOR of the pivot, so the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.975}},\\ \\dfrac{\\sum(X_i-\\mu_0)^2}{q_{0.05}}\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.05$ and $0.025$): only one tail was halved. Each gets $\\alpha/2=0.025$. Same shape as the $S^2$ interval with all $10$ df: the parameter sits in the DENOMINATOR of the pivot, so the big quantile gives the lower end."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "dec",
+      "tpl": "\\dfrac{\\sum(X_i-\\mu_0)^2}{@q@}",
+      "ends": [
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.95,
+        0.05
+       ],
+       [
+        0.975,
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\sigma^2"
+     }
+    },
+    {
+     "id": "pv-coef",
+     "kind": "mcq",
+     "stem": "Regression, $n=25$, intercept $+\\,3$ predictors: the pivot $(\\hat\\beta_j-\\beta_j)/\\hat{se}_j$ follows $t_{21}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\beta_j$?",
+     "src": "regression/CI, Final Review/part3.tex:36",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\hat\\beta_j-q_{0.975}\\,\\hat{se}_j,\\ \\hat\\beta_j-q_{0.025}\\,\\hat{se}_j\\,]$",
+       "f": "Correct. $\\beta_j=\\hat\\beta_j-T\\,\\hat{se}_j$ falls as $T$ rises, so $\\beta_j\\ge\\hat\\beta_j-q_{0.975}\\hat{se}_j$: the sheet's $\\hat\\beta_j\\pm t_{21;0.975}\\hat{se}_j$, written out."
+      },
+      {
+       "t": "$[\\,\\hat\\beta_j-q_{0.025}\\,\\hat{se}_j,\\ \\hat\\beta_j-q_{0.975}\\,\\hat{se}_j\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end. $\\beta_j=\\hat\\beta_j-T\\,\\hat{se}_j$ falls as $T$ rises, so $\\beta_j\\ge\\hat\\beta_j-q_{0.975}\\hat{se}_j$: the sheet's $\\hat\\beta_j\\pm t_{21;0.975}\\hat{se}_j$, written out."
+      },
+      {
+       "t": "$[\\,\\hat\\beta_j-q_{0.95}\\,\\hat{se}_j,\\ \\hat\\beta_j-q_{0.05}\\,\\hat{se}_j\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. $\\beta_j=\\hat\\beta_j-T\\,\\hat{se}_j$ falls as $T$ rises, so $\\beta_j\\ge\\hat\\beta_j-q_{0.975}\\hat{se}_j$: the sheet's $\\hat\\beta_j\\pm t_{21;0.975}\\hat{se}_j$, written out."
+      },
+      {
+       "t": "$[\\,\\hat\\beta_j-q_{0.975}\\,\\hat{se}_j,\\ \\hat\\beta_j-q_{0.05}\\,\\hat{se}_j\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.05$ and $0.025$): only one tail was halved. Each gets $\\alpha/2=0.025$. $\\beta_j=\\hat\\beta_j-T\\,\\hat{se}_j$ falls as $T$ rises, so $\\beta_j\\ge\\hat\\beta_j-q_{0.975}\\hat{se}_j$: the sheet's $\\hat\\beta_j\\pm t_{21;0.975}\\hat{se}_j$, written out."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "dec",
+      "tpl": "\\hat\\beta_j-@q@\\,\\hat{se}_j",
+      "ends": [
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.95,
+        0.05
+       ],
+       [
+        0.975,
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\beta_j"
+     }
+    },
+    {
+     "id": "pv-paired",
+     "kind": "mcq",
+     "stem": "$10$ pairs, differences $D_i$ iid normal: the pivot $(\\bar D-\\mu_D)/(S_D/\\sqrt{10})$ follows $t_{9}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\mu_D$?",
+     "src": "testing/CI, Exam 2/notes-src/exam2_recap.tex:523",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\bar D-q_{0.975}\\,\\dfrac{S_D}{\\sqrt{10}},\\ \\bar D-q_{0.025}\\,\\dfrac{S_D}{\\sqrt{10}}\\,]$",
+       "f": "Correct. A one-sample $t$ on the differences: $\\mu_D\\ge\\bar D-q_{0.975}S_D/\\sqrt{10}$, so the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\bar D-q_{0.025}\\,\\dfrac{S_D}{\\sqrt{10}},\\ \\bar D-q_{0.975}\\,\\dfrac{S_D}{\\sqrt{10}}\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end. A one-sample $t$ on the differences: $\\mu_D\\ge\\bar D-q_{0.975}S_D/\\sqrt{10}$, so the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\bar D-q_{0.95}\\,\\dfrac{S_D}{\\sqrt{10}},\\ \\bar D-q_{0.05}\\,\\dfrac{S_D}{\\sqrt{10}}\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. A one-sample $t$ on the differences: $\\mu_D\\ge\\bar D-q_{0.975}S_D/\\sqrt{10}$, so the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,\\bar D-q_{0.975}\\,\\dfrac{S_D}{\\sqrt{10}},\\ \\bar D-q_{0.05}\\,\\dfrac{S_D}{\\sqrt{10}}\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.05$ and $0.025$): only one tail was halved. Each gets $\\alpha/2=0.025$. A one-sample $t$ on the differences: $\\mu_D\\ge\\bar D-q_{0.975}S_D/\\sqrt{10}$, so the big quantile gives the lower end."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "dec",
+      "tpl": "\\bar D-@q@\\,\\dfrac{S_D}{\\sqrt{10}}",
+      "ends": [
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.95,
+        0.05
+       ],
+       [
+        0.975,
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\mu_D"
+     }
+    },
+    {
+     "id": "pv-pooled",
+     "kind": "mcq",
+     "stem": "Two normal samples, $n=7$ and $m=9$, equal variances: the pivot $\\dfrac{(\\bar X-\\bar Y)-(\\mu_X-\\mu_Y)}{S_p\\sqrt{1/7+1/9}}$ follows $t_{14}$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\mu_X-\\mu_Y$?",
+     "src": "testing/CI, Exam 2/notes-src/exam2_recap.tex:396",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,(\\bar X-\\bar Y)-q_{0.975}\\,S_p\\sqrt{\\tfrac17+\\tfrac19},\\ (\\bar X-\\bar Y)-q_{0.025}\\,S_p\\sqrt{\\tfrac17+\\tfrac19}\\,]$",
+       "f": "Correct. The difference enters the pivot with a MINUS sign, so it falls as $T$ rises and the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,(\\bar X-\\bar Y)-q_{0.025}\\,S_p\\sqrt{\\tfrac17+\\tfrac19},\\ (\\bar X-\\bar Y)-q_{0.975}\\,S_p\\sqrt{\\tfrac17+\\tfrac19}\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end. The difference enters the pivot with a MINUS sign, so it falls as $T$ rises and the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,(\\bar X-\\bar Y)-q_{0.95}\\,S_p\\sqrt{\\tfrac17+\\tfrac19},\\ (\\bar X-\\bar Y)-q_{0.05}\\,S_p\\sqrt{\\tfrac17+\\tfrac19}\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. The difference enters the pivot with a MINUS sign, so it falls as $T$ rises and the big quantile gives the lower end."
+      },
+      {
+       "t": "$[\\,(\\bar X-\\bar Y)-q_{0.975}\\,S_p\\sqrt{\\tfrac17+\\tfrac19},\\ (\\bar X-\\bar Y)-q_{0.05}\\,S_p\\sqrt{\\tfrac17+\\tfrac19}\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.05$ and $0.025$): only one tail was halved. Each gets $\\alpha/2=0.025$. The difference enters the pivot with a MINUS sign, so it falls as $T$ rises and the big quantile gives the lower end."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "dec",
+      "tpl": "(\\bar X-\\bar Y)-@q@\\,S_p\\sqrt{\\tfrac17+\\tfrac19}",
+      "ends": [
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.95,
+        0.05
+       ],
+       [
+        0.975,
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\mu_X-\\mu_Y"
+     }
+    },
+    {
+     "id": "pv-wald",
+     "kind": "mcq",
+     "stem": "$n=50$ iid Exponential with MEAN $\\theta$, large $n$: the pivot $(\\bar X-\\theta)/(\\bar X/\\sqrt{50})$ follows approximately $N(0,1)$. Write $q_p$ for its $p$-quantile, so $P(\\text{pivot}\\le q_p)=p$. Which is the equal-tailed $95\\%$ confidence interval for $\\theta$?",
+     "src": "estimation/Wald CI, Exam 1/notes-src/exam1_notes.tex:590",
+     "tag": "concept",
+     "note": "",
+     "options": [
+      {
+       "t": "$[\\,\\bar X-q_{0.975}\\,\\dfrac{\\bar X}{\\sqrt{50}},\\ \\bar X-q_{0.025}\\,\\dfrac{\\bar X}{\\sqrt{50}}\\,]$",
+       "f": "Correct. Wald: $\\theta=\\bar X-Z\\,\\bar X/\\sqrt{50}$ falls as $Z$ rises, so $\\theta\\ge\\bar X-q_{0.975}\\bar X/\\sqrt{50}$ — the notes' $\\bar X\\pm z_{0.975}\\bar X/\\sqrt n$."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.025}\\,\\dfrac{\\bar X}{\\sqrt{50}},\\ \\bar X-q_{0.975}\\,\\dfrac{\\bar X}{\\sqrt{50}}\\,]$",
+       "f": "The ends are the wrong way round: with these two quantiles your LOWER end is the larger number. The endpoint formula falls as $q$ grows, so the BIGGER quantile gives the LOWER end. Wald: $\\theta=\\bar X-Z\\,\\bar X/\\sqrt{50}$ falls as $Z$ rises, so $\\theta\\ge\\bar X-q_{0.975}\\bar X/\\sqrt{50}$ — the notes' $\\bar X\\pm z_{0.975}\\bar X/\\sqrt n$."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.95}\\,\\dfrac{\\bar X}{\\sqrt{50}},\\ \\bar X-q_{0.05}\\,\\dfrac{\\bar X}{\\sqrt{50}}\\,]$",
+       "f": "It covers $90\\%$, not $95\\%$: $\\alpha=0.05$ was not halved. Each tail gets $\\alpha/2=0.025$. Wald: $\\theta=\\bar X-Z\\,\\bar X/\\sqrt{50}$ falls as $Z$ rises, so $\\theta\\ge\\bar X-q_{0.975}\\bar X/\\sqrt{50}$ — the notes' $\\bar X\\pm z_{0.975}\\bar X/\\sqrt n$."
+      },
+      {
+       "t": "$[\\,\\bar X-q_{0.975}\\,\\dfrac{\\bar X}{\\sqrt{50}},\\ \\bar X-q_{0.05}\\,\\dfrac{\\bar X}{\\sqrt{50}}\\,]$",
+       "f": "It covers $92.5\\%$ with unequal tails ($0.05$ and $0.025$): only one tail was halved. Each gets $\\alpha/2=0.025$. Wald: $\\theta=\\bar X-Z\\,\\bar X/\\sqrt{50}$ falls as $Z$ rises, so $\\theta\\ge\\bar X-q_{0.975}\\bar X/\\sqrt{50}$ — the notes' $\\bar X\\pm z_{0.975}\\bar X/\\sqrt n$."
+      }
+     ],
+     "correct": 0,
+     "piv": {
+      "dir": "dec",
+      "tpl": "\\bar X-@q@\\,\\dfrac{\\bar X}{\\sqrt{50}}",
+      "ends": [
+       [
+        0.975,
+        0.025
+       ],
+       [
+        0.025,
+        0.975
+       ],
+       [
+        0.95,
+        0.05
+       ],
+       [
+        0.975,
+        0.05
+       ]
+      ],
+      "ps": [
+       0.025,
+       0.05,
+       0.95,
+       0.975
+      ],
+      "param": "\\theta"
      }
     }
    ],
