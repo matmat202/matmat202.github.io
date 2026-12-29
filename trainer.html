@@ -14864,6 +14864,30 @@ const EMBEDDED={
          }
         },
         {
+         "say": "Now one where it does NOT close. Poisson, estimating $e^{-\\lambda}=P(X=0)$: the best unbiased estimator is $(1-1/n)^{T}$ with $T=\\sum X_i$. The score is still affine in $\\bar X$, but this estimator is not, so the angle stays open.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "bound:  τ′²/(nI) = e^(−2λ)/(n/λ) = λe^(−2λ)/n",
+           "Var (1−1/n)^T = e^(−2λ) (e^(λ/n) − 1)",
+           "λ = 1, n = 10:  0.01353  vs  0.01423",
+           "ratio = (e^0.1 − 1)/0.1 = 1.052"
+          ],
+          "caption": "best unbiased, and still 5% above the floor"
+         },
+         "ask": {
+          "q": "(1−1/n)^T is the UMVUE of e^(−λ). Does it attain the Cramér–Rao bound?",
+          "opts": [
+           "no: it is not affine in x̄, so nothing unbiased attains it here",
+           "yes: a UMVUE always attains the bound",
+           "yes, once n is large enough"
+          ],
+          "correct": 0,
+          "why": "Equality needs T affine in the score, i.e. in x̄, and (1−1/n)^T is not. Being the best unbiased estimator does not put it on the floor: the bound can sit strictly below every unbiased estimator. The 5% gap does shrink like λ/2n, but at no finite n is it zero."
+         },
+         "steps": 4
+        },
+        {
          "say": "The trap the review names is where the derivation was spent. Step one moved $\\partial_\\theta$ inside an integral. If the support moves with $\\theta$, as for Uniform$(0,\\theta)$, that move is illegal and the bound is simply not a theorem there.",
          "ask": {
           "q": "For Uniform(0, θ), Var of an unbiased multiple of X₍ₙ₎ shrinks like:",
@@ -16641,6 +16665,29 @@ const EMBEDDED={
           "caption": "two variances, one calculation"
          },
          "steps": 2
+        },
+        {
+         "say": "Worked, by the normal approximation: $p_0=0.1$, $p_1=0.2$, $n=100$, one-sided $\\alpha=0.05$. The two standard errors are $0.03$ and $0.04$, and using the wrong one in the second line flatters the test by six points.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "c = 0.1 + 1.645 · 0.03 = 0.149",
+           "power = 1 − Φ((0.149 − 0.2)/0.04) = 1 − Φ(−1.27) = 0.897",
+           "slip:  1 − Φ((0.149 − 0.2)/0.03) = 1 − Φ(−1.69) = 0.954"
+          ],
+          "caption": "right SE 0.897, null's SE 0.954"
+         },
+         "ask": {
+          "q": "Why does the slip OVERSTATE power here?",
+          "opts": [
+           "p₁ = 0.2 has the larger variance, so the null's SE is too small and the gap looks bigger",
+           "the cutoff c moved",
+           "it uses the wrong α"
+          ],
+          "correct": 0,
+          "why": "c is the same in both lines. Only the divisor differs: √(0.2·0.8/100) = 0.04 against √(0.1·0.9/100) = 0.03, and dividing the same distance by the smaller SE makes it look like more standard errors, so more power. With p₁ nearer 0.5 than p₀ the slip always flatters."
+         },
+         "steps": 3
         }
        ],
        "alt": {
