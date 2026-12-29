@@ -1570,7 +1570,8 @@ function startNcurves(only){
 /* TWO SETS (2026-12-29): each problem carries set "exam2" (practice_exam2_template.tex) or "probs"
    (exam2_practice_problems.tex). A home button per set; e2eNext and the session subtitle work within a set.
    A problem with no set is "exam2". lndItems keeps covering EVERY set (allItems uses it). */
-const E2E_SETS={exam2:{name:"Practice exam 2", btn:"go-lnd", all:"go-lnd-all", tip:"Your practice exam 2, one problem at a time, every part in order"},
+const E2E_SETS={exam2:{name:"Practice exam 2", btn:"go-lnd", all:"go-lnd-all", tip:"Your practice exam 2, one problem at a time, every part in order",
+                       timed:"go-lnd-timed", minutes:120, xid:"e2e-exam2"},
                 probs:{name:"Practice problems", btn:"go-epp", all:"go-epp-all", tip:"Your Exam 2 practice problems, one at a time, every part in order"}};
 function e2eSet(p){ return (p && p.set) || "exam2"; }
 function e2eProblems(c, set){ const ps=(c && c.e2e) || []; return set ? ps.filter(p=>e2eSet(p)===set) : ps; }
@@ -1583,7 +1584,7 @@ function e2eNext(c, set){
 }
 function e2eButton(c, set){
   const ps=e2eProblems(c, set), m=E2E_SETS[set], ms=lndMissedLast(c, set).length, held=ps.filter(p=>e2eStatus(p).held).length;
-  return ps.length ? `<button id="${m.btn}" title="${m.tip}">${m.name}, part by part (${ps.length} problems) · next: ${e2eNext(c, set).title}${ms?` · ${ms} missed last time`:""}${held?` · ${held} of ${ps.length} held`:""}</button>${e2eAllButton(c, set)}` : "";
+  return ps.length ? `<button id="${m.btn}" title="${m.tip}">${m.name}, part by part (${ps.length} problems) · next: ${e2eNext(c, set).title}${ms?` · ${ms} missed last time`:""}${held?` · ${held} of ${ps.length} held`:""}</button>${e2eAllButton(c, set)}${e2eTimedButton(c, set)}` : "";
 }
 /* THE WHOLE SET, ONE SITTING (2026-12-29): beside each set's button, "do the whole set" deals every
    part of every problem back to back in the source's order -- the way the sheet is sat -- with a line
@@ -1600,6 +1601,46 @@ function startE2eAll(set){
   sess.e2eAll=set;
   if(view.name==="session") render();
   return true;
+}
+/* SIT IT TIMED (2026-12-29): practice exam 2 is a paper -- "4 problems, 50 points, 120 minutes" on its
+   own cover -- so it can be sat as one: every part in the source's order, as an EXAM (no feedback until
+   the end, no second try, the clock, unreached parts left ungraded, "practise the misses" after), on the
+   paper's own 120 minutes. Recorded in examHist under its own id, so the results card shows the trend
+   and the home button shows the last sitting. The results add a by-problem line that reads each
+   problem's score and its TIME against its share of the paper's points (pts, from the source's
+   \problem{title}{pts}): a 12-point problem is 24 of the 120 minutes. Only a set with minutes. */
+function e2eTimedButton(c, set){
+  const ps=e2eProblems(c, set), m=E2E_SETS[set];
+  if(!m.minutes || ps.length<2) return "";
+  const h=examHist(c.id, m.xid), last=h[h.length-1];
+  return `<button id="${m.timed}" title="The whole paper as an exam: no feedback until the end, on its own clock">Sit ${m.name.toLowerCase()} timed · ${lndItems(c, set).length} parts · ${m.minutes} min${last?` · last: ${esc(sitText(last))}`:""}</button>`;
+}
+function startE2eTimed(set){
+  const m=E2E_SETS[set], ps=e2eProblems(C, set), its=lndItems(C, set);
+  if(!m || !m.minutes || ps.length<2 || !its.length) return false;
+  startSession(its, `${m.name} — timed`, "", true, "", "", m.minutes);
+  sess.e2eAll=set; sess.examId=m.xid;           // after: startSession builds a fresh sess
+  if(view.name==="session") render();
+  return true;
+}
+/* Per problem of a timed sitting: score over EVERY part (an unreached part is not right, as in the
+   unit line), time spent, and the problem's share of the paper's points and minutes. */
+function e2eTimedRows(){
+  if(!sess || !sess.exam || !sess.e2eAll) return [];
+  const ps=e2eProblems(C, sess.e2eAll), m=E2E_SETS[sess.e2eAll], tot=ps.reduce((t,p)=>t+(p.pts||0),0);
+  const by={}; for(const x of sess.answers) by[x.q.id]=x;
+  return ps.map((p,k)=>{
+    const its=p.items.filter(q=>sess.items.slice(0, sessN()).some(y=>y.id===q.id));
+    const r=its.filter(q=>by[q.id]&&by[q.id].ok).length, ms=its.reduce((t,q)=>t+(by[q.id]&&typeof by[q.id].ms==="number"?by[q.id].ms:0),0);
+    const budget = tot && p.pts ? m.minutes*6e4*p.pts/tot : 0;
+    return {p, k, r, n: its.length, ms, pts: p.pts||0, budget};
+  });
+}
+function e2eTimedCard(){
+  const rows=e2eTimedRows();
+  if(!rows.length) return "";
+  return `<div class="card" id="e2etimed"><b>By problem</b> <span class="src">· time against each problem's share of the paper's ${E2E_SETS[sess.e2eAll].minutes} minutes</span>
+    <ol class="revisit">${rows.map(e=>`<li class="${e.r===e.n?"tk-ok":"tk-miss"}">${tex(e.p.title)} <span class="src">· ${e.r} of ${e.n} parts right · ${esc(fmtDur(e.ms))}${e.budget?` of its ${Math.round(e.budget/6e4)} min (${e.pts} points)${e.ms>e.budget?" <b>(over)</b>":""}`:""}</span></li>`).join("")}</ol></div>`;
 }
 function e2eWhere(q){
   if(!sess || !sess.e2eAll || !q) return "";
@@ -1631,7 +1672,7 @@ function e2eOfSess(){
 function e2eSetOfSess(){
   const p=e2eOfSess();
   if(p) return {set: e2eSet(p), p};
-  if(!sess || sess.exam || !sess.items || !sess.items.length) return null;
+  if(!sess || (sess.exam && !sess.e2eAll) || !sess.items || !sess.items.length) return null;
   const set=sess.e2eAll || null, ps=e2eProblems(C, set);
   const own=q=>ps.find(x=>x.items.some(y=>y.id===q.id));
   if(!set || !sess.items.every(own)) return null;
@@ -1659,7 +1700,7 @@ function e2eSetCard(){
   if(!at) return "";
   const p=at.p, set=at.set, sib=e2eProblems(C, set), sts=sib.map(e2eStatus), held=sts.filter(x=>x.held).length, nx=e2eAfterOf(at);
   const now=x=>at.now&&at.now[x.id] ? ` · this sitting ${at.now[x.id].r} of ${at.now[x.id].n} right` : "";
-  return `<div class="card" id="e2eset"><b>${esc(E2E_SETS[set].name)}</b> <span class="src">· ${p?`problem ${sib.indexOf(p)+1} of ${sib.length}`:"the whole set"} · ${
+  return `<div class="card" id="e2eset"><b>${esc(E2E_SETS[set].name)}</b> <span class="src">· ${p?`problem ${sib.indexOf(p)+1} of ${sib.length}`:sess.exam?"this timed sitting":"the whole set"} · ${
       held===sib.length ? `every part of all ${sib.length} problems right last time` : `${held} of ${sib.length} problems with every part right last time`}</span>
     <ol class="revisit">${sib.map((x,k)=>`<li class="${sts[k].held?"tk-ok":sts[k].seen?"tk-miss":""}${x===p?" e2e-cur":""}"><button class="link" data-e2p="${esc(x.id)}">${tex(x.title)}</button> <span class="src">· ${esc(e2eStatusText(sts[k]))}${x===p?" · just done":""}${esc(now(x))}</span></li>`).join("")}</ol>
     <div class="rowbtns">${nx?`<button class="primary" id="e2enext">${p?"Next problem":"Start with"}: ${tex(nx.title)}</button>`:""}${
@@ -7145,7 +7186,8 @@ function home(){
   { const gnc=document.getElementById("go-ncv"); if(gnc) gnc.onclick=()=>startNcurves(); }
   { const gld=document.getElementById("go-lnd"); if(gld) gld.onclick=()=>startLindens(null, null, "exam2"); }
   { const gep=document.getElementById("go-epp"); if(gep) gep.onclick=()=>startLindens(null, null, "probs"); }
-  for(const st in E2E_SETS){ const b=document.getElementById(E2E_SETS[st].all); if(b) b.onclick=()=>startE2eAll(st); }
+  for(const st in E2E_SETS){ const b=document.getElementById(E2E_SETS[st].all); if(b) b.onclick=()=>startE2eAll(st);
+    const t=E2E_SETS[st].timed && document.getElementById(E2E_SETS[st].timed); if(t) t.onclick=()=>startE2eTimed(st); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -9816,6 +9858,7 @@ function unitTally(){
   return rows;
 }
 function unitTallyLine(){
+  if(sess && sess.e2eAll) return "";
   const rows=unitTally();
   if(!rows.length) return "";
   return `<p class="src" id="unittally">By unit: ${rows.map(e=>`${e.weakest&&unitItems(C, e.id, 1).length?`<button class="link" id="unitgo" data-ud="${esc(e.id)}" aria-label="Practise ${esc(e.name)}">${tex(e.name)}</button>`:tex(e.name)} ${e.r}/${e.n}${e.weakest?" <b>(weakest)</b>":""}`).join(" · ")}</p>`;
@@ -9995,6 +10038,7 @@ function resultsView(){
    ${kindExamLine()}
    ${pacingCard()}
    ${taskCard()}
+   ${e2eTimedCard()}
    ${e2eSetCard()}
    ${revisit.length?`<div class="card" id="revisit"><b>Slides to revisit</b><ul class="revisit">${
      revisit.map((e,k)=>`<li><button class="link" data-rv="${k}">Slide ${e.h.s+1} of ${tex(e.h.name)}</button>${
@@ -33183,6 +33227,7 @@ const EMBEDDED={
     {
      "id": "lindens",
      "set": "exam2",
+     "pts": 12,
      "title": "A UMP test for a linear density",
      "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
      "items": [
@@ -33436,6 +33481,7 @@ const EMBEDDED={
     {
      "id": "poisglrt",
      "set": "exam2",
+     "pts": 14,
      "title": "A Poisson GLRT",
      "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
      "items": [
@@ -33574,6 +33620,7 @@ const EMBEDDED={
     {
      "id": "pairpool",
      "set": "exam2",
+     "pts": 12,
      "title": "Paired versus pooled t",
      "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
      "items": [
@@ -33707,6 +33754,7 @@ const EMBEDDED={
     {
      "id": "ranksum",
      "set": "exam2",
+     "pts": 12,
      "title": "An exact rank-sum test",
      "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
      "items": [
