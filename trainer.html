@@ -3697,6 +3697,60 @@ function tfCollin(s, t) {
     s.caption);
 }
 
+/* ---- ratio: which estimator of a population mean wins, as rho moves (part1.tex 117-125).
+   Three first-order variances in units of (1-f)/n, drawn against rho in [-1, 1]:
+     plain ybar   S_y^2                            (flat: x is never used)
+     ratio        S_y^2 - 2 R rho S_x S_y + R^2 S_x^2,   R = Ybar/Xbar   (a line in rho)
+     regression   S_y^2 (1 - rho^2)                (never above either)
+   The ratio line crosses the flat one at rho* = (1/2)(S_x/Xbar)/(S_y/Ybar), the review's
+   half-the-CV-ratio rule, and touches the regression parabola where B = rho S_y/S_x = R,
+   i.e. rho = R S_x/S_y (V_R - V_reg = S_x^2 (R - B)^2). The slider drives `rho`; data-*
+   report the three values and both special rhos so a gate checks the claims, not pixels. */
+function tfRatio(s, t) {
+  const sx = s.sx || 10, sy = s.sy || 5, mx = s.mx || 50, my = s.my || 20;
+  const rho = Math.max(-1, Math.min(1, s.rho === undefined ? 0.6 : s.rho));
+  const R = my / mx;
+  const vP = () => sy * sy, vR = r => sy * sy - 2 * R * r * sx * sy + R * R * sx * sx,
+        vG = r => sy * sy * (1 - r * r);
+  const cross = 0.5 * (sx / mx) / (sy / my), touch = R * sx / sy;
+  const top = 16, bot = TF_H - 40, left = TF_PAD + 8, right = TF_W - 40;
+  const vmax = Math.max(vP(), vR(-1), vR(1)) * 1.04;
+  const PX = r => left + (r + 1) / 2 * (right - left);
+  const PY = v => bot - Math.max(0, v) / vmax * (bot - top);
+  const k = tfE(t);
+  const path = f => { let p = ""; const N = 80, M = Math.max(1, Math.round(N * k));
+    for (let i = 0; i <= M; i++) { const r = -1 + 2 * i / N;
+      p += `${i ? "L" : "M"}${PX(r).toFixed(1)},${PY(f(r)).toFixed(1)}`; } return p; };
+  const lines = [["ȳ", vP, "var(--ink-3)", "5 3"], ["ratio", vR, "var(--key)", ""],
+                 ["regression", vG, "var(--gold)", ""]];
+  /* labels where the curves are apart: ratio below-left of its line at rho -0.5, regression under its
+     crown at rho 0, ybar at the right end of its flat line */
+  const lab = [["ratio", PX(-0.5), PY(vR(-0.5)) + 14, "end", "var(--key)"],
+               ["regression", PX(0), PY(vG(0)) + 14, "middle", "var(--gold)"],
+               ["ȳ", right + 6, PY(vP()) + 4, "start", "var(--ink-3)"]].map(([nm, x, y, a, c]) =>
+    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="11" text-anchor="${a}" fill="${c}"
+      font-family="var(--f)" opacity="${k.toFixed(2)}">${nm}</text>`).join("");
+  const body = lines.map(([nm, f, c, dash]) => `<path d="${path(f)}" fill="none" stroke="${c}"
+      stroke-width="2.2"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`).join("");
+  const dots = lines.map(([nm, f, c]) => `<circle cx="${PX(rho).toFixed(1)}" cy="${PY(f(rho)).toFixed(1)}"
+      r="3.6" fill="${c}" opacity="${k.toFixed(2)}"/>`).join("");
+  const ticks = [-1, 0, cross, touch, 1].filter(r => r >= -1 && r <= 1).map(r =>
+    `<text x="${PX(r).toFixed(1)}" y="${bot + 13}" font-size="10" text-anchor="middle"
+      fill="var(--ink-3)" font-family="var(--fm)">${+r.toFixed(2)}</text>`).join("");
+  const win = vG(rho) <= Math.min(vP(), vR(rho)) + 1e-9 ? "regression" : "";
+  const dv = vR(rho) - vP(), best = dv < -1e-9 ? "ratio beats ȳ" : dv > 1e-9 ? "ȳ beats ratio" : "ratio ties ȳ";
+  return tfSvg(`${tfBaseline(bot)}
+    <line x1="${PX(rho).toFixed(1)}" y1="${top}" x2="${PX(rho).toFixed(1)}" y2="${bot}"
+      stroke="var(--ink-3)" stroke-width="1" opacity="0.6"/>
+    ${body}${dots}${lab}${ticks}
+    <text x="${TF_PAD}" y="${TF_H - 10}" font-size="12" fill="var(--ink-3)"
+      font-family="var(--fm)">ρ ${rho.toFixed(2)} · ȳ ${+vP().toFixed(1)} · ratio ${+vR(rho).toFixed(1)} · reg ${+vG(rho).toFixed(1)}</text>`,
+    `data-kind="ratio" data-rho="${rho}" data-plain="${vP().toFixed(5)}" data-ratio="${vR(rho).toFixed(5)}"
+     data-reg="${vG(rho).toFixed(5)}" data-cross="${cross.toFixed(5)}" data-touch="${touch.toFixed(5)}"
+     data-best="${best}" data-win="${win}"
+     aria-label="${tfEsc(s.caption || "three estimators' variances against the correlation")}"`, s.caption);
+}
+
 /* ---- fpower: the power of the one-way F test (LECTURES.md §9 lecture 21, beyond).
    The central F(k-1, N-k) the cutoff comes from, and the NONCENTRAL F the statistic
    actually follows once the means separate, with lambda = sum n_i (mu_i - mubar)^2 / sigma^2
@@ -6404,6 +6458,7 @@ function teachfig(spec, t) {
     case "quad": return tfQuad(spec, tt);
     case "lever": return tfLever(spec, tt);
     case "collin": return tfCollin(spec, tt);
+    case "ratio": return tfRatio(spec, tt);
     case "np": return tfNp(spec, tt);
     case "junk": return tfJunk(spec, tt);
     case "fpower": return tfFpower(spec, tt);
@@ -11999,6 +12054,57 @@ const EMBEDDED={
           ],
           "correct": 0,
           "why": "Both partials are positive (g_x = μy, g_y = μx), so 2g_xg_y Cov has the sign of the covariance: a product is helped by NEGATIVE correlation, a ratio by positive."
+         }
+        },
+        {
+         "say": "A worked case: the ratio estimator $\\hat{\\bar Y}_R=\\bar X\\,\\bar y/\\bar x$, with $\\bar X$ known. Partials at the means: $g_y=\\bar X/\\bar X=1$ and $g_x=-\\bar X\\bar Y/\\bar X^2=-R$. The one line then gives the review's formula.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "Var ≈ (1−f)/n · (S_y² − 2R S_xy + R² S_x²)",
+           "S_x 10, S_y 5, X̄ 50, Ȳ 20:  R = 0.4",
+           "ρ = 0.6:  25 − 0.8·30 + 16 = 17  <  25 for ȳ"
+          ],
+          "caption": "g_x = −R is why the cross term is subtracted"
+         },
+         "ask": {
+          "q": "Same numbers, but ρ = 0.2 (S_xy = 10). The ratio estimator:",
+          "opts": [
+           "loses to ȳ: 25 − 8 + 16 = 33",
+           "still wins: 17",
+           "ties ȳ at 25"
+          ],
+          "correct": 0,
+          "why": "41 − 40ρ at ρ = 0.2 is 33, above ȳ's 25. The R²S_x² term is a cost paid at any ρ; only a large enough covariance buys it back."
+         },
+         "steps": 3
+        },
+        {
+         "say": "Drag $\\rho$. The ratio line crosses $\\bar y$'s at $\\rho=\\tfrac12\\,\\mathrm{CV}_x/\\mathrm{CV}_y=\\tfrac12\\cdot0.2/0.25=0.4$. The regression estimator, $S_y^2(1-\\rho^2)$, is never above either, and meets the ratio line only at $\\rho=0.8$.",
+         "fig": {
+          "kind": "ratio",
+          "rho": 0.6,
+          "sx": 10,
+          "sy": 5,
+          "mx": 50,
+          "my": 20,
+          "caption": "variance × n/(1−f): ȳ dashed, ratio, regression",
+          "control": {
+           "field": "rho",
+           "min": -0.9,
+           "max": 0.95,
+           "step": 0.05,
+           "label": "ρ"
+          }
+         },
+         "ask": {
+          "q": "At ρ = 0.8 the ratio and regression estimators tie because:",
+          "opts": [
+           "the best slope B = ρS_y/S_x equals R, so the best line goes through the origin",
+           "at high ρ every estimator has the same variance"
+          ],
+          "correct": 0,
+          "why": "V_R − V_reg = S_x²(R − B)². B = 0.8·5/10 = 0.4 = R, so the gap is zero; ȳ is still at 25. The ratio estimator is the regression line forced through 0."
          }
         }
        ],
