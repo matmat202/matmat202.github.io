@@ -1566,21 +1566,32 @@ function startNcurves(only){
    earlier one -- so never shuffled, and a retry of its misses keeps that order. The home button starts
    e2eNext: the first problem with an unseen part, else the first with a part missed last time, else
    problem 1. MCQ and num items only: the ordinary session path. */
-function e2eProblems(c){ return (c && c.e2e) || []; }
-function lndItems(c){ return e2eProblems(c).flatMap(p=>p.items); }
+/* TWO SETS (2026-12-29): each problem carries set "exam2" (practice_exam2_template.tex) or "probs"
+   (exam2_practice_problems.tex). A home button per set; e2eNext and the session subtitle work within a set.
+   A problem with no set is "exam2". lndItems keeps covering EVERY set (allItems uses it). */
+const E2E_SETS={exam2:{name:"Practice exam 2", btn:"go-lnd", tip:"Your practice exam 2, one problem at a time, every part in order"},
+                probs:{name:"Practice problems", btn:"go-epp", tip:"Your Exam 2 practice problems, one at a time, every part in order"}};
+function e2eSet(p){ return (p && p.set) || "exam2"; }
+function e2eProblems(c, set){ const ps=(c && c.e2e) || []; return set ? ps.filter(p=>e2eSet(p)===set) : ps; }
+function lndItems(c, set){ return e2eProblems(c, set).flatMap(p=>p.items); }
 function e2eSeen(q){ const it=S.items[q.id]; return !!it && it.seen>0; }
-function lndMissedLast(c){ return lndItems(c).filter(q=>e2eSeen(q) && S.items[q.id].lvl===0); }
-function e2eNext(c){
-  const ps=e2eProblems(c);
+function lndMissedLast(c, set){ return lndItems(c, set).filter(q=>e2eSeen(q) && S.items[q.id].lvl===0); }
+function e2eNext(c, set){
+  const ps=e2eProblems(c, set || "exam2");
   return ps.find(p=>p.items.some(q=>!e2eSeen(q))) || ps.find(p=>p.items.some(q=>S.items[q.id].lvl===0)) || ps[0] || null;
 }
-function startLindens(only, pid){
-  const p = pid ? e2eProblems(C).find(x=>x.id===pid) : only&&only.length ? e2eProblems(C).find(x=>x.items.some(q=>q.id===only[0].id)) : e2eNext(C);
+function e2eButton(c, set){
+  const ps=e2eProblems(c, set), m=E2E_SETS[set], ms=lndMissedLast(c, set).length;
+  return ps.length ? `<button id="${m.btn}" title="${m.tip}">${m.name}, part by part (${ps.length} problems) · next: ${e2eNext(c, set).title}${ms?` · ${ms} missed last time`:""}</button>` : "";
+}
+function startLindens(only, pid, set){
+  const all=e2eProblems(C);
+  const p = pid ? all.find(x=>x.id===pid) : only&&only.length ? all.find(x=>x.items.some(q=>q.id===only[0].id)) : e2eNext(C, set || "exam2");
   if(!p) return false;
   const its = only&&only.length ? p.items.filter(q=>only.some(o=>o.id===q.id)) : p.items.slice();
   if(!its.length) return false;
-  const k=e2eProblems(C).indexOf(p)+1;
-  startSession(its, p.title, `Practice exam 2, problem ${k} of ${e2eProblems(C).length}, every part in the exam's order — a later part may use an earlier one.`, false);
+  const sib=e2eProblems(C, e2eSet(p)), k=sib.indexOf(p)+1;
+  startSession(its, p.title, `${E2E_SETS[e2eSet(p)].name}, problem ${k} of ${sib.length}, every part in the source's order — a later part may use an earlier one.`, false);
   if(view.name==="session") render();
   return true;
 }
@@ -6965,7 +6976,8 @@ function home(){
      ${bndItems(C).length?`<button id="go-bnd" title="A one-sided 95% bound: one quantile, alpha NOT halved, and which end it lands in">One end only (${bndItems(C).length})${bndMissedLast(C).length?` · ${bndMissedLast(C).length} missed last time`:""}</button>`:""}
      ${sizeItems(C).length?`<button id="go-siz" title="The size over a composite null is a supremum: monotone power says which point it sits at">Where the size lives (${sizeItems(C).length})${sizeMissedLast(C).length?` · ${sizeMissedLast(C).length} missed last time`:""}</button>`:""}
      ${ncvItems(C).length?`<button id="go-ncv" title="Quadruple the sample at the same level: which curve is the power function now?">More data, same size (${ncvItems(C).length})${ncvMissedLast(C).length?` · ${ncvMissedLast(C).length} missed last time`:""}</button>`:""}
-     ${e2eProblems(C).length?`<button id="go-lnd" title="Your practice exam 2, one problem at a time, every part in order">Practice exam 2, part by part (${e2eProblems(C).length} problems) · next: ${e2eNext(C).title}${lndMissedLast(C).length?` · ${lndMissedLast(C).length} missed last time`:""}</button>`:""}
+     ${e2eButton(C, "exam2")}
+     ${e2eButton(C, "probs")}
      ${backItems(C).length?`<button id="go-back" title="The law is given: pick the design whose sizes produce it">Back to the design (${backItems(C).length})${backMissedLast(C).length?` · ${backMissedLast(C).length} missed last time`:""}</button>`:""}
      <button id="go-how">How this works</button>
      ${DATA.courses.length>1?'<button id="go-courses">Courses</button>':""}
@@ -7055,7 +7067,8 @@ function home(){
   { const gbd=document.getElementById("go-bnd"); if(gbd) gbd.onclick=()=>startBounds(); }
   { const gsz=document.getElementById("go-siz"); if(gsz) gsz.onclick=()=>startSizes(); }
   { const gnc=document.getElementById("go-ncv"); if(gnc) gnc.onclick=()=>startNcurves(); }
-  { const gld=document.getElementById("go-lnd"); if(gld) gld.onclick=()=>startLindens(); }
+  { const gld=document.getElementById("go-lnd"); if(gld) gld.onclick=()=>startLindens(null, null, "exam2"); }
+  { const gep=document.getElementById("go-epp"); if(gep) gep.onclick=()=>startLindens(null, null, "probs"); }
   { const gdg=document.getElementById("go-diag"); if(gdg) gdg.onclick=()=>{ view=diagStart(); render(); }; }
   const gsh=document.getElementById("go-sheet");
   if(gsh) gsh.onclick=()=>{view=sheetStart();render();};
@@ -33085,6 +33098,7 @@ const EMBEDDED={
    "e2e": [
     {
      "id": "lindens",
+     "set": "exam2",
      "title": "A UMP test for a linear density",
      "src": "practice exam 2, problem 1, Exam 2/practice-problems/practice_exam2_template.tex:61-74",
      "items": [
@@ -33337,6 +33351,7 @@ const EMBEDDED={
     },
     {
      "id": "poisglrt",
+     "set": "exam2",
      "title": "A Poisson GLRT",
      "src": "practice exam 2, problem 2, Exam 2/practice-problems/practice_exam2_template.tex:87-104",
      "items": [
@@ -33474,6 +33489,7 @@ const EMBEDDED={
     },
     {
      "id": "pairpool",
+     "set": "exam2",
      "title": "Paired versus pooled t",
      "src": "practice exam 2, problem 3, Exam 2/practice-problems/practice_exam2_template.tex:116-144",
      "items": [
@@ -33606,6 +33622,7 @@ const EMBEDDED={
     },
     {
      "id": "ranksum",
+     "set": "exam2",
      "title": "An exact rank-sum test",
      "src": "practice exam 2, problem 4, Exam 2/practice-problems/practice_exam2_template.tex:146-170",
      "items": [
@@ -33746,6 +33763,882 @@ const EMBEDDED={
         {
          "t": "It is approximate: the null law of $W$ follows from the CLT",
          "f": "With $10$ equally likely assignments the law is enumerated exactly; no limit theorem is involved."
+        }
+       ],
+       "correct": 0
+      }
+     ]
+    },
+    {
+     "id": "nppois",
+     "set": "probs",
+     "title": "Neyman-Pearson and power",
+     "src": "practice problems, problem 1, Exam 2/practice-problems/exam2_practice_problems.tex:64-80",
+     "items": [
+      {
+       "id": "np-lr",
+       "kind": "mcq",
+       "stem": "$X_1,X_2$ iid Poisson$(\\lambda)$. Test $H_0:\\lambda=1$ against $H_1:\\lambda=2$, with $T=X_1+X_2$. Part (a): the likelihood ratio $L(2;X)/L(1;X)$?",
+       "src": "practice problems, problem 1, Exam 2/practice-problems/exam2_practice_problems.tex:64-80",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$2^T e^{-2}$, increasing in $T$",
+         "f": "Correct. Each factor is $\\frac{2^{x_i}e^{-2}/x_i!}{e^{-1}/x_i!}=2^{x_i}e^{-1}$; the $x_i!$ cancel, and the product is $2^{x_1+x_2}e^{-2}$. Large $T$ favours $\\lambda=2$."
+        },
+        {
+         "t": "$2^T e^{-1}$, increasing in $T$",
+         "f": "Each of the TWO observations contributes $e^{-2}/e^{-1}=e^{-1}$, so the constant is $e^{-2}$. It does not change the direction, but it changes the cutoff on the ratio scale."
+        },
+        {
+         "t": "$2^{-T} e^{2}$, decreasing in $T$",
+         "f": "That is $L(1)/L(2)$, the ratio upside down. The NP lemma rejects when the ALTERNATIVE's likelihood is large."
+        },
+        {
+         "t": "$\\frac{2^T}{T!}e^{-2}$, increasing then decreasing in $T$",
+         "f": "The factorials appear in both likelihoods and cancel; nothing of $T!$ survives in the ratio."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "np-tlaw",
+       "kind": "mcq",
+       "stem": "$X_1,X_2$ iid Poisson$(\\lambda)$. Test $H_0:\\lambda=1$ against $H_1:\\lambda=2$, with $T=X_1+X_2$. Part (b) needs the null law of $T$. What is it?",
+       "src": "practice problems, problem 1, Exam 2/practice-problems/exam2_practice_problems.tex:64-80",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Poisson$(2)$: a sum of two independent Poisson$(1)$s, on $0,1,2,\\dots$ with no upper limit",
+         "f": "Correct. Independent Poissons add their means, so under $H_0$ $T\\sim$ Poisson$(2)$, and under $H_1$ Poisson$(4)$. $P(T\\ge4)=1-P(T\\le3)$ is the way to sum an unbounded tail."
+        },
+        {
+         "t": "Poisson$(1)$, the same law as each $X_i$",
+         "f": "The sum of two Poisson$(1)$ is Poisson$(1+1)$. Your own solution sheet used $e^{-1}/t!$ -- the Poisson$(1)$ pmf -- which is where its size $37e^{-1}/720$ comes from."
+        },
+        {
+         "t": "Poisson$(2)$ on $0,\\dots,6$, since each $X_i\\le3$",
+         "f": "Nothing caps a Poisson count. Summing only $t=4,5,6$ drops $P(T\\ge7)$, which is small but not zero."
+        },
+        {
+         "t": "Binomial$(2,\\lambda)$",
+         "f": "A binomial counts successes in a fixed number of trials; a Poisson count is unbounded."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "np-size",
+       "kind": "num",
+       "stem": "$X_1,X_2$ iid Poisson$(\\lambda)$. Test $H_0:\\lambda=1$ against $H_1:\\lambda=2$, with $T=X_1+X_2$. Part (b): the test rejects when $T\\ge4$. Its size $\\alpha_0$ (4 dp)?",
+       "answer": 0.1429,
+       "tol": 0.0006,
+       "src": "practice problems, problem 1, Exam 2/practice-problems/exam2_practice_problems.tex:64-80",
+       "tag": "compute",
+       "f": "$T\\sim$ Poisson$(2)$ under $H_0$: $\\alpha_0=1-e^{-2}(1+2+2+\\tfrac43)=1-\\tfrac{19}{3}e^{-2}=0.1429$. Answering $0.0189=\\tfrac{37}{720}e^{-1}$ (your sheet's value) uses the Poisson$(1)$ pmf and stops at $t=6$.",
+       "unit": ""
+      },
+      {
+       "id": "np-power",
+       "kind": "num",
+       "stem": "$X_1,X_2$ iid Poisson$(\\lambda)$. Test $H_0:\\lambda=1$ against $H_1:\\lambda=2$, with $T=X_1+X_2$. Part (b): the power of the $T\\ge4$ test at $\\lambda=2$ (4 dp)?",
+       "answer": 0.5665,
+       "tol": 0.0006,
+       "src": "practice problems, problem 1, Exam 2/practice-problems/exam2_practice_problems.tex:64-80",
+       "tag": "compute",
+       "f": "$T\\sim$ Poisson$(4)$ under $\\lambda=2$: $1-e^{-4}(1+4+8+\\tfrac{32}{3})=1-\\tfrac{71}{3}e^{-4}=0.5665$. Answering $0.1113=\\tfrac{37}{45}e^{-2}$ (your sheet's value) uses Poisson$(2)$, the law of ONE $X_i$ at $\\lambda=2$, not of the sum.",
+       "unit": ""
+      },
+      {
+       "id": "np-mp",
+       "kind": "mcq",
+       "stem": "$X_1,X_2$ iid Poisson$(\\lambda)$. Test $H_0:\\lambda=1$ against $H_1:\\lambda=2$, with $T=X_1+X_2$. Part (c): why is the $T\\ge4$ test most powerful among all tests of size at most $\\alpha_0$?",
+       "src": "practice problems, problem 1, Exam 2/practice-problems/exam2_practice_problems.tex:64-80",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Its rejection region $\\{T\\ge4\\}$ is exactly $\\{2^Te^{-2}\\ge 16e^{-2}\\}$, a likelihood-ratio region, so the NP lemma applies at its own size",
+         "f": "Correct. Because the ratio is increasing in $T$, an upper tail in $T$ IS an upper tail in the ratio; the NP lemma then says no test of size $\\le\\alpha_0$ has more power at $\\lambda=2$."
+        },
+        {
+         "t": "Because it has size $0.05$",
+         "f": "Its size is $\\alpha_0=0.1429$, whatever it is; the NP lemma holds at the test's OWN size, not a conventional one."
+        },
+        {
+         "t": "Because $T$ is sufficient, and every test based on a sufficient statistic is most powerful",
+         "f": "Sufficiency lets you restrict to tests based on $T$, but $\\{T\\le1\\}$ is based on $T$ too and is terrible. The direction comes from the likelihood ratio."
+        },
+        {
+         "t": "Because it is a GLRT, and GLRTs are most powerful",
+         "f": "For a simple-vs-simple problem the NP likelihood-ratio test is optimal; a GLRT has no such guarantee in general."
+        }
+       ],
+       "correct": 0
+      }
+     ]
+    },
+    {
+     "id": "randbin",
+     "set": "probs",
+     "title": "A randomized test",
+     "src": "practice problems, problem 2, Exam 2/practice-problems/exam2_practice_problems.tex:83-102",
+     "items": [
+      {
+       "id": "rb-lr",
+       "kind": "mcq",
+       "stem": "$T\\sim$ Binomial$(3,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p=\\tfrac34$ at level $\\alpha=\\tfrac14$. Part (a): the likelihood ratio $L(\\tfrac34)/L(\\tfrac12)$ as a function of $t$?",
+       "src": "practice problems, problem 2, Exam 2/practice-problems/exam2_practice_problems.tex:83-102",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$3^t/8$, increasing in $t$, so a most powerful test rejects for large $T$",
+         "f": "Correct. $\\frac{(3/4)^t(1/4)^{3-t}}{(1/2)^3}=\\frac{3^t/64}{1/8}=\\frac{3^t}{8}$. (Your sheet wrote $2^t3^t4^{-3}$: at $t=0$ that is $\\tfrac1{64}$, not $\\tfrac18$ -- still increasing, so the conclusion survives.)"
+        },
+        {
+         "t": "$3^t/8$, increasing in $t$, so a most powerful test rejects for SMALL $T$",
+         "f": "The NP lemma rejects where the ALTERNATIVE is relatively likely, i.e. where the ratio is large: large $T$."
+        },
+        {
+         "t": "$(3/2)^t$, increasing in $t$",
+         "f": "That ratio forgets the failure factor: $(1/4)^{3-t}$ against $(1/2)^{3-t}$ adds $(1/2)^{3-t}$."
+        },
+        {
+         "t": "It is not monotone, so no NP test exists",
+         "f": "$3^t/8$ is strictly increasing. And an NP test always exists for simple hypotheses -- possibly randomised."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "rb-gap",
+       "kind": "mcq",
+       "stem": "$T\\sim$ Binomial$(3,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p=\\tfrac34$ at level $\\alpha=\\tfrac14$. Part (b): why can no nonrandomized upper-tail test have size exactly $\\tfrac14$?",
+       "src": "practice problems, problem 2, Exam 2/practice-problems/exam2_practice_problems.tex:83-102",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$P_0(T\\ge3)=\\tfrac18$ and $P_0(T\\ge2)=\\tfrac12$, and no cutoff lands between them",
+         "f": "Correct. The upper-tail sizes are $0,\\tfrac18,\\tfrac12,\\tfrac78,1$; $\\tfrac14$ falls in the jump from $\\tfrac18$ to $\\tfrac12$."
+        },
+        {
+         "t": "$P_0(T\\ge3)=\\tfrac18$ and $P_0(T\\ge2)=\\tfrac38$, and no cutoff lands between them",
+         "f": "$\\tfrac38$ is $P_0(T=2)$ alone. $P_0(T\\ge2)=\\tfrac38+\\tfrac18=\\tfrac12$."
+        },
+        {
+         "t": "Because $\\tfrac14$ is not a multiple of $\\tfrac13$",
+         "f": "Under $H_0$ the atoms are multiples of $\\tfrac18$, and $\\tfrac14=\\tfrac28$ is one. It is the TAIL sums that skip it."
+        },
+        {
+         "t": "Because the test statistic is discrete, no test can have size $\\tfrac14$",
+         "f": "Randomising on the boundary atom reaches any size exactly -- that is part (c)."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "rb-gamma",
+       "kind": "num",
+       "stem": "$T\\sim$ Binomial$(3,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p=\\tfrac34$ at level $\\alpha=\\tfrac14$. Part (c): reject always when $T=3$ and with probability $\\gamma$ when $T=2$. Find $\\gamma$ for size exactly $\\tfrac14$ (4 dp).",
+       "answer": 0.3333333333333333,
+       "tol": 0.001,
+       "src": "practice problems, problem 2, Exam 2/practice-problems/exam2_practice_problems.tex:83-102",
+       "tag": "compute",
+       "f": "Size $=P_0(T=3)+\\gamma P_0(T=2)=\\tfrac18+\\gamma\\tfrac38=\\tfrac14$, so $\\gamma=\\tfrac13$. Answering $\\tfrac14$ (your sheet's value) multiplies $\\gamma$ by $P_0(T\\ge2)=\\tfrac12$, but the coin is flipped only when $T=2$; that test's size is $\\tfrac18+\\tfrac14\\cdot\\tfrac38=\\tfrac7{32}$.",
+       "unit": ""
+      },
+      {
+       "id": "rb-power",
+       "kind": "num",
+       "stem": "$T\\sim$ Binomial$(3,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p=\\tfrac34$ at level $\\alpha=\\tfrac14$. Part (d): the power at $p=\\tfrac34$ of the size-$\\tfrac14$ randomized test (4 dp)?",
+       "answer": 0.5625,
+       "tol": 0.001,
+       "src": "practice problems, problem 2, Exam 2/practice-problems/exam2_practice_problems.tex:83-102",
+       "tag": "compute",
+       "f": "$P_1(T=3)+\\tfrac13P_1(T=2)=\\tfrac{27}{64}+\\tfrac13\\cdot\\tfrac{27}{64}=\\tfrac{36}{64}=0.5625$. Your sheet's $\\tfrac{135}{256}=0.5273$ follows from $\\gamma=\\tfrac14$.",
+       "unit": ""
+      },
+      {
+       "id": "rb-power0",
+       "kind": "num",
+       "stem": "$T\\sim$ Binomial$(3,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p=\\tfrac34$ at level $\\alpha=\\tfrac14$. Part (d): the power at $p=\\tfrac34$ of the nonrandomized test that rejects only when $T=3$ (4 dp)?",
+       "answer": 0.421875,
+       "tol": 0.001,
+       "src": "practice problems, problem 2, Exam 2/practice-problems/exam2_practice_problems.tex:83-102",
+       "tag": "compute",
+       "f": "$(3/4)^3=\\tfrac{27}{64}=0.4219$, at size $\\tfrac18$. Randomising buys the other $\\tfrac18$ of size and $\\tfrac9{64}$ of power.",
+       "unit": ""
+      }
+     ]
+    },
+    {
+     "id": "binglrt",
+     "set": "probs",
+     "title": "A binomial GLRT",
+     "src": "practice problems, problem 4, Exam 2/practice-problems/exam2_practice_problems.tex:127-146",
+     "items": [
+      {
+       "id": "bg-w",
+       "kind": "mcq",
+       "stem": "$T\\sim$ Binomial$(n,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p\\neq\\tfrac12$ by the generalized likelihood ratio. Part (a): $W=-2\\log\\Lambda$ as a function of $T$ and $n$?",
+       "src": "practice problems, problem 4, Exam 2/practice-problems/exam2_practice_problems.tex:127-146",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$W=2[T\\log\\frac{2T}{n}+(n-T)\\log\\frac{2(n-T)}{n}]$, with $\\hat p=T/n$",
+         "f": "Correct. $\\Lambda=\\frac{(1/2)^n}{\\hat p^T(1-\\hat p)^{n-T}}$, so $-2\\log\\Lambda=2[T\\log(\\hat p/\\tfrac12)+(n-T)\\log((1-\\hat p)/\\tfrac12)]$. The binomial coefficient cancels."
+        },
+        {
+         "t": "$W=2[T\\log\\frac{T}{2n}+(n-T)\\log\\frac{n-T}{2n}]$",
+         "f": "The ratio inside each log is $\\hat p$ OVER $\\tfrac12$, i.e. $2\\hat p=2T/n$, not $\\hat p/2$."
+        },
+        {
+         "t": "$W=\\frac{(T-n/2)^2}{n/4}$",
+         "f": "That is the score (Pearson) statistic. It is asymptotically equivalent to $W$ but it is not $-2\\log\\Lambda$."
+        },
+        {
+         "t": "$W=2\\log\\frac{T}{n}$",
+         "f": "The log-likelihood has a term for the successes AND one for the failures."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "bg-wilks",
+       "kind": "mcq",
+       "stem": "$T\\sim$ Binomial$(n,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p\\neq\\tfrac12$ by the generalized likelihood ratio. Part (b): the asymptotic null law of $W$, and the condition that licenses Wilks' theorem?",
+       "src": "practice problems, problem 4, Exam 2/practice-problems/exam2_practice_problems.tex:127-146",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$\\chi^2_1$; the null value $p_0=\\tfrac12$ is in the INTERIOR of the parameter space $[0,1]$",
+         "f": "Correct. One free parameter under $H_1$, none under $H_0$: $1$ df. Wilks fails on a boundary (testing $p=0$, say)."
+        },
+        {
+         "t": "$\\chi^2_2$, since there are two outcomes",
+         "f": "df counts free parameters: $p$ under $H_1$ against none under $H_0$, so $1$."
+        },
+        {
+         "t": "$\\chi^2_1$; it requires $T$ to be normal",
+         "f": "$T$ is binomial; the limit comes from the likelihood's quadratic shape near an interior $p_0$, not from assuming normal data."
+        },
+        {
+         "t": "$N(0,1)$; $p_0$ must be $\\tfrac12$",
+         "f": "$W\\ge0$ always, so it cannot be normal. ($\\pm\\sqrt W$ is asymptotically $N(0,1)$.) Any interior $p_0$ works."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "bg-pex",
+       "kind": "num",
+       "stem": "$T\\sim$ Binomial$(n,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p\\neq\\tfrac12$ by the generalized likelihood ratio. Part (c): $n=10$, $T=8$. The exact two-sided $p$-value (4 dp)?",
+       "answer": 0.109375,
+       "tol": 0.0006,
+       "src": "practice problems, problem 4, Exam 2/practice-problems/exam2_practice_problems.tex:127-146",
+       "tag": "compute",
+       "f": "$W$ is symmetric about $T=5$, so as extreme as $8$ means $T\\ge8$ or $T\\le2$: $2\\cdot\\frac{45+10+1}{1024}=\\tfrac{112}{1024}=0.1094$. Answering $0.0547$ is one tail only.",
+       "unit": ""
+      },
+      {
+       "id": "bg-wval",
+       "kind": "num",
+       "stem": "$T\\sim$ Binomial$(n,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p\\neq\\tfrac12$ by the generalized likelihood ratio. Part (d): $n=10$, $T=8$. Compute $W$ (3 dp), using $\\log 1.6\\approx0.4700$, $\\log 0.4\\approx-0.9163$.",
+       "answer": 3.855,
+       "tol": 0.003,
+       "src": "practice problems, problem 4, Exam 2/practice-problems/exam2_practice_problems.tex:127-146",
+       "tag": "compute",
+       "f": "$W=2[8\\log1.6+2\\log0.4]=2[3.760-1.833]=3.855$. Answering $1.927$ forgets the factor $2$.",
+       "unit": ""
+      },
+      {
+       "id": "bg-cmp",
+       "kind": "mcq",
+       "stem": "$T\\sim$ Binomial$(n,p)$. Test $H_0:p=\\tfrac12$ against $H_1:p\\neq\\tfrac12$ by the generalized likelihood ratio. Part (d): $n=10$, $T=8$, level $5\\%$. Which procedures reject, with $\\chi^2_{1,0.95}\\approx3.84$?",
+       "src": "practice problems, problem 4, Exam 2/practice-problems/exam2_practice_problems.tex:127-146",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "The $\\chi^2$-calibrated GLRT rejects ($3.855>3.84$); the exact test does not ($0.109>0.05$)",
+         "f": "Correct. With $n=10$ the $\\chi^2_1$ approximation is too liberal here: it puts the cut where the exact tail is really about $0.11$. Same statistic, different calibration, different verdict."
+        },
+        {
+         "t": "Both reject",
+         "f": "The exact $p$ is $0.1094$, above $0.05$."
+        },
+        {
+         "t": "Neither rejects",
+         "f": "$W=3.855$ edges past $3.84$, so the asymptotic test rejects -- barely."
+        },
+        {
+         "t": "Only the exact test rejects",
+         "f": "It is the other way round: the approximation is the liberal one here."
+        }
+       ],
+       "correct": 0
+      }
+     ]
+    },
+    {
+     "id": "ciinv",
+     "set": "probs",
+     "title": "Confidence intervals by inverting tests",
+     "src": "practice problems, problem 5, Exam 2/practice-problems/exam2_practice_problems.tex:149-169",
+     "items": [
+      {
+       "id": "ci-test",
+       "kind": "mcq",
+       "stem": "$X_1,\\dots,X_n$ iid Normal$(\\mu,\\sigma^2)$, both unknown; $S^2$ is the sample variance. Part (a): the exact level-$\\alpha$ two-sided test of $H_0:\\mu=\\mu_0$?",
+       "src": "practice problems, problem 5, Exam 2/practice-problems/exam2_practice_problems.tex:149-169",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Reject when $|\\frac{\\bar X-\\mu_0}{S/\\sqrt n}|>t_{n-1,1-\\alpha/2}$",
+         "f": "Correct. With $\\sigma$ estimated, the pivot is $t_{n-1}$; two-sided, so $\\alpha/2$ in each tail."
+        },
+        {
+         "t": "Reject when $|\\frac{\\bar X-\\mu_0}{S/\\sqrt n}|>z_{1-\\alpha/2}$",
+         "f": "$z$ is for KNOWN $\\sigma$; estimating it fattens the tails to $t_{n-1}$, which matters at $n=16$."
+        },
+        {
+         "t": "Reject when $\\frac{\\bar X-\\mu_0}{S/\\sqrt n}>t_{n-1,1-\\alpha}$",
+         "f": "That is the one-sided test. A two-sided test rejects in both directions at $\\alpha/2$ each."
+        },
+        {
+         "t": "Reject when $|\\frac{\\bar X-\\mu_0}{S/\\sqrt n}|>t_{n,1-\\alpha/2}$",
+         "f": "Estimating the mean costs one degree of freedom: $n-1$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "ci-lo",
+       "kind": "num",
+       "stem": "$X_1,\\dots,X_n$ iid Normal$(\\mu,\\sigma^2)$, both unknown; $S^2$ is the sample variance. Part (c): $n=16$, $\\bar x=3$, $s=2$, $t_{15,0.975}\\approx2.13$. The LOWER end of the 95% interval (3 dp)?",
+       "answer": 1.935,
+       "tol": 0.002,
+       "src": "practice problems, problem 5, Exam 2/practice-problems/exam2_practice_problems.tex:149-169",
+       "tag": "compute",
+       "f": "Keep every $\\mu_0$ with $|3-\\mu_0|\\le2.13\\cdot2/4=1.065$: lower end $3-1.065=1.935$. Answering $-1.26$ uses $s$ instead of $s/\\sqrt n$.",
+       "unit": ""
+      },
+      {
+       "id": "ci-hi",
+       "kind": "num",
+       "stem": "$X_1,\\dots,X_n$ iid Normal$(\\mu,\\sigma^2)$, both unknown; $S^2$ is the sample variance. Part (c): same data. The UPPER end of the 95% interval (3 dp)?",
+       "answer": 4.065,
+       "tol": 0.002,
+       "src": "practice problems, problem 5, Exam 2/practice-problems/exam2_practice_problems.tex:149-169",
+       "tag": "compute",
+       "f": "$3+1.065=4.065$.",
+       "unit": ""
+      },
+      {
+       "id": "ci-dual",
+       "kind": "mcq",
+       "stem": "$X_1,\\dots,X_n$ iid Normal$(\\mu,\\sigma^2)$, both unknown; $S^2$ is the sample variance. Part (c): same data, $5\\%$ level. Do you reject $\\mu_0=0$? $\\mu_0=4$?",
+       "src": "practice problems, problem 5, Exam 2/practice-problems/exam2_practice_problems.tex:149-169",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Reject $\\mu_0=0$ (outside the interval); do not reject $\\mu_0=4$ (inside, just)",
+         "f": "Correct. The interval IS the set of $\\mu_0$ not rejected: $0<1.935$ is out ($t=6$), $4<4.065$ is in ($t=-2<2.13$ in size)."
+        },
+        {
+         "t": "Reject both: neither equals $\\bar x=3$",
+         "f": "A test rejects only when $\\mu_0$ is far in SE units; $4$ is $2$ SEs away, under $2.13$."
+        },
+        {
+         "t": "Reject neither",
+         "f": "$\\mu_0=0$ gives $t=(3-0)/0.5=6$, far past $2.13$."
+        },
+        {
+         "t": "Reject $\\mu_0=4$ but not $\\mu_0=0$",
+         "f": "Backwards: $0$ is the far one, $6$ SEs from $\\bar x$."
+        }
+       ],
+       "correct": 0
+      }
+     ]
+    },
+    {
+     "id": "pooledt",
+     "set": "probs",
+     "title": "The pooled two-sample t-test",
+     "src": "practice problems, problem 6, Exam 2/practice-problems/exam2_practice_problems.tex:172-193",
+     "items": [
+      {
+       "id": "pt-chi",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1..X_n\\sim N(\\mu_X,\\sigma^2)$ and $Y_1..Y_m\\sim N(\\mu_Y,\\sigma^2)$, $\\sigma^2$ unknown; $S_p^2=\\frac{(n-1)S_X^2+(m-1)S_Y^2}{n+m-2}$ and $T=\\frac{\\bar X-\\bar Y}{S_p\\sqrt{1/n+1/m}}$. Part (a): why is $(n+m-2)S_p^2/\\sigma^2\\sim\\chi^2_{n+m-2}$, independent of $\\bar X-\\bar Y$?",
+       "src": "practice problems, problem 6, Exam 2/practice-problems/exam2_practice_problems.tex:172-193",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$(n-1)S_X^2/\\sigma^2\\sim\\chi^2_{n-1}$ and $(m-1)S_Y^2/\\sigma^2\\sim\\chi^2_{m-1}$ are independent and add; each $S^2$ is independent of its own sample mean (normal samples), and the samples are independent",
+         "f": "Correct. Independent chi-squares add their df: $n-1+m-1$. Independence from $\\bar X-\\bar Y$ is the normal-sample fact ($\\bar X\\perp S_X^2$) applied to each sample, plus independence between samples."
+        },
+        {
+         "t": "By the CLT, for large $n$ and $m$",
+         "f": "It is exact for every $n,m\\ge2$ under normality; no limit is taken."
+        },
+        {
+         "t": "Because $S_p^2$ is unbiased for $\\sigma^2$",
+         "f": "Unbiasedness gives the mean, not the whole law, and says nothing about independence."
+        },
+        {
+         "t": "$\\chi^2_{n+m}$: each observation contributes one degree of freedom",
+         "f": "Each sample spends one df on its own mean: $n+m-2$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pt-law",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1..X_n\\sim N(\\mu_X,\\sigma^2)$ and $Y_1..Y_m\\sim N(\\mu_Y,\\sigma^2)$, $\\sigma^2$ unknown; $S_p^2=\\frac{(n-1)S_X^2+(m-1)S_Y^2}{n+m-2}$ and $T=\\frac{\\bar X-\\bar Y}{S_p\\sqrt{1/n+1/m}}$. Part (b): the exact null law of $T$ under $H_0:\\mu_X=\\mu_Y$?",
+       "src": "practice problems, problem 6, Exam 2/practice-problems/exam2_practice_problems.tex:172-193",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$t_{n+m-2}$: a standard normal over the root of an independent $\\chi^2_{n+m-2}$ divided by its df",
+         "f": "Correct. $\\frac{\\bar X-\\bar Y}{\\sigma\\sqrt{1/n+1/m}}\\sim N(0,1)$, divided by $\\sqrt{\\chi^2_{n+m-2}/(n+m-2)}=S_p/\\sigma$; the $\\sigma$ cancels."
+        },
+        {
+         "t": "$t_{n+m-1}$",
+         "f": "Two means are estimated, so two df are spent: $n+m-2$."
+        },
+        {
+         "t": "$N(0,1)$",
+         "f": "That is for known $\\sigma$. Estimating it with $S_p$ gives the heavier-tailed $t$."
+        },
+        {
+         "t": "Welch's approximate $t$",
+         "f": "With EQUAL variances the pooled statistic is exactly $t_{n+m-2}$; Welch is for unequal ones."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pt-t",
+       "kind": "num",
+       "stem": "Independent samples $X_1..X_n\\sim N(\\mu_X,\\sigma^2)$ and $Y_1..Y_m\\sim N(\\mu_Y,\\sigma^2)$, $\\sigma^2$ unknown; $S_p^2=\\frac{(n-1)S_X^2+(m-1)S_Y^2}{n+m-2}$ and $T=\\frac{\\bar X-\\bar Y}{S_p\\sqrt{1/n+1/m}}$. Part (c): $n=m=8$, $\\bar x-\\bar y=2$, $s_X^2=s_Y^2=4$. Compute $T$ (3 dp).",
+       "answer": 2.0,
+       "tol": 0.002,
+       "src": "practice problems, problem 6, Exam 2/practice-problems/exam2_practice_problems.tex:172-193",
+       "tag": "compute",
+       "f": "$S_p^2=\\frac{7\\cdot4+7\\cdot4}{14}=4$, $S_p=2$, $\\sqrt{1/8+1/8}=\\tfrac12$, so $T=\\frac{2}{2\\cdot\\frac12}=2$. Answering $1$ divides by $S_p^2$ instead of $S_p$.",
+       "unit": ""
+      },
+      {
+       "id": "pt-sides",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1..X_n\\sim N(\\mu_X,\\sigma^2)$ and $Y_1..Y_m\\sim N(\\mu_Y,\\sigma^2)$, $\\sigma^2$ unknown; $S_p^2=\\frac{(n-1)S_X^2+(m-1)S_Y^2}{n+m-2}$ and $T=\\frac{\\bar X-\\bar Y}{S_p\\sqrt{1/n+1/m}}$. Part (c): $T=2$ on $14$ df, level $0.05$, $t_{14,0.975}\\approx2.145$, $t_{14,0.95}\\approx1.761$. Which alternatives reject?",
+       "src": "practice problems, problem 6, Exam 2/practice-problems/exam2_practice_problems.tex:172-193",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "One-sided $\\mu_X>\\mu_Y$ rejects ($2>1.761$); two-sided does not ($2<2.145$)",
+         "f": "Correct. The one-sided test puts all of $\\alpha$ in the upper tail, so its cut is lower. Choosing the side AFTER seeing $\\bar x>\\bar y$ would double the real size -- the side must be fixed in advance."
+        },
+        {
+         "t": "Both reject",
+         "f": "$|T|=2$ is below the two-sided cut $2.145$."
+        },
+        {
+         "t": "Neither rejects",
+         "f": "$2$ exceeds the one-sided cut $1.761$."
+        },
+        {
+         "t": "Only two-sided rejects",
+         "f": "Two-sided is the HARDER bar to clear, not the easier."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "pt-df",
+       "kind": "num",
+       "stem": "Independent samples $X_1..X_n\\sim N(\\mu_X,\\sigma^2)$ and $Y_1..Y_m\\sim N(\\mu_Y,\\sigma^2)$, $\\sigma^2$ unknown; $S_p^2=\\frac{(n-1)S_X^2+(m-1)S_Y^2}{n+m-2}$ and $T=\\frac{\\bar X-\\bar Y}{S_p\\sqrt{1/n+1/m}}$. Part (c): $n=m=8$. Degrees of freedom of the null $t$ law?",
+       "answer": 14,
+       "tol": 0.01,
+       "src": "practice problems, problem 6, Exam 2/practice-problems/exam2_practice_problems.tex:172-193",
+       "tag": "compute",
+       "f": "$n+m-2=14$. Answering $7$ is one sample's $n-1$; $15$ is $n+m-1$.",
+       "unit": ""
+      }
+     ]
+    },
+    {
+     "id": "welch",
+     "set": "probs",
+     "title": "Why unequal sample variances matter",
+     "src": "practice problems, problem 7, Exam 2/practice-problems/exam2_practice_problems.tex:196-215",
+     "items": [
+      {
+       "id": "we-var",
+       "kind": "num",
+       "stem": "Independent samples of sizes $n=4$ and $m=9$, with population variances $\\sigma_X^2=9$ and $\\sigma_Y^2=4$. Part (a): the true $\\operatorname{Var}[\\bar X-\\bar Y]$ (4 dp)?",
+       "answer": 2.6944444444444446,
+       "tol": 0.0006,
+       "src": "practice problems, problem 7, Exam 2/practice-problems/exam2_practice_problems.tex:196-215",
+       "tag": "compute",
+       "f": "$\\frac94+\\frac49=\\frac{97}{36}=2.6944$. Variances ADD for a difference of independent means; answering $1.8056$ subtracts.",
+       "unit": ""
+      },
+      {
+       "id": "we-esp",
+       "kind": "num",
+       "stem": "Independent samples of sizes $n=4$ and $m=9$, with population variances $\\sigma_X^2=9$ and $\\sigma_Y^2=4$. Part (b): $E[S_p^2]$ (4 dp)?",
+       "answer": 5.363636363636363,
+       "tol": 0.0006,
+       "src": "practice problems, problem 7, Exam 2/practice-problems/exam2_practice_problems.tex:196-215",
+       "tag": "compute",
+       "f": "$E[S_X^2]=9$, $E[S_Y^2]=4$, so $E[S_p^2]=\\frac{3\\cdot9+8\\cdot4}{11}=\\frac{59}{11}=5.3636$. It weights by df, so the bigger sample's SMALLER variance dominates.",
+       "unit": ""
+      },
+      {
+       "id": "we-epool",
+       "kind": "num",
+       "stem": "Independent samples of sizes $n=4$ and $m=9$, with population variances $\\sigma_X^2=9$ and $\\sigma_Y^2=4$. Part (b): $E[S_p^2(1/n+1/m)]$, the pooled estimate of $\\operatorname{Var}[\\bar X-\\bar Y]$ on average (4 dp)?",
+       "answer": 1.9368686868686869,
+       "tol": 0.0006,
+       "src": "practice problems, problem 7, Exam 2/practice-problems/exam2_practice_problems.tex:196-215",
+       "tag": "compute",
+       "f": "$\\frac{59}{11}\\cdot\\frac{13}{36}=1.9369<2.6944$: biased LOW, so the pooled $t$ is too big and the test rejects too often here.",
+       "unit": ""
+      },
+      {
+       "id": "we-unb",
+       "kind": "mcq",
+       "stem": "Independent samples of sizes $n=4$ and $m=9$, with population variances $\\sigma_X^2=9$ and $\\sigma_Y^2=4$. Part (c): why is $S_X^2/n+S_Y^2/m$ unbiased for $\\operatorname{Var}[\\bar X-\\bar Y]$?",
+       "src": "practice problems, problem 7, Exam 2/practice-problems/exam2_practice_problems.tex:196-215",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$E[S_X^2]=\\sigma_X^2$ and $E[S_Y^2]=\\sigma_Y^2$, so by linearity its mean is $\\sigma_X^2/n+\\sigma_Y^2/m$",
+         "f": "Correct. Each sample variance is unbiased for its OWN population variance -- no equal-variance assumption needed."
+        },
+        {
+         "t": "Because the samples are normal",
+         "f": "Unbiasedness of $S^2$ needs only finite variance, not normality."
+        },
+        {
+         "t": "Because $n\\neq m$",
+         "f": "The sizes play no role in unbiasedness; it holds for any $n,m\\ge2$."
+        },
+        {
+         "t": "It is not: it is biased low like $S_p^2$",
+         "f": "Linearity of expectation gives exactly $\\sigma_X^2/n+\\sigma_Y^2/m$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "we-welch",
+       "kind": "mcq",
+       "stem": "Independent samples of sizes $n=4$ and $m=9$, with population variances $\\sigma_X^2=9$ and $\\sigma_Y^2=4$. Part (d): Welch's statistic, and why the pooled $t$ is not exact here?",
+       "src": "practice problems, problem 7, Exam 2/practice-problems/exam2_practice_problems.tex:196-215",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$\\frac{\\bar X-\\bar Y}{\\sqrt{S_X^2/n+S_Y^2/m}}$ with Satterthwaite df; with $\\sigma_X^2\\neq\\sigma_Y^2$ the pooled denominator does not estimate the true SE, so $T$ is not $t_{n+m-2}$",
+         "f": "Correct. Welch df $=\\frac{(S_X^2/n+S_Y^2/m)^2}{\\frac{(S_X^2/n)^2}{n-1}+\\frac{(S_Y^2/m)^2}{m-1}}$, an approximation. The pooled $t$'s exactness rested on one common $\\sigma^2$."
+        },
+        {
+         "t": "$\\frac{\\bar X-\\bar Y}{S_p\\sqrt{1/n+1/m}}$ on $n+m-2$ df; it is exact",
+         "f": "That is the POOLED statistic, and its exactness needs equal variances."
+        },
+        {
+         "t": "$\\frac{\\bar X-\\bar Y}{\\sqrt{S_X^2+S_Y^2}}$ on $\\min(n,m)-1$ df",
+         "f": "Each variance must be divided by its own sample size."
+        },
+        {
+         "t": "Welch's $t$ is exactly $t$-distributed",
+         "f": "Welch is approximate; there is no exact $t$ test for unequal variances (Behrens--Fisher)."
+        }
+       ],
+       "correct": 0
+      }
+     ]
+    },
+    {
+     "id": "mw33",
+     "set": "probs",
+     "title": "An exact Mann-Whitney test",
+     "src": "practice problems, problem 8, Exam 2/practice-problems/exam2_practice_problems.tex:218-240",
+     "items": [
+      {
+       "id": "mw-uw",
+       "kind": "mcq",
+       "stem": "Independent samples $X_1,X_2,X_3$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks and $U$ the number of pairs $(i,j)$ with $X_i>Y_j$. Part (a): the identity linking $U$ and $W$?",
+       "src": "practice problems, problem 8, Exam 2/practice-problems/exam2_practice_problems.tex:218-240",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$U=W-6$: the $X$ ranks $1+2+3=6$ are the smallest possible $W$, where $U=0$",
+         "f": "Correct. An $X$'s rank is $1+$(Ys below)$+$(Xs below). Summed over the three $X$s the X-below counts are $0+1+2=3$, so $W=3+U+3=U+6$."
+        },
+        {
+         "t": "$U=W-3$",
+         "f": "That is the identity for TWO $X$s ($1+2=3$), the practice exam's rank-sum problem. With three $X$s the minimum rank sum is $1+2+3=6$."
+        },
+        {
+         "t": "$U=W-9$, since there are $9$ pairs",
+         "f": "$9$ is the largest $U$, not the offset. Check ranks $\\{1,2,3\\}$: $W=6$, $U=0$."
+        },
+        {
+         "t": "$U=21-W$",
+         "f": "$21$ is the sum of all six ranks, so $21-W$ is the $Y$ rank sum, which DEcreases as $X$ gets larger."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "mw-u",
+       "kind": "num",
+       "stem": "Independent samples $X_1,X_2,X_3$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks and $U$ the number of pairs $(i,j)$ with $X_i>Y_j$. Part (c): the observed $X$ ranks are $3,5,6$. What is $U$?",
+       "answer": 8,
+       "tol": 0.01,
+       "src": "practice problems, problem 8, Exam 2/practice-problems/exam2_practice_problems.tex:218-240",
+       "tag": "compute",
+       "f": "The $Y$ ranks are $1,2,4$. Rank $3$ beats $2$ Ys, rank $5$ beats $3$, rank $6$ beats $3$: $U=8$, which is $W-6=14-6$. Answering $14$ gives $W$.",
+       "unit": ""
+      },
+      {
+       "id": "mw-p1",
+       "kind": "num",
+       "stem": "Independent samples $X_1,X_2,X_3$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks and $U$ the number of pairs $(i,j)$ with $X_i>Y_j$. Part (c): $X$ ranks $3,5,6$. Exact one-sided $p$-value for $X$ tending to be larger (4 dp)?",
+       "answer": 0.1,
+       "tol": 0.001,
+       "src": "practice problems, problem 8, Exam 2/practice-problems/exam2_practice_problems.tex:218-240",
+       "tag": "compute",
+       "f": "$U\\ge8$ happens for $\\{4,5,6\\}$ ($U=9$) and $\\{3,5,6\\}$ ($U=8$): $p=\\tfrac2{20}=0.1$. Answering $0.05$ counts only the observed triple.",
+       "unit": ""
+      },
+      {
+       "id": "mw-p2",
+       "kind": "num",
+       "stem": "Independent samples $X_1,X_2,X_3$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks and $U$ the number of pairs $(i,j)$ with $X_i>Y_j$. Part (c): $X$ ranks $3,5,6$. Exact two-sided $p$-value with equally extreme tails (4 dp)?",
+       "answer": 0.2,
+       "tol": 0.001,
+       "src": "practice problems, problem 8, Exam 2/practice-problems/exam2_practice_problems.tex:218-240",
+       "tag": "compute",
+       "f": "The null law of $U$ is symmetric about $4.5$; as extreme as $U=8$ at the bottom is $U\\le1$: $\\{1,2,3\\}$ and $\\{1,2,4\\}$. $p=\\tfrac4{20}=0.2$.",
+       "unit": ""
+      },
+      {
+       "id": "mw-min",
+       "kind": "num",
+       "stem": "Independent samples $X_1,X_2,X_3$ and $Y_1,Y_2,Y_3$, continuous (no ties). $W$ is the sum of the $X$'s pooled ranks and $U$ the number of pairs $(i,j)$ with $X_i>Y_j$. Part (d): the smallest positive significance level a nonrandomized upper-tail test on $U$ can attain (4 dp)?",
+       "answer": 0.05,
+       "tol": 0.001,
+       "src": "practice problems, problem 8, Exam 2/practice-problems/exam2_practice_problems.tex:218-240",
+       "tag": "compute",
+       "f": "The smallest nonempty upper region is $\\{U=9\\}$, i.e. $X$ ranks $\\{4,5,6\\}$: $\\tfrac1{20}=0.05$. So here a $0.05$ test exists without randomising -- unlike 2 against 3, where the floor is $\\tfrac1{10}$.",
+       "unit": ""
+      }
+     ]
+    },
+    {
+     "id": "pairgain",
+     "set": "probs",
+     "title": "The benefit of pairing",
+     "src": "practice problems, problem 9, Exam 2/practice-problems/exam2_practice_problems.tex:243-262",
+     "items": [
+      {
+       "id": "bp-var",
+       "kind": "mcq",
+       "stem": "Independent pairs $(X_i,Y_i)$, $i=1..n$, with $\\operatorname{Var}X_i=\\operatorname{Var}Y_i=\\sigma^2$ and $\\operatorname{Corr}(X_i,Y_i)=\\rho$. Let $D_i=Y_i-X_i$. Part (a): $\\operatorname{Var}[\\bar D]$, against the independent-samples design?",
+       "src": "practice problems, problem 9, Exam 2/practice-problems/exam2_practice_problems.tex:243-262",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "$2\\sigma^2(1-\\rho)/n$, against $2\\sigma^2/n$ when the samples are independent",
+         "f": "Correct. $\\operatorname{Var}D_i=\\sigma^2+\\sigma^2-2\\rho\\sigma^2=2\\sigma^2(1-\\rho)$, and averaging $n$ independent pairs divides by $n$. Independence is $\\rho=0$."
+        },
+        {
+         "t": "$2\\sigma^2(1+\\rho)/n$",
+         "f": "The covariance enters with a MINUS sign for a difference: $\\operatorname{Var}(Y-X)=\\operatorname{Var}Y+\\operatorname{Var}X-2\\operatorname{Cov}$."
+        },
+        {
+         "t": "$\\sigma^2(1-\\rho)/n$",
+         "f": "Both variances count: $\\sigma^2+\\sigma^2=2\\sigma^2$ before the covariance comes off."
+        },
+        {
+         "t": "$2\\sigma^2(1-\\rho^2)/n$",
+         "f": "$1-\\rho^2$ is the residual-variance factor from regression; the difference subtracts $2\\rho\\sigma^2$, not $2\\rho^2\\sigma^2$."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "bp-vf",
+       "kind": "num",
+       "stem": "Independent pairs $(X_i,Y_i)$, $i=1..n$, with $\\operatorname{Var}X_i=\\operatorname{Var}Y_i=\\sigma^2$ and $\\operatorname{Corr}(X_i,Y_i)=\\rho$. Let $D_i=Y_i-X_i$. Part (b): with $\\rho=\\tfrac34$, pairing multiplies the variance of the mean difference by what factor (4 dp)?",
+       "answer": 0.25,
+       "tol": 0.001,
+       "src": "practice problems, problem 9, Exam 2/practice-problems/exam2_practice_problems.tex:243-262",
+       "tag": "compute",
+       "f": "$\\frac{2\\sigma^2(1-\\rho)/n}{2\\sigma^2/n}=1-\\rho=\\tfrac14$.",
+       "unit": ""
+      },
+      {
+       "id": "bp-sef",
+       "kind": "num",
+       "stem": "Independent pairs $(X_i,Y_i)$, $i=1..n$, with $\\operatorname{Var}X_i=\\operatorname{Var}Y_i=\\sigma^2$ and $\\operatorname{Corr}(X_i,Y_i)=\\rho$. Let $D_i=Y_i-X_i$. Part (b): with $\\rho=\\tfrac34$, and the STANDARD ERROR by what factor (4 dp)?",
+       "answer": 0.5,
+       "tol": 0.001,
+       "src": "practice problems, problem 9, Exam 2/practice-problems/exam2_practice_problems.tex:243-262",
+       "tag": "compute",
+       "f": "The SE is the square root: $\\sqrt{1/4}=\\tfrac12$. Answering $0.25$ forgets the square root.",
+       "unit": ""
+      },
+      {
+       "id": "bp-t",
+       "kind": "num",
+       "stem": "Independent pairs $(X_i,Y_i)$, $i=1..n$, with $\\operatorname{Var}X_i=\\operatorname{Var}Y_i=\\sigma^2$ and $\\operatorname{Corr}(X_i,Y_i)=\\rho$. Let $D_i=Y_i-X_i$. Part (c): $n=5$, observed differences $1,2,3,4,5$. The paired $t$-statistic for $E[D_i]=0$ (3 dp)?",
+       "answer": 4.243,
+       "tol": 0.002,
+       "src": "practice problems, problem 9, Exam 2/practice-problems/exam2_practice_problems.tex:243-262",
+       "tag": "compute",
+       "f": "$\\bar d=3$, $s_D^2=\\frac{4+1+0+1+4}{4}=2.5$, $\\operatorname{SE}=\\sqrt{2.5/5}=0.7071$, $t=3/0.7071=4.243>2.776$: reject. Answering $4.743$ divides the squared deviations by $n=5$ instead of $n-1=4$.",
+       "unit": ""
+      },
+      {
+       "id": "bp-misuse",
+       "kind": "mcq",
+       "stem": "Independent pairs $(X_i,Y_i)$, $i=1..n$, with $\\operatorname{Var}X_i=\\operatorname{Var}Y_i=\\sigma^2$ and $\\operatorname{Corr}(X_i,Y_i)=\\rho$. Let $D_i=Y_i-X_i$. Part (d): why can a two-sample $t$-test on these paired data mislead?",
+       "src": "practice problems, problem 9, Exam 2/practice-problems/exam2_practice_problems.tex:243-262",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "It treats $X$ and $Y$ as independent, so its SE uses $2\\sigma^2/n$ and ignores the covariance -- too large when $\\rho>0$, so it loses power",
+         "f": "Correct. The pairs share subject-level variation; differencing cancels it, the two-sample SE keeps it. (With $\\rho<0$ the error runs the other way and the test is anticonservative.)"
+        },
+        {
+         "t": "It uses the wrong degrees of freedom, but its SE is right",
+         "f": "The SE is the main problem: it estimates $\\operatorname{Var}\\bar X+\\operatorname{Var}\\bar Y$ with no covariance term."
+        },
+        {
+         "t": "It is always anticonservative",
+         "f": "For the usual $\\rho>0$ the two-sample SE is too BIG, so it is conservative and loses power."
+        },
+        {
+         "t": "It cannot be computed when the samples have equal size",
+         "f": "It can be computed; it just answers a question about independent groups."
+        }
+       ],
+       "correct": 0
+      }
+     ]
+    },
+    {
+     "id": "signwil",
+     "set": "probs",
+     "title": "Sign test versus signed-rank",
+     "src": "practice problems, problem 10, Exam 2/practice-problems/exam2_practice_problems.tex:265-291",
+     "items": [
+      {
+       "id": "sw-sign",
+       "kind": "num",
+       "stem": "Seven independent paired differences: $-1,2,3,4,5,6,7$. Test whether the typical difference is positive (one-sided). Part (a): under $P(D_i>0)=\\tfrac12$, the exact one-sided sign-test $p$-value (4 dp)?",
+       "answer": 0.0625,
+       "tol": 0.0006,
+       "src": "practice problems, problem 10, Exam 2/practice-problems/exam2_practice_problems.tex:265-291",
+       "tag": "compute",
+       "f": "$S=6$ positives, $S\\sim$ Binomial$(7,\\tfrac12)$: $P(S\\ge6)=\\frac{7+1}{128}=\\tfrac1{16}=0.0625$. Answering $0.0547=\\tfrac7{128}$ is $P(S=6)$ alone -- a $p$-value includes everything at least as extreme.",
+       "unit": ""
+      },
+      {
+       "id": "sw-w",
+       "kind": "num",
+       "stem": "Seven independent paired differences: $-1,2,3,4,5,6,7$. Test whether the typical difference is positive (one-sided). Part (b): $W^+$, the sum of the ranks of the absolute differences belonging to positive ones?",
+       "answer": 27,
+       "tol": 0.01,
+       "src": "practice problems, problem 10, Exam 2/practice-problems/exam2_practice_problems.tex:265-291",
+       "tag": "compute",
+       "f": "The absolute values $1..7$ have ranks $1..7$; only rank $1$ (the $-1$) is negative, so $W^+=2+3+4+5+6+7=27$. Answering $28$ adds the negative one's rank too.",
+       "unit": ""
+      },
+      {
+       "id": "sw-short",
+       "kind": "mcq",
+       "stem": "Seven independent paired differences: $-1,2,3,4,5,6,7$. Test whether the typical difference is positive (one-sided). Part (c): why does $P(W^+\\ge27)$ need only two of the $128$ sign patterns?",
+       "src": "practice problems, problem 10, Exam 2/practice-problems/exam2_practice_problems.tex:265-291",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "The maximum is $28$ (all positive); reaching $27$ means losing exactly rank $1$. Any other negative rank costs at least $2$",
+         "f": "Correct. $W^+=28-$(sum of the negative ranks), so $W^+\\ge27$ needs the negative ranks to sum to at most $1$: none, or just rank $1$. That is $2$ patterns, $p=\\tfrac2{128}$."
+        },
+        {
+         "t": "Because the null distribution of $W^+$ is normal with mean $14$",
+         "f": "The mean is $14$, but the question is about an EXACT tail; the shortcut is counting, not a normal approximation."
+        },
+        {
+         "t": "Because only one difference is negative, so only patterns with one negative count",
+         "f": "The observed data have one negative, but the reference set is every pattern; patterns with no negatives ($W^+=28$) are at least as extreme too."
+        },
+        {
+         "t": "Because $W^+$ and $S$ carry the same information",
+         "f": "They do not: $S$ ignores which magnitudes are negative. Here the negative is the SMALLEST, which is why $W^+$ is so extreme while $S=6$ is not."
+        }
+       ],
+       "correct": 0
+      },
+      {
+       "id": "sw-p",
+       "kind": "num",
+       "stem": "Seven independent paired differences: $-1,2,3,4,5,6,7$. Test whether the typical difference is positive (one-sided). Part (c): the exact one-sided signed-rank $p$-value (4 dp)?",
+       "answer": 0.015625,
+       "tol": 0.0006,
+       "src": "practice problems, problem 10, Exam 2/practice-problems/exam2_practice_problems.tex:265-291",
+       "tag": "compute",
+       "f": "Two patterns of $128$: $p=\\tfrac1{64}=0.0156$. Answering $\\tfrac1{128}=0.0078$ counts only the observed pattern and forgets the all-positive one, which is MORE extreme.",
+       "unit": ""
+      },
+      {
+       "id": "sw-which",
+       "kind": "mcq",
+       "stem": "Seven independent paired differences: $-1,2,3,4,5,6,7$. Test whether the typical difference is positive (one-sided). Part (d): which test rejects at level $0.05$, and what does the signed-rank test assume that the sign test does not?",
+       "src": "practice problems, problem 10, Exam 2/practice-problems/exam2_practice_problems.tex:265-291",
+       "tag": "concept",
+       "note": "",
+       "options": [
+        {
+         "t": "Only the signed-rank test ($\\tfrac1{64}<0.05<\\tfrac1{16}$); it assumes the null distribution is SYMMETRIC about $0$",
+         "f": "Correct. The sign test uses only $P(D>0)=\\tfrac12$; the signed-rank test also uses the magnitudes, which is fair only if a negative difference of size $r$ is as likely as a positive one -- symmetry."
+        },
+        {
+         "t": "Only the signed-rank test; it assumes the differences are normal",
+         "f": "It assumes symmetry, not normality -- that is why it is the nonparametric alternative to the paired $t$."
+        },
+        {
+         "t": "Both reject; neither needs anything beyond independence",
+         "f": "$\\tfrac1{16}=0.0625>0.05$, so the sign test does NOT reject."
+        },
+        {
+         "t": "Only the sign test; the signed-rank test assumes continuity",
+         "f": "The sign test's $p$ is $0.0625$, above $0.05$. Continuity (no ties, no zeros) is assumed by both."
         }
        ],
        "correct": 0
