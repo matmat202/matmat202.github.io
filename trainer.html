@@ -14803,6 +14803,42 @@ const EMBEDDED={
            "what": "the squared bias alone",
            "why": "MSE = Var + Bias²: the variance belongs in it too."
           }
+         ],
+         "alt": [
+          {
+           "stem": "Uniform$(0,1)$, $n=3$, so $E X_{(n)}=\\frac{n}{n+1}$ and $\\operatorname{Var}X_{(n)}=\\frac{n}{(n+1)^2(n+2)}$. What is the mean squared error of $\\frac{n+2}{n+1}X_{(n)}$ (4 dp)?",
+           "answer": 0.0625,
+           "f": "Bias: $\\frac{n+2}{n+1}\\cdot\\frac{n}{n+1}-1=-\\frac{1}{(n+1)^2}=-\\frac1{16}$, squared $0.003906$. Variance: $\\frac{(n+2)^2}{(n+1)^2}\\cdot\\frac{n}{(n+1)^2(n+2)}=\\frac{15}{256}=0.058594$. So $\\text{MSE}=\\operatorname{Var}+\\text{Bias}^2=\\frac1{(n+1)^2}=0.0625$, under the unbiased $\\frac{n+1}{n}X_{(n)}$'s $\\frac1{n(n+2)}=0.0667$. Answering $0.0586$ stops at the variance, which is the MSE only for an unbiased estimator; $0.003906$ is the squared bias alone.",
+           "traps": [
+            {
+             "v": 0.058594,
+             "what": "the variance alone",
+             "why": "MSE = Var + Bias², and this estimator is biased."
+            },
+            {
+             "v": 0.003906,
+             "what": "the squared bias alone",
+             "why": "MSE = Var + Bias²: the variance belongs in it too."
+            }
+           ]
+          },
+          {
+           "stem": "Uniform$(0,1)$, $n=5$, so $E X_{(n)}=\\frac{n}{n+1}$ and $\\operatorname{Var}X_{(n)}=\\frac{n}{(n+1)^2(n+2)}$. What is the mean squared error of $\\frac{n+2}{n+1}X_{(n)}$ (4 dp)?",
+           "answer": 0.02778,
+           "f": "Bias: $\\frac{n+2}{n+1}\\cdot\\frac{n}{n+1}-1=-\\frac{1}{(n+1)^2}=-\\frac1{36}$, squared $0.000772$. Variance: $\\frac{(n+2)^2}{(n+1)^2}\\cdot\\frac{n}{(n+1)^2(n+2)}=\\frac{35}{1296}=0.027006$. So $\\text{MSE}=\\operatorname{Var}+\\text{Bias}^2=\\frac1{(n+1)^2}=0.0278$, under the unbiased $\\frac{n+1}{n}X_{(n)}$'s $\\frac1{n(n+2)}=0.0286$. Answering $0.0270$ stops at the variance, which is the MSE only for an unbiased estimator; $0.000772$ is the squared bias alone.",
+           "traps": [
+            {
+             "v": 0.027006,
+             "what": "the variance alone",
+             "why": "MSE = Var + Bias², and this estimator is biased."
+            },
+            {
+             "v": 0.000772,
+             "what": "the squared bias alone",
+             "why": "MSE = Var + Bias²: the variance belongs in it too."
+            }
+           ]
+          }
          ]
         }
        ],
@@ -15086,6 +15122,65 @@ const EMBEDDED={
            }
           ]
          }
+        },
+        {
+         "id": "es-crlb-tau",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_4$ iid Poisson$(\\lambda)$ with $\\lambda=2$, so $I(\\lambda)=1/\\lambda$. What is the Cramér–Rao lower bound on the variance of an unbiased estimator of $P(X=0)=e^{-\\lambda}$ (4 dp)?",
+         "answer": 0.009157819444367093,
+         "tol": 5e-05,
+         "src": "estimation/Judging estimators",
+         "tag": "compute",
+         "f": "$\\tau(\\lambda)=e^{-\\lambda}$, so $\\tau'(\\lambda)^2=e^{-2\\lambda}$, and the bound is $\\frac{\\tau'^2}{nI}=\\frac{\\lambda e^{-2\\lambda}}{n}=\\frac{2e^{-4}}{4}=0.0092$. The UMVUE $(3/4)^T$ does NOT reach it: $\\operatorname{Var}=e^{-2\\lambda}(e^{\\lambda/n}-1)=0.0119$, because equality needs $T$ affine in the score and $(1-\\frac1n)^T$ is not. Answering $0.5=\\lambda/n$ is the bound for $\\lambda$ itself, the $\\tau'^2$ dropped; $0.0677=\\lambda e^{-\\lambda}/n$ uses $|\\tau'|$ unsquared.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.5,
+           "what": "λ/n, the bound for λ itself",
+           "why": "The target is e^−λ: multiply by τ′(λ)² = e^−2λ."
+          },
+          {
+           "v": 0.067668,
+           "what": "|τ′| unsquared",
+           "why": "Cauchy–Schwarz gives τ′², not τ′."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "$X_1,\\dots,X_5$ iid Poisson$(\\lambda)$ with $\\lambda=1$, so $I(\\lambda)=1/\\lambda$. What is the Cramér–Rao lower bound on the variance of an unbiased estimator of $P(X=0)=e^{-\\lambda}$ (4 dp)?",
+           "answer": 0.02707,
+           "f": "$\\tau(\\lambda)=e^{-\\lambda}$, so $\\tau'(\\lambda)^2=e^{-2\\lambda}$, and the bound is $\\frac{\\tau'^2}{nI}=\\frac{\\lambda e^{-2\\lambda}}{n}=\\frac{1e^{-2}}{5}=0.0271$. The UMVUE $(1-\\frac15)^T$ does NOT reach it: $\\operatorname{Var}=e^{-2\\lambda}(e^{\\lambda/n}-1)=0.0300$, because equality needs $T$ affine in the score. Answering $0.2000=\\lambda/n$ is the bound for $\\lambda$ itself, the $\\tau'^2$ dropped; $0.0736=\\lambda e^{-\\lambda}/n$ uses $|\\tau'|$ unsquared.",
+           "traps": [
+            {
+             "v": 0.2,
+             "what": "λ/n, the bound for λ itself",
+             "why": "The target is e^−λ: multiply by τ′(λ)² = e^−2λ."
+            },
+            {
+             "v": 0.073576,
+             "what": "|τ′| unsquared",
+             "why": "Cauchy–Schwarz gives τ′², not τ′."
+            }
+           ]
+          },
+          {
+           "stem": "$X_1,\\dots,X_2$ iid Poisson$(\\lambda)$ with $\\lambda=0.5$, so $I(\\lambda)=1/\\lambda$. What is the Cramér–Rao lower bound on the variance of an unbiased estimator of $P(X=0)=e^{-\\lambda}$ (4 dp)?",
+           "answer": 0.09197,
+           "f": "$\\tau(\\lambda)=e^{-\\lambda}$, so $\\tau'(\\lambda)^2=e^{-2\\lambda}$, and the bound is $\\frac{\\tau'^2}{nI}=\\frac{\\lambda e^{-2\\lambda}}{n}=\\frac{0.5e^{-1}}{2}=0.0920$. The UMVUE $(1-\\frac12)^T$ does NOT reach it: $\\operatorname{Var}=e^{-2\\lambda}(e^{\\lambda/n}-1)=0.1045$, because equality needs $T$ affine in the score. Answering $0.2500=\\lambda/n$ is the bound for $\\lambda$ itself, the $\\tau'^2$ dropped; $0.1516=\\lambda e^{-\\lambda}/n$ uses $|\\tau'|$ unsquared.",
+           "traps": [
+            {
+             "v": 0.25,
+             "what": "λ/n, the bound for λ itself",
+             "why": "The target is e^−λ: multiply by τ′(λ)² = e^−2λ."
+            },
+            {
+             "v": 0.151633,
+             "what": "|τ′| unsquared",
+             "why": "Cauchy–Schwarz gives τ′², not τ′."
+            }
+           ]
+          }
+         ]
         },
         {
          "id": "es-exp-fisher",
@@ -35857,7 +35952,7 @@ const EMBEDDED={
      ]
     }
    ],
-   "item_count": 218,
+   "item_count": 219,
    "authored_items": 21,
    "builds_on": [
     {
