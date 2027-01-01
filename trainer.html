@@ -16283,6 +16283,65 @@ const EMBEDDED={
            ]
           }
          ]
+        },
+        {
+         "id": "ht-pval-side",
+         "kind": "num",
+         "stem": "A $z$ test of $H_0:\\mu=\\mu_0$ against the ONE-sided $H_1:\\mu>\\mu_0$ gives $Z=-1.645$. What is the $p$-value (3 dp)?",
+         "answer": 0.95,
+         "tol": 0.0005,
+         "src": "testing/p-values",
+         "tag": "compute",
+         "f": "'At least as extreme' means extreme in the direction of the ALTERNATIVE, so $p=P_{H_0}(Z\\ge-1.645)=1-\\Phi(-1.645)=\\Phi(1.645)=0.950$: the data point AWAY from $H_1$, and no test of $\\mu>\\mu_0$ should reject. Answering $0.050$ takes the tail on the side the statistic fell, which silently turns the test into one of $\\mu<\\mu_0$ chosen after seeing the data; answering $0.100$ also doubles it, as if the alternative were two-sided.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.049985,
+           "what": "the tail on the side Z fell",
+           "why": "Extreme means toward H1: mu > mu0, so the upper tail, P(Z >= -1.645)."
+          },
+          {
+           "v": 0.09997,
+           "what": "the wrong tail, doubled",
+           "why": "The alternative is one-sided AND points the other way: one upper tail."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "A $z$ test of $H_0:\\mu=\\mu_0$ against the ONE-sided $H_1:\\mu>\\mu_0$ gives $Z=-1.2$. What is the $p$-value (3 dp)?",
+           "answer": 0.8849,
+           "f": "'At least as extreme' means extreme in the direction of the ALTERNATIVE, so $p=P_{H_0}(Z\\ge-1.2)=1-\\Phi(-1.2)=\\Phi(1.2)=0.885$: the data point AWAY from $H_1$, and no test of $\\mu>\\mu_0$ should reject. Answering $0.115$ takes the tail on the side the statistic fell, which silently turns the test into one of $\\mu<\\mu_0$ chosen after seeing the data; answering $0.230$ also doubles it, as if the alternative were two-sided.",
+           "traps": [
+            {
+             "v": 0.11507,
+             "what": "the tail on the side Z fell",
+             "why": "Extreme means toward H1: mu > mu0, so the upper tail, P(Z >= -1.2)."
+            },
+            {
+             "v": 0.230139,
+             "what": "the wrong tail, doubled",
+             "why": "The alternative is one-sided AND points the other way: one upper tail."
+            }
+           ]
+          },
+          {
+           "stem": "A $z$ test of $H_0:\\mu=\\mu_0$ against the ONE-sided $H_1:\\mu>\\mu_0$ gives $Z=-2.05$. What is the $p$-value (3 dp)?",
+           "answer": 0.9798,
+           "f": "'At least as extreme' means extreme in the direction of the ALTERNATIVE, so $p=P_{H_0}(Z\\ge-2.05)=1-\\Phi(-2.05)=\\Phi(2.05)=0.980$: the data point AWAY from $H_1$, and no test of $\\mu>\\mu_0$ should reject. Answering $0.020$ takes the tail on the side the statistic fell, which silently turns the test into one of $\\mu<\\mu_0$ chosen after seeing the data; answering $0.040$ also doubles it, as if the alternative were two-sided.",
+           "traps": [
+            {
+             "v": 0.020182,
+             "what": "the tail on the side Z fell",
+             "why": "Extreme means toward H1: mu > mu0, so the upper tail, P(Z >= -2.05)."
+            },
+            {
+             "v": 0.040364,
+             "what": "the wrong tail, doubled",
+             "why": "The alternative is one-sided AND points the other way: one upper tail."
+            }
+           ]
+          }
+         ]
         }
        ],
        "read": "A $p$-value is $P(\\text{data this extreme or more}\\mid H_0)$. It is not\n$P(H_0\\text{ true})$, it is not the probability you made an error, and $0.049$ versus\n$0.051$ is not a difference in kind. The review lists these as the places students lose\npoints, so the exposition names them too.\n\nThe Neyman-Pearson workflow is the backbone: for a normal mean with $\\sigma$ known and\n$\\theta_1>\\theta_0$, the log likelihood ratio is increasing in $\\bar X$, so the most\npowerful test rejects for large $\\bar X$ — and the cutoff is set by SIZE,\n$P_{\\theta_0}(\\bar X>c)=\\alpha$, before power is ever computed.\n\nWorked: $n=25$, $\\sigma=10$, $\\theta_0=0$, $\\alpha=0.05$. Then\n$c=1.645\\cdot 10/\\sqrt{25}=3.29$. Power at $\\theta_1=5$ is\n$P(\\bar X>3.29\\mid\\theta=5)=P(Z>(3.29-5)/2)=P(Z>-0.855)\\approx0.80$. Notice power is a\nstatement about a SPECIFIC alternative; \"the test has 80% power\" with no $\\theta_1$ named\nis not a claim.",
@@ -36076,7 +36135,7 @@ const EMBEDDED={
      ]
     }
    ],
-   "item_count": 220,
+   "item_count": 221,
    "authored_items": 21,
    "builds_on": [
     {
