@@ -3580,6 +3580,131 @@ function tfNp(s, t) {
     s.caption);
 }
 
+/* ---- belt: the Neyman belt -- a confidence set IS the nulls a test keeps (part1.tex:245).
+   The plane is (observed statistic x, null value theta0). Each ROW is one level-alpha test:
+   the x's it does NOT reject, its acceptance region A(theta0). Stack every row and you have
+   the belt. Each COLUMN, read at the observed x, is the confidence set C(x) = {theta0 : x in
+   A(theta0)}. "theta in C(X)" and "X in A(theta)" are the SAME point of the plane, so
+   P_theta(theta in C(X)) = P_theta(X in A(theta)) >= 1 - alpha -- the whole proof.
+   mode "z": a normal mean in SE units, A = theta0 +- q, so coverage is exactly 1 - alpha.
+   mode "binom": X ~ Bin(n, p0), exact tails; A is a run of whole counts, so coverage
+   jumps around ABOVE 1 - alpha (the review's "discrete statistics give conservative tests").
+   side: "two" (equal tails), "up" (H1 theta > theta0, rejects LARGE x -> a lower bound),
+   "down" (H1 theta < theta0, rejects SMALL x -> an upper bound).
+   C(x) is found by SCANNING rows, not by a closed form, so a gate can hold it to one. */
+function tfBeltBinom(n, p) {
+  const pm = [];
+  for (let k = 0; k <= n; k++) {
+    if (p <= 0) pm.push(k === 0 ? 1 : 0);
+    else if (p >= 1) pm.push(k === n ? 1 : 0);
+    else pm.push(Math.exp(tfLgamma(n + 1) - tfLgamma(k + 1) - tfLgamma(n - k + 1)
+                          + k * Math.log(p) + (n - k) * Math.log(1 - p)));
+  }
+  return pm;
+}
+function tfBeltAcc(s, th) {
+  const alpha = s.alpha === undefined ? 0.05 : s.alpha, side = s.side || "two";
+  if ((s.mode || "z") === "z") {
+    const q = tfNpZ(1 - (side === "two" ? alpha / 2 : alpha));
+    return side === "two" ? [th - q, th + q] : side === "up" ? [-Infinity, th + q] : [th - q, Infinity];
+  }
+  const n = s.n || 10, pm = tfBeltBinom(n, th), lo = [], hi = [];
+  let c = 0;
+  for (let k = 0; k <= n; k++) { c += pm[k]; lo.push(c); }          /* P(X <= k) */
+  c = 0;
+  for (let k = n; k >= 0; k--) { c += pm[k]; hi[k] = c; }           /* P(X >= k) */
+  /* small slack: at p0 = 0 or 1 a tail is exactly 0 or 1 and rounding must not flip it */
+  const eps = 1e-12, keep = [];
+  for (let k = 0; k <= n; k++) {
+    const okLo = lo[k] > (side === "two" ? alpha / 2 : alpha) - eps;
+    const okHi = hi[k] > (side === "two" ? alpha / 2 : alpha) - eps;
+    if (side === "two" ? okLo && okHi : side === "up" ? okHi : okLo) keep.push(k);
+  }
+  return keep.length ? [keep[0], keep[keep.length - 1]] : [1, 0];
+}
+function tfBeltCover(s, th) {
+  const alpha = s.alpha === undefined ? 0.05 : s.alpha, side = s.side || "two";
+  if ((s.mode || "z") === "z") {
+    const q = tfNpZ(1 - (side === "two" ? alpha / 2 : alpha));
+    return side === "two" ? tfNpPhi(q) - tfNpPhi(-q) : tfNpPhi(q);
+  }
+  const [a, b] = tfBeltAcc(s, th), pm = tfBeltBinom(s.n || 10, th);
+  let c = 0;
+  for (let k = a; k <= b; k++) c += pm[k];
+  return c;
+}
+function tfBelt(s, t) {
+  const z = (s.mode || "z") === "z", n = s.n || 10, side = s.side || "two";
+  const alpha = s.alpha === undefined ? 0.05 : s.alpha, show = s.show || "both";
+  const [xlo, xhi] = z ? [-4, 4] : [-0.5, n + 0.5], [ylo, yhi] = z ? [-4, 4] : [0, 1];
+  const x = s.x === undefined ? (z ? 0.8 : Math.round(n * 0.3)) : (z ? s.x : Math.round(s.x));
+  const th = s.th === undefined ? (z ? 0 : 0.5) : s.th;
+  const L = 40, R = TF_W - 12, top = 12, bot = TF_H - 40;
+  const X = v => L + (Math.min(xhi, Math.max(xlo, v)) - xlo) / (xhi - xlo) * (R - L);
+  const Y = v => bot - (Math.min(yhi, Math.max(ylo, v)) - ylo) / (yhi - ylo) * (bot - top);
+  const kept = (x0, t0) => { const [a, b] = tfBeltAcc(s, t0); return x0 >= a - 1e-9 && x0 <= b + 1e-9; };
+  /* the belt: one thin strip per row */
+  const rows = 80;
+  let belt = "";
+  for (let i = 0; i < rows; i++) {
+    const t0 = ylo + (i + 0.5) / rows * (yhi - ylo), [a, b] = tfBeltAcc(s, t0);
+    if (b < a) continue;
+    const xa = z ? X(a) : X(a - 0.5), xb = z ? X(b) : X(b + 0.5);
+    const ya = Y(ylo + (i + 1) / rows * (yhi - ylo)), yb = Y(ylo + i / rows * (yhi - ylo));
+    belt += `<rect x="${xa.toFixed(1)}" y="${ya.toFixed(1)}" width="${Math.max(0, xb - xa).toFixed(1)}"
+      height="${(yb - ya + 1).toFixed(1)}" fill="var(--key-soft)" stroke="none" shape-rendering="crispEdges"/>`;
+  }
+  /* the column at the observed x: scan theta0 finely, keep the rows that keep x */
+  const M = z ? 16000 : 10000, [slo, shi] = z ? [-8, 8] : [0, 1];
+  let cLo = null, cHi = null, gaps = 0, prev = false;
+  for (let i = 0; i <= M; i++) {
+    const t0 = slo + (shi - slo) * i / M, k = kept(x, t0);
+    if (k) { if (cLo === null) cLo = t0; else if (!prev) gaps++; cHi = t0; }
+    prev = k;
+  }
+  const openLo = cLo !== null && cLo <= slo + 1e-9 && z, openHi = cHi !== null && cHi >= shi - 1e-9 && z;
+  const e = tfE(t), keptPt = kept(x, th), [aa, ab] = tfBeltAcc(s, th), cover = tfBeltCover(s, th);
+  let out = `<line x1="${L}" y1="${bot}" x2="${R}" y2="${bot}" stroke="var(--line)" stroke-width="1"/>
+    <line x1="${L}" y1="${top}" x2="${L}" y2="${bot}" stroke="var(--line)" stroke-width="1"/>
+    ${belt}
+    <text x="${R}" y="${bot + 11}" text-anchor="end" font-size="10" fill="var(--ink-3)" font-family="var(--f)">${z ? "observed x̄ (in SEs)" : "observed count x of " + n}</text>
+    <text x="${L - 4}" y="${top + 8}" text-anchor="end" font-size="11" fill="var(--ink-3)" font-family="var(--f)">${z ? "θ₀" : "p₀"}</text>
+    <text x="${L - 4}" y="${bot}" text-anchor="end" font-size="10" fill="var(--ink-3)" font-family="var(--fm)">${z ? "−4" : "0"}</text>
+    <text x="${L - 4}" y="${top + 20}" text-anchor="end" font-size="10" fill="var(--ink-3)" font-family="var(--fm)">${z ? "4" : "1"}</text>`;
+  if (show !== "ci") {
+    const y = Y(th), xa = z ? X(aa) : X(aa - 0.5), xb = z ? X(ab) : X(ab + 0.5);
+    out += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${R}" y2="${y.toFixed(1)}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="4 3"/>
+      ${ab >= aa ? `<line x1="${xa.toFixed(1)}" y1="${y.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink-2)" stroke-width="3.2"/>` : ""}`;
+  }
+  if (show !== "acc" && cLo !== null) {
+    const xx = X(x), y1 = Y(cLo), y2 = Y(cLo + (cHi - cLo) * e);
+    out += `<line x1="${xx.toFixed(1)}" y1="${top}" x2="${xx.toFixed(1)}" y2="${bot}" stroke="var(--ink-3)" stroke-width="1"/>
+      <line x1="${xx.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${xx.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--key)" stroke-width="4" stroke-linecap="round"/>`;
+  }
+  if (show === "both")
+    out += `<circle cx="${X(x).toFixed(1)}" cy="${Y(th).toFixed(1)}" r="4" fill="${keptPt ? "var(--key)" : "var(--no)"}" stroke="var(--card)" stroke-width="1.2"/>`;
+  const f = v => z ? v.toFixed(2) : v.toFixed(3), sym = z ? "θ₀" : "p₀";
+  const fe = v => v === -Infinity ? "−∞" : v === Infinity ? "∞" : z ? f(v) : String(v);
+  const ci = cLo === null ? "empty" : `${openLo ? "−∞" : f(cLo)} to ${openHi ? "∞" : f(cHi)}`;
+  /* ONE short line: a 360-wide viewBox holds ~45 monospace characters after the axis, and
+     the first draft's "... · coverage 0.950" ran off the edge on the both-readings slide */
+  const read = show === "acc" ? `${sym} ${f(th)} keeps ${z ? "x̄" : "x"} ${ab >= aa ? fe(aa) + " to " + fe(ab) : "nothing"} · cover ${cover.toFixed(3)}`
+    : show === "ci" ? `${z ? "x̄ " + x.toFixed(2) : "x " + x} · set ${ci}`
+    : `set ${ci} · ${sym} ${f(th)} ${keptPt ? "KEPT" : "rejected"}`;
+  /* no tick at the right end: the axis title sits there */
+  const ticks = (z ? [-4, 0] : [0, Math.round(n / 2)]).map(v =>
+    `<text x="${X(v).toFixed(1)}" y="${bot + 11}" text-anchor="middle" font-size="9.5" fill="var(--ink-3)" font-family="var(--fm)">${v < 0 ? "−" + (-v) : v}</text>`).join("");
+  out += ticks;
+  out += `<text x="${L}" y="${TF_H - 6}" font-size="10.5" fill="var(--ink-3)" font-family="var(--fm)">${tfEsc(read)}</text>`;
+  return tfSvg(out, `data-kind="belt" data-mode="${z ? "z" : "binom"}" data-side="${side}"
+     data-lo="${cLo === null ? "" : cLo.toFixed(5)}" data-hi="${cHi === null ? "" : cHi.toFixed(5)}"
+     data-open="${openLo ? "lo" : openHi ? "hi" : "none"}" data-gaps="${gaps}"
+     data-kept="${keptPt ? 1 : 0}" data-cover="${cover.toFixed(5)}" data-alpha="${alpha}"
+     data-alo="${isFinite(aa) ? aa : ""}" data-ahi="${isFinite(ab) ? ab : ""}"
+     aria-label="${tfEsc(s.caption || "the Neyman belt: each row a test's acceptance region, each column a confidence set")}"`,
+    s.caption);
+}
+
 /* ---- junk: adding pure-noise columns to a regression (LECTURES.md lecture 34). One real
    predictor x and kmax columns of noise; the figure fits y on [1, x, z1..zm] for EVERY m
    and plots R^2 (which can only rise, nested column spaces) against adjusted R^2 (which
@@ -6527,6 +6652,7 @@ function teachfig(spec, t) {
     case "collin": return tfCollin(spec, tt);
     case "ratio": return tfRatio(spec, tt);
     case "np": return tfNp(spec, tt);
+    case "belt": return tfBelt(spec, tt);
     case "junk": return tfJunk(spec, tt);
     case "fpower": return tfFpower(spec, tt);
     case "gsq": return tfGsq(spec, tt);
@@ -17031,65 +17157,6 @@ const EMBEDDED={
           }
          ],
          "correct": 0
-        },
-        {
-         "id": "ht-ci-invert",
-         "kind": "num",
-         "stem": "$X_1,\\dots,X_{25}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=10$ and $s=4$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{24;0.975}\\approx2.064$.",
-         "answer": 11.65,
-         "tol": 0.005,
-         "src": "testing/general-purpose tests",
-         "tag": "compute",
-         "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{24;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=10\\pm2.064\\cdot0.8$, and its top is $11.65$: the confidence interval IS the set of nulls the test does not reject. Answering $11.57$ uses $z=1.96$ although $\\sigma$ was estimated; answering $18.26$ uses $s$ itself, not the SE $s/\\sqrt n$.",
-         "unit": "",
-         "traps": [
-          {
-           "v": 11.568,
-           "what": "z instead of t",
-           "why": "σ was estimated, so the t quantile with 24 df applies."
-          },
-          {
-           "v": 18.256,
-           "what": "s, not s/√n",
-           "why": "The test standardises the MEAN, whose SE is s/√n."
-          }
-         ],
-         "alt": [
-          {
-           "stem": "$X_1,\\dots,X_{16}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=20$ and $s=6$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{15;0.975}\\approx2.131$.",
-           "answer": 23.197,
-           "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{15;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=20\\pm2.131\\cdot1.5$, and its top is $23.20$: the confidence interval IS the set of nulls the test does not reject. Answering $22.94$ uses $z=1.96$ although $\\sigma$ was estimated; answering $32.79$ uses $s$ itself, not the SE $s/\\sqrt n$.",
-           "traps": [
-            {
-             "v": 22.94,
-             "what": "z instead of t",
-             "why": "σ was estimated, so the t quantile with 15 df applies."
-            },
-            {
-             "v": 32.786,
-             "what": "s, not s/√n",
-             "why": "The test standardises the MEAN, whose SE is s/√n."
-            }
-           ]
-          },
-          {
-           "stem": "$X_1,\\dots,X_{36}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=50$ and $s=9$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{35;0.975}\\approx2.030$.",
-           "answer": 53.045,
-           "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{35;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=50\\pm2.030\\cdot1.5$, and its top is $53.05$: the confidence interval IS the set of nulls the test does not reject. Answering $52.94$ uses $z=1.96$ although $\\sigma$ was estimated; answering $68.27$ uses $s$ itself, not the SE $s/\\sqrt n$.",
-           "traps": [
-            {
-             "v": 52.94,
-             "what": "z instead of t",
-             "why": "σ was estimated, so the t quantile with 35 df applies."
-            },
-            {
-             "v": 68.27,
-             "what": "s, not s/√n",
-             "why": "The test standardises the MEAN, whose SE is s/√n."
-            }
-           ]
-          }
-         ]
         }
        ],
        "teach": [
@@ -17315,6 +17382,449 @@ const EMBEDDED={
         "names": [
          "via the alternative's z",
          "via the sample size"
+        ]
+       }
+      },
+      {
+       "id": "duality",
+       "name": "A confidence set is the nulls a test keeps",
+       "idea": "$\\theta\\in C(X)$ exactly when $X\\in A(\\theta)$, so $P_\\theta(\\theta\\in C(X))=P_\\theta(X\\in A(\\theta))\\ge1-\\alpha$: inverting a level-$\\alpha$ test gives coverage $1-\\alpha$ for free.",
+       "items": [
+        {
+         "id": "ht-ci-invert",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_{25}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=10$ and $s=4$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{24;0.975}\\approx2.064$.",
+         "answer": 11.65,
+         "tol": 0.005,
+         "src": "testing/general-purpose tests",
+         "tag": "compute",
+         "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{24;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=10\\pm2.064\\cdot0.8$, and its top is $11.65$: the confidence interval IS the set of nulls the test does not reject. Answering $11.57$ uses $z=1.96$ although $\\sigma$ was estimated; answering $18.26$ uses $s$ itself, not the SE $s/\\sqrt n$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 11.568,
+           "what": "z instead of t",
+           "why": "σ was estimated, so the t quantile with 24 df applies."
+          },
+          {
+           "v": 18.256,
+           "what": "s, not s/√n",
+           "why": "The test standardises the MEAN, whose SE is s/√n."
+          }
+         ],
+         "alt": [
+          {
+           "stem": "$X_1,\\dots,X_{16}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=20$ and $s=6$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{15;0.975}\\approx2.131$.",
+           "answer": 23.197,
+           "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{15;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=20\\pm2.131\\cdot1.5$, and its top is $23.20$: the confidence interval IS the set of nulls the test does not reject. Answering $22.94$ uses $z=1.96$ although $\\sigma$ was estimated; answering $32.79$ uses $s$ itself, not the SE $s/\\sqrt n$.",
+           "traps": [
+            {
+             "v": 22.94,
+             "what": "z instead of t",
+             "why": "σ was estimated, so the t quantile with 15 df applies."
+            },
+            {
+             "v": 32.786,
+             "what": "s, not s/√n",
+             "why": "The test standardises the MEAN, whose SE is s/√n."
+            }
+           ]
+          },
+          {
+           "stem": "$X_1,\\dots,X_{36}\\sim N(\\mu,\\sigma^2)$, both unknown, with $\\bar x=50$ and $s=9$. Invert the two-sided level-$0.05$ $t$-test: what is the LARGEST $\\mu_0$ it fails to reject (2 dp)? Use $t_{35;0.975}\\approx2.030$.",
+           "answer": 53.045,
+           "f": "Keep $\\mu_0$ iff $|\\bar x-\\mu_0|/(s/\\sqrt n)\\le t_{35;0.975}$, so the kept set is $\\bar x\\pm t\\,s/\\sqrt n=50\\pm2.030\\cdot1.5$, and its top is $53.05$: the confidence interval IS the set of nulls the test does not reject. Answering $52.94$ uses $z=1.96$ although $\\sigma$ was estimated; answering $68.27$ uses $s$ itself, not the SE $s/\\sqrt n$.",
+           "traps": [
+            {
+             "v": 52.94,
+             "what": "z instead of t",
+             "why": "σ was estimated, so the t quantile with 35 df applies."
+            },
+            {
+             "v": 68.27,
+             "what": "s, not s/√n",
+             "why": "The test standardises the MEAN, whose SE is s/√n."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "ht-dual-why",
+         "kind": "mcq",
+         "stem": "A family of level-$\\alpha$ tests, one for each $\\theta_0$, is inverted: $C(X)=\\{\\theta_0:$ the test of $\\theta_0$ does not reject$\\}$. Why is $P_\\theta(\\theta\\in C(X))\\ge1-\\alpha$ for every $\\theta$?",
+         "src": "testing/general-purpose tests",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "The event $\\theta\\in C(X)$ IS the event that the test of $\\theta$ keeps $X$, whose probability under $\\theta$ is $1-$size $\\ge1-\\alpha$",
+           "f": "Correct — the review's duality bullet (part1.tex:245) in one line. Nothing else enters: not optimality, not normality, only each test's size at its own null."
+          },
+          {
+           "t": "Because the tests are most powerful, so they reject false nulls and keep the true one",
+           "f": "Power is about rejecting FALSE values; coverage is about keeping the TRUE one, which is the test's size and nothing more. A feeble test inverts to a wide set, but a valid one."
+          },
+          {
+           "t": "Because by the CLT the statistic is approximately normal, so the set is $\\hat\\theta\\pm z\\,\\mathrm{SE}$",
+           "f": "The argument is exact and needs no limit: the exact binomial test inverts to an exact set at $n=10$. The normal shape is one case of the rule, not its reason."
+          },
+          {
+           "t": "Because $C(X)$ is always centred at the MLE",
+           "f": "Centring plays no part, and one-sided tests invert to one-sided bounds that are centred nowhere."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "ht-dual-zero",
+         "kind": "num",
+         "stem": "$X\\sim\\text{Binomial}(20,p)$ and you observe $X=0$. Invert the exact level-$0.05$ test of $H_0:p=p_0$ against $p<p_0$ (it rejects for small $X$): what is the LARGEST $p_0$ it fails to reject (3 dp)?",
+         "answer": 0.139,
+         "tol": 0.001,
+         "src": "testing/general-purpose tests",
+         "tag": "compute",
+         "f": "The test of $p_0$ rejects $X=0$ when $P_{p_0}(X=0)=(1-p_0)^{20}\\le0.05$, so it keeps $p_0$ while $(1-p_0)^{20}>0.05$, i.e. $p_0<1-0.05^{1/20}=0.139$. The plug-in interval $\\hat p\\pm1.96\\sqrt{\\hat p(1-\\hat p)/n}$ is $[0,0]$ here, and answering $0$ reports it. Answering $0.150$ is the 'rule of three' $3/n$, an approximation to this; answering $0.168$ uses $0.025$, the two-sided split, for a one-sided test.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.0,
+           "what": "the plug-in interval [0, 0]",
+           "why": "Its standard error is computed at p̂ = 0 and vanishes; the test asks how likely a zero is under each p₀."
+          },
+          {
+           "v": 0.15,
+           "what": "the rule of three, 3/n",
+           "why": "That approximates the answer; the exact end is 1 − 0.05^(1/20)."
+          },
+          {
+           "v": 0.168433,
+           "what": "α/2 for a one-sided test",
+           "why": "Only one tail is rejected, so the whole 0.05 goes there."
+          }
+         ]
+        },
+        {
+         "id": "ht-dual-discrete",
+         "kind": "mcq",
+         "stem": "The exact (non-randomised) two-sided binomial test at level $0.05$ is inverted into a confidence interval for $p$ with $n=10$. At a fixed true $p$, its coverage is:",
+         "src": "testing/pitfall",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "At least $0.95$, and usually strictly more",
+           "f": "Correct. Coverage at $p$ is the mass the test of $p$ keeps, which is at least $0.95$ and usually more because whole counts cannot stop exactly at 95% — at $p=0.5$ it keeps $2..8$, mass $0.979$. The review's pitfall: discrete statistics give conservative tests unless you randomise, and the interval inherits it."
+          },
+          {
+           "t": "Exactly $0.95$, because the test has level $0.05$",
+           "f": "Level means size AT MOST $0.05$. A non-randomised discrete test usually has size below it, so the inverted set covers more than $95\\%$."
+          },
+          {
+           "t": "At most $0.95$: small $n$ makes intervals too short",
+           "f": "The exact construction guarantees at least $1-\\alpha$ at every $p$; it is the plug-in Wald interval that undercovers at small $n$."
+          },
+          {
+           "t": "$0.95$ on average over $p$, below it at some $p$",
+           "f": "That describes an approximate interval. The inverted exact test never drops below $0.95$, at any $p$."
+          }
+         ],
+         "correct": 0
+        }
+       ],
+       "teach": [
+        {
+         "say": "Each row of this plane is ONE level-$0.05$ test of $H_0:\\theta=\\theta_0$. The dark bar is the set of $\\bar x$ values it does not reject, its acceptance region $A(\\theta_0)$. Drag $\\theta_0$ and the bar slides with it.",
+         "fig": {
+          "kind": "belt",
+          "mode": "z",
+          "side": "two",
+          "alpha": 0.05,
+          "show": "acc",
+          "x": 0.8,
+          "th": 0.0,
+          "caption": "one row: the x̄'s the test of θ₀ keeps",
+          "control": {
+           "field": "th",
+           "min": -3.0,
+           "max": 3.0,
+           "step": 0.1,
+           "label": "θ₀"
+          }
+         }
+        },
+        {
+         "say": "Now read the plane the other way. Fix the $\\bar x$ you observed and go up its column: the rows that keep it form a set of $\\theta_0$, and that set is the confidence interval. Drag $\\bar x$; the column is $\\bar x\\pm1.96$, found without any pivot.",
+         "fig": {
+          "kind": "belt",
+          "mode": "z",
+          "side": "two",
+          "alpha": 0.05,
+          "show": "ci",
+          "x": 0.8,
+          "th": 0.0,
+          "caption": "one column: the θ₀'s that keep the observed x̄",
+          "control": {
+           "field": "x",
+           "min": -2.0,
+           "max": 2.0,
+           "step": 0.1,
+           "label": "observed x̄ (SEs)"
+          }
+         }
+        },
+        {
+         "say": "The coverage proof is that one point of the plane, read twice. $\\theta$ is in the set built from $X$ exactly when $X$ is in the test of $\\theta$, so the two events have one probability.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "θ ∈ C(X)   ⟺   X ∈ A(θ)",
+           "P_θ(θ ∈ C(X)) = P_θ(X ∈ A(θ))",
+           "              = 1 − P_θ(reject θ) ≥ 1 − α"
+          ],
+          "caption": "the whole proof of coverage"
+         },
+         "ask": {
+          "q": "What did that proof need from the tests?",
+          "opts": [
+           "that each row has level α at its own θ₀",
+           "that the test is most powerful",
+           "that X̄ is normal"
+          ],
+          "correct": 0,
+          "why": "Only the size of the test of θ, computed under θ, appears in the last line. Any family of level-α tests inverts to a 1 − α set, optimal or not; normality only decided the SHAPE of the rows."
+         },
+         "steps": 3
+        },
+        {
+         "say": "Both readings at once. The dot is $(\\bar x,\\theta_0)$: it lies in the belt exactly when the row keeps $\\theta_0$ and, equally, when the column contains it. Drag $\\theta_0$ past either end of the column and the test's verdict flips with it.",
+         "fig": {
+          "kind": "belt",
+          "mode": "z",
+          "side": "two",
+          "alpha": 0.05,
+          "show": "both",
+          "x": 0.8,
+          "th": 0.0,
+          "caption": "the dot is kept by its row iff it lies in its column",
+          "control": {
+           "field": "th",
+           "min": -3.0,
+           "max": 3.0,
+           "step": 0.1,
+           "label": "θ₀"
+          }
+         }
+        },
+        {
+         "say": "Change the test and the set changes shape. Against $\\theta>\\theta_0$ the test rejects only LARGE $\\bar x$, so every row is open on the left and every column is open at the top: a lower confidence bound $\\bar x-1.645$, not an interval.",
+         "fig": {
+          "kind": "belt",
+          "mode": "z",
+          "side": "up",
+          "alpha": 0.05,
+          "show": "ci",
+          "x": 0.8,
+          "th": 0.0,
+          "caption": "a one-sided test, a one-sided set",
+          "control": {
+           "field": "x",
+           "min": -2.0,
+           "max": 2.0,
+           "step": 0.1,
+           "label": "observed x̄ (SEs)"
+          }
+         },
+         "ask": {
+          "q": "Inverting the test of θ = θ₀ against θ < θ₀ gives:",
+          "opts": [
+           "an upper bound",
+           "a lower bound",
+           "a two-sided interval"
+          ],
+          "correct": 0,
+          "why": "That test rejects SMALL x̄, keeping x̄ ≥ θ₀ − 1.645, which is θ₀ ≤ x̄ + 1.645: the column is open at the bottom, so the set is everything below an upper end."
+         }
+        },
+        {
+         "say": "The move needs no pivot at all. Here each row is the EXACT binomial test of $p_0$ with $n=10$, equal tails. Its kept counts are whole numbers, so the belt is a staircase, and each column is an exact interval.",
+         "fig": {
+          "kind": "belt",
+          "mode": "binom",
+          "side": "two",
+          "alpha": 0.05,
+          "show": "ci",
+          "n": 10,
+          "x": 3,
+          "th": 0.5,
+          "caption": "exact tests, n = 10: each column an exact interval",
+          "control": {
+           "field": "x",
+           "min": 0,
+           "max": 10,
+           "step": 1,
+           "label": "observed count x"
+          }
+         }
+        },
+        {
+         "say": "Zero successes in ten. The plug-in interval $\\hat p\\pm1.96\\sqrt{\\hat p(1-\\hat p)/n}$ is $[0,0]$, certainty from ten trials. The exact test of $p_0$ against $p<p_0$ keeps a zero while $(1-p_0)^{10}>0.05$, so the inverted set runs up to $0.259$.",
+         "fig": {
+          "kind": "belt",
+          "mode": "binom",
+          "side": "down",
+          "alpha": 0.05,
+          "show": "ci",
+          "n": 10,
+          "x": 0,
+          "th": 0.2,
+          "caption": "0 of 10: the column reaches 0.259, not 0"
+         },
+         "ask": {
+          "q": "Why is the plug-in interval wrong here but the inverted one is not?",
+          "opts": [
+           "its standard error uses p̂ = 0, so it has no width",
+           "ten trials is too few for any interval",
+           "the exact test is two-sided"
+          ],
+          "correct": 0,
+          "why": "The plug-in SE is computed at p̂ = 0 and vanishes. The inverted set asks each p₀ how likely a zero is UNDER p₀, and at p₀ = 0.2 a zero still happens 0.8¹⁰ = 11% of the time, so 0.2 stays in."
+         }
+        },
+        {
+         "say": "The price of whole numbers. A row must keep a run of counts holding at least 95% of its own mass, and it can rarely hit 95% on the nose. Drag $p_0$ and watch the coverage: never below $0.95$, usually above it.",
+         "fig": {
+          "kind": "belt",
+          "mode": "binom",
+          "side": "two",
+          "alpha": 0.05,
+          "show": "acc",
+          "n": 10,
+          "x": 3,
+          "th": 0.5,
+          "caption": "coverage at each p₀ is the mass its row keeps",
+          "control": {
+           "field": "th",
+           "min": 0.02,
+           "max": 0.98,
+           "step": 0.01,
+           "label": "p₀"
+          }
+         }
+        },
+        {
+         "say": "So an interval is not a separate invention. Every test you have built, the $t$, the exact binomial, the GLRT, hands you a confidence set by the same move, and its coverage is the test's own level read off the other axis."
+        }
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A draws the belt. This version never draws it: it writes down every interval one experiment can produce and counts how often they cover. Ten trials, a count $x$ from $0$ to $10$, so there are exactly eleven intervals."
+         },
+         {
+          "say": "Here are all eleven, one per count, each the set of $p_0$ the exact equal-tailed level-$0.05$ test does not reject. Whatever happens, the interval you report is one of these rows.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "x = 0: [0, 0.309]     x = 1: [0.003, 0.445]",
+            "x = 2: [0.025, 0.556]  x = 3: [0.067, 0.653]",
+            "x = 4: [0.122, 0.738]  x = 5: [0.187, 0.813]",
+            "x = 6: [0.262, 0.878]  x = 7: [0.348, 0.933]",
+            "x = 8 … 10: the mirror images of 2 … 0"
+           ],
+           "caption": "every interval n = 10 can produce"
+          },
+          "steps": 5
+         },
+         {
+          "say": "Suppose the truth is $p=0.3$. Which intervals contain it? The rows for $x=0$ through $x=6$ do; from $x=7$ on, every lower end is past $0.3$. Coverage is the probability of landing on one of those seven counts.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0282,
+            0.1211,
+            0.2335,
+            0.2668,
+            0.2001,
+            0.1029,
+            0.0368,
+            0.009,
+            0.0014,
+            0.0001,
+            0.0
+           ],
+           "labels": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+           ],
+           "vals": [
+            "in",
+            "in",
+            "in",
+            "in",
+            "in",
+            "in",
+            "in",
+            "out",
+            "out",
+            "out",
+            "out"
+           ],
+           "caption": "Bin(10, 0.3): the counts whose interval covers 0.3"
+          },
+          "ask": {
+           "q": "Add the seven 'in' bars. The coverage at p = 0.3 is about:",
+           "opts": [
+            "0.99",
+            "0.95 exactly",
+            "0.70"
+           ],
+           "correct": 0,
+           "why": "0.028 + 0.121 + 0.234 + 0.267 + 0.200 + 0.103 + 0.037 = 0.989. Above 0.95, because whole counts cannot stop exactly at 95%."
+          }
+         },
+         {
+          "say": "Now look at WHICH counts those were: $0$ to $6$. That is exactly the set of counts the test of $p_0=0.3$ does not reject. Counting the intervals that cover $0.3$ and running the test of $0.3$ are the same bookkeeping.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "{x : 0.3 ∈ C(x)} = {0, 1, …, 6}",
+            "                 = A(0.3), the test's kept counts",
+            "P(0.3 ∈ C(X)) = P_0.3(X ∈ A(0.3)) ≥ 0.95"
+           ],
+           "caption": "the duality, by counting"
+          },
+          "steps": 3
+         },
+         {
+          "say": "That argument used nothing about $0.3$. At $p=0.5$ the covering counts are $2$ to $8$, which is the test of $0.5$'s acceptance region, and their mass is $0.979$. At every $p$, coverage IS the level of the test of that $p$.",
+          "ask": {
+           "q": "If the test were randomised at the boundary to have size exactly 0.05, the inverted coverage would be:",
+           "opts": [
+            "exactly 0.95 at every p",
+            "still above 0.95",
+            "below 0.95 somewhere"
+           ],
+           "correct": 0,
+           "why": "Coverage at p is 1 minus the size of the test of p. Make every test's size exactly α and every coverage is exactly 1 − α; the overshoot was the test's conservativeness, carried across unchanged."
+          }
+         },
+         {
+          "say": "So the interval you quote after a test is not a second procedure. Write down the test's acceptance regions, collect them by the observed value instead of by the null, and the confidence level is the test's level, count for count."
+         }
+        ],
+        "names": [
+         "via the belt",
+         "via the eleven intervals"
         ]
        }
       },
@@ -36194,7 +36704,7 @@ const EMBEDDED={
      ]
     }
    ],
-   "item_count": 222,
+   "item_count": 225,
    "authored_items": 21,
    "builds_on": [
     {
