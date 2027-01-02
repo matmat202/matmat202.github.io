@@ -3809,6 +3809,84 @@ function tfLik(s, t) {
      aria-label="${tfEsc(s.caption || "a likelihood curve, peaking at the maximum-likelihood estimate")}"`, s.caption);
 }
 
+/* ---- pfun: the power function -- composite nulls and Karlin-Rubin (exam2_recap.tex L12).
+   x is delta = sqrt(n)(theta - theta0)/sigma, y is beta(delta) = P(reject). Up to three z
+   tests on one axis: "up" rejects Z > z(1-a), "down" Z < -z(1-a), "two" |Z| > z(1-a/2).
+   The null region (le: delta <= 0, ge: delta >= 0, eq: the point 0) is shaded, and there
+   beta IS the Type I error rate; past it, beta is power and 1 - beta the Type II rate.
+   SIZE is found by SCANNING the null region's grid for the largest beta (never by reading
+   beta(0)), so a gate can hold Karlin-Rubin's claim -- the sup sits AT theta0 and equals
+   alpha -- to the drawing, and see the one-sided test's sup move off 0 when the null is
+   put on the wrong side. minalt scans the alternative for the smallest beta: below alpha
+   means the test is BIASED (the reason no two-sided UMP test exists, and why the two-sided
+   test is only UMP among unbiased ones). */
+function tfPfunBeta(side, a, d) {
+  if (side === "up") return 1 - tfNpPhi(tfNpZ(1 - a) - d);
+  if (side === "down") return tfNpPhi(-tfNpZ(1 - a) - d);
+  const c = tfNpZ(1 - a / 2);
+  return 1 - tfNpPhi(c - d) + tfNpPhi(-c - d);
+}
+function tfPfunStats(s) {
+  const a = s.alpha === undefined ? 0.05 : s.alpha, lo = s.lo === undefined ? -3 : s.lo,
+        hi = s.hi === undefined ? 4 : s.hi, nul = s.null || "le", M = 700;
+  const inNull = d => nul === "le" ? d <= 1e-12 : nul === "ge" ? d >= -1e-12 : Math.abs(d) < 1e-12;
+  return (s.sides || ["up"]).map(side => {
+    let size = -1, argsup = null, minalt = 2, argmin = null;
+    const pts = [];
+    for (let i = 0; i <= M; i++) {
+      const d = lo + (hi - lo) * i / M, b = tfPfunBeta(side, a, d);
+      pts.push([d, b]);
+      if (inNull(d)) { if (b > size + 1e-12) { size = b; argsup = d; } }
+      else if (b < minalt - 1e-12) { minalt = b; argmin = d; }
+    }
+    if (nul === "eq" && argsup === null) { size = tfPfunBeta(side, a, 0); argsup = 0; }
+    const beta = s.th === undefined ? null : tfPfunBeta(side, a, s.th);
+    return { side, pts, size, argsup, minalt, argmin, beta };
+  });
+}
+function tfPfun(s, t) {
+  const a = s.alpha === undefined ? 0.05 : s.alpha, lo = s.lo === undefined ? -3 : s.lo,
+        hi = s.hi === undefined ? 4 : s.hi, nul = s.null || "le";
+  const st = tfPfunStats(s), top = 16, bot = TF_H - 40;
+  const X = v => tfX(Math.min(hi, Math.max(lo, v)), lo, hi), Y = v => tfY(v, 1, top, bot);
+  const e = tfE(t), STY = { up: ["var(--key)", "", 2.4], down: ["var(--ink-2)", "2 3", 1.8], two: ["var(--ink)", "6 3", 1.8] };
+  let out = "";
+  /* the null region: a band where beta is a Type I error rate */
+  if (nul === "eq") out += `<line x1="${X(0).toFixed(1)}" y1="${top}" x2="${X(0).toFixed(1)}" y2="${bot}" stroke="var(--no)" stroke-width="1.4" opacity="0.7"/>`;
+  else { const x0 = nul === "le" ? X(lo) : X(0), x1 = nul === "le" ? X(0) : X(hi);
+    out += `<rect x="${x0.toFixed(1)}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${bot - top}" fill="var(--no)" opacity="0.10"/>`; }
+  out += `${tfBaseline(bot)}
+    <line x1="${X(lo).toFixed(1)}" y1="${Y(a).toFixed(1)}" x2="${X(hi).toFixed(1)}" y2="${Y(a).toFixed(1)}" stroke="var(--no)" stroke-width="1" stroke-dasharray="3 3"/>
+    <text x="${(X(hi) - 2).toFixed(1)}" y="${(Y(a) - 3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--no)" font-family="var(--fm)">α</text>
+    <text x="${X(lo).toFixed(1)}" y="${top + 8}" font-size="10" fill="var(--ink-3)" font-family="var(--fm)">1</text>
+    <text x="${X(0).toFixed(1)}" y="${bot + 11}" text-anchor="middle" font-size="9.5" fill="var(--ink-3)" font-family="var(--fm)">θ₀</text>
+    <text x="${X(hi).toFixed(1)}" y="${bot + 11}" text-anchor="end" font-size="9.5" fill="var(--ink-3)" font-family="var(--fm)">δ</text>`;
+  for (const c of st) {
+    const upto = Math.max(1, Math.round(e * (c.pts.length - 1)));
+    const d = c.pts.slice(0, upto + 1).map(([x, b], i) => `${i ? "L" : "M"}${X(x).toFixed(1)} ${Y(b).toFixed(1)}`).join(" ");
+    const [col, dash, w] = STY[c.side];
+    out += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""} stroke-linejoin="round"/>`;
+    if (e >= 1) out += `<circle cx="${X(c.argsup).toFixed(1)}" cy="${Y(c.size).toFixed(1)}" r="3.2" fill="var(--no)" stroke="var(--card)" stroke-width="1"/>`;
+  }
+  if (s.th !== undefined) {
+    out += `<line x1="${X(s.th).toFixed(1)}" y1="${top}" x2="${X(s.th).toFixed(1)}" y2="${bot}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="4 3"/>`;
+    for (const c of st) out += `<circle cx="${X(s.th).toFixed(1)}" cy="${Y(c.beta).toFixed(1)}" r="3.5" fill="${STY[c.side][0]}" stroke="var(--card)" stroke-width="1.2"/>`;
+  }
+  const NAME = { up: "upper", down: "lower", two: "two-sided" }, f = v => v.toFixed(3);
+  const inNullTh = s.th !== undefined && (nul === "le" ? s.th <= 0 : nul === "ge" ? s.th >= 0 : s.th === 0);
+  /* one curve: the full reading. Several: one number each, or the line overruns a 375px card */
+  let parts;
+  if (s.th === undefined) parts = st.map(c => `${st.length > 1 ? NAME[c.side] + " " : ""}size ${f(c.size)}`);
+  else if (st.length === 1) parts = [inNullTh ? `Type I ${f(st[0].beta)}` : `power ${f(st[0].beta)} · Type II ${f(1 - st[0].beta)}`];
+  else parts = [`${inNullTh ? "Type I" : "power"}: ` + st.map(c => `${NAME[c.side]} ${f(c.beta)}`).join(" · ")];
+  if (s.th !== undefined) parts.unshift(`δ ${s.th.toFixed(2)}`);
+  out += `<text x="${TF_PAD}" y="${TF_H - 6}" font-size="10.5" fill="var(--ink-3)" font-family="var(--fm)">${tfEsc(parts.join(" · "))}</text>`;
+  const js = JSON.stringify(st.map(c => ({ side: c.side, size: +c.size.toFixed(5), argsup: +c.argsup.toFixed(4),
+    minalt: +c.minalt.toFixed(5), argmin: c.argmin === null ? null : +c.argmin.toFixed(4), beta: c.beta === null ? null : +c.beta.toFixed(5) })));
+  return tfSvg(out, `data-kind="pfun" data-null="${nul}" data-stats="${tfEsc(js)}"
+     aria-label="${tfEsc(s.caption || "the power function of a test: its rejection probability at every value of the parameter")}"`, s.caption);
+}
+
 /* ---- junk: adding pure-noise columns to a regression (LECTURES.md lecture 34). One real
    predictor x and kmax columns of noise; the figure fits y on [1, x, z1..zm] for EVERY m
    and plots R^2 (which can only rise, nested column spaces) against adjusted R^2 (which
@@ -6758,6 +6836,7 @@ function teachfig(spec, t) {
     case "np": return tfNp(spec, tt);
     case "belt": return tfBelt(spec, tt);
     case "lik": return tfLik(spec, tt);
+    case "pfun": return tfPfun(spec, tt);
     case "junk": return tfJunk(spec, tt);
     case "fpower": return tfFpower(spec, tt);
     case "gsq": return tfGsq(spec, tt);
@@ -17549,6 +17628,503 @@ const EMBEDDED={
         "names": [
          "via the pointwise inequality",
          "via the best buys"
+        ]
+       }
+      },
+      {
+       "id": "ump",
+       "name": "Composite nulls: MLR, Karlin–Rubin, and no two-sided UMP",
+       "idea": "Over $H_0:\\theta\\le\\theta_0$ the size is $\\sup\\beta(\\theta)$; with a monotone likelihood ratio in $T$ the upper-tail test's $\\beta$ rises, so the sup is $\\beta(\\theta_0)=\\alpha$ and the one cutoff is best against EVERY $\\theta>\\theta_0$ — which is exactly what fails when the alternative is two-sided.",
+       "items": [
+        {
+         "id": "ht-ump-size",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_{16}$ iid $N(\\mu,1)$. The test of $H_0:\\mu\\le0$ against $\\mu>0$ rejects when $\\bar X>0.5$. Its rejection rate at $\\mu=-0.25$ is $0.00135$. What is the test's SIZE (3 dp)?",
+         "answer": 0.023,
+         "tol": 0.0005,
+         "src": "testing/composite hypotheses",
+         "tag": "compute",
+         "f": "Size is the LARGEST rejection rate over the whole null: $\\beta(\\mu)=P_\\mu(\\bar X>0.5)=1-\\Phi(4(0.5-\\mu))$ rises with $\\mu$, so over $\\mu\\le0$ its sup is at the boundary, $\\beta(0)=1-\\Phi(2)=0.023$. Answering $0.00135$ reports one interior null point, which is not the worst case; answering $0.977$ is $\\Phi(2)$, the chance of NOT rejecting; answering $0.309$ is $1-\\Phi(0.5)$, standardising by $\\sigma$ instead of $\\sigma/\\sqrt n=0.25$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.00135,
+           "what": "the rate at μ = −0.25, one interior null point",
+           "why": "Size is the sup over the whole null, and β rises to its largest at μ = 0."
+          },
+          {
+           "v": 0.97725,
+           "what": "Φ(2), the chance of NOT rejecting",
+           "why": "Size is a rejection probability: 1 − Φ(2)."
+          },
+          {
+           "v": 0.308538,
+           "what": "σ, not σ/√n",
+           "why": "The standard error of X̄ is 1/√16 = 0.25, so 0.5 is 2 SEs."
+          }
+         ]
+        },
+        {
+         "id": "ht-mlr-var",
+         "kind": "mcq",
+         "stem": "$X_1,\\dots,X_n$ iid $N(0,\\theta)$, $\\theta$ the variance. The UMP level-$\\alpha$ test of $H_0:\\theta\\ge\\theta_0$ against $\\theta<\\theta_0$ rejects when:",
+         "src": "testing/composite hypotheses",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "$\\sum X_i^2<\\theta_0\\,\\chi^2_{n,\\alpha}$, the LOWER tail",
+           "f": "Correct. $\\log\\frac{f_{\\theta_1}}{f_{\\theta_0}}=-\\frac n2\\log\\frac{\\theta_1}{\\theta_0}+\\frac12(\\frac1{\\theta_0}-\\frac1{\\theta_1})T$ with $T=\\sum X_i^2$. For $\\theta_1<\\theta_0$ the coefficient is NEGATIVE, so the LR falls in $T$: reject for small $T$. Under $\\theta_0$, $T/\\theta_0\\sim\\chi^2_n$, and the cutoff does not depend on which $\\theta_1<\\theta_0$, so the test is UMP (Karlin–Rubin, mirrored)."
+          },
+          {
+           "t": "$\\sum X_i^2>\\theta_0\\,\\chi^2_{n,1-\\alpha}$, the upper tail",
+           "f": "That is the UMP test against $\\theta>\\theta_0$. Here the alternative is SMALLER variance, the LR decreases in $T$, and large $T$ is evidence for the null."
+          },
+          {
+           "t": "$\\sum X_i^2<\\chi^2_{n,\\alpha}$",
+           "f": "The tail is the lower one, but the scale is off: it is $T/\\theta_0$ that is $\\chi^2_n$ at the boundary, so the cutoff on $T$ is $\\theta_0\\chi^2_{n,\\alpha}$. Without $\\theta_0$ the size is only right when $\\theta_0=1$."
+          },
+          {
+           "t": "$|\\sum X_i|$ is small",
+           "f": "$\\sum X_i$ is not sufficient for a variance when the mean is known; the likelihood depends on the data only through $\\sum X_i^2$, and Neyman–Pearson's ratio is a function of that."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "ht-ump-var-cut",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_{10}$ iid $N(0,\\theta)$. The UMP level-$0.05$ test of $H_0:\\theta\\le2$ against $\\theta>2$ rejects for large $T=\\sum X_i^2$. Given $\\chi^2_{10,0.95}=18.307$ and $\\chi^2_{10,0.05}=3.940$, what is the cutoff for $T$ (2 dp)?",
+         "answer": 36.61,
+         "tol": 0.01,
+         "src": "testing/composite hypotheses",
+         "tag": "compute",
+         "f": "The LR for $\\theta_1>\\theta_0$ rises in $T$, so reject for large $T$; the size is set at the boundary $\\theta_0=2$ (Karlin–Rubin: $\\beta$ rises in $\\theta$, so that is the sup), where $T/2\\sim\\chi^2_{10}$. So $P_2(T>c)=0.05$ gives $c=2\\times18.307=36.61$. Answering $18.31$ drops $\\theta_0$ and tests $\\theta\\le1$; answering $9.15$ divides by $\\theta_0$ instead of multiplying; answering $7.88$ uses the lower quantile, the cutoff of the test against $\\theta<2$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 18.307,
+           "what": "θ₀ dropped",
+           "why": "At the boundary T/θ₀ is χ²₁₀, so the cutoff on T is θ₀ · 18.307."
+          },
+          {
+           "v": 9.1535,
+           "what": "divided by θ₀",
+           "why": "T/2 ~ χ²₁₀ means T ~ 2χ²₁₀: multiply."
+          },
+          {
+           "v": 7.88,
+           "what": "the lower quantile",
+           "why": "That is the cutoff of the test against θ < 2; this alternative rejects LARGE T."
+          }
+         ]
+        },
+        {
+         "id": "ht-ump-var-power",
+         "kind": "num",
+         "stem": "Same test: reject $H_0:\\theta\\le2$ when $T=\\sum_{i=1}^{10}X_i^2>36.61$. What is its power at $\\theta=4$ (3 dp)? ($P(\\chi^2_{10}>9.154)$ is what you need.)",
+         "answer": 0.518,
+         "tol": 0.001,
+         "src": "testing/composite hypotheses",
+         "tag": "compute",
+         "f": "Under $\\theta=4$, $T/4\\sim\\chi^2_{10}$, so $\\beta(4)=P(T>36.61)=P(\\chi^2_{10}>36.61/4=9.154)=0.518$. Standardise under the ALTERNATIVE. Answering $0.482$ is $P(\\chi^2_{10}\\le9.154)$, the Type II rate; answering $0.05$ computes at $\\theta_0=2$, which is the size; answering $0.918$ divides the null quantile $18.307$ by $\\theta_1=4$, forgetting the cutoff was $\\theta_0\\chi^2$ in the first place.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.4824,
+           "what": "P(χ²₁₀ ≤ 9.154), the Type II rate",
+           "why": "Power is the chance of rejecting, the upper tail."
+          },
+          {
+           "v": 0.05,
+           "what": "computed at θ₀ = 2",
+           "why": "That is the size; power is computed under θ = 4."
+          },
+          {
+           "v": 0.9176,
+           "what": "18.307/4, θ₀ forgotten",
+           "why": "The cutoff on T is 36.61, and under θ = 4 that is 9.154 on the χ²₁₀ scale."
+          }
+         ]
+        },
+        {
+         "id": "ht-no-ump",
+         "kind": "mcq",
+         "stem": "For a normal mean with $\\sigma$ known, why is there no UMP level-$0.05$ test of $H_0:\\theta=\\theta_0$ against $H_1:\\theta\\neq\\theta_0$?",
+         "src": "testing/composite hypotheses",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "The most powerful region against a $\\theta_1>\\theta_0$ is the upper tail and against a $\\theta_1<\\theta_0$ the lower tail; no one region is both",
+           "f": "Correct. UMP means most powerful against EVERY alternative at once. Neyman–Pearson hands you a different region on each side, and the upper-tail test's power falls BELOW $\\alpha$ for $\\theta<\\theta_0$. The two-sided $|Z|>1.96$ test is a compromise: UMP only among unbiased tests."
+          },
+          {
+           "t": "The null is composite",
+           "f": "It is simple here — one value, $\\theta_0$. Composite NULLS are fine: $\\theta\\le\\theta_0$ has a UMP test by Karlin–Rubin. The trouble is the two-sided ALTERNATIVE."
+          },
+          {
+           "t": "The two-sided test has size $0.10$",
+           "f": "$|Z|>z_{0.975}$ puts $0.025$ in each tail, size $0.05$. Size is not the issue; power across both sides is."
+          },
+          {
+           "t": "The normal family has no monotone likelihood ratio",
+           "f": "It has MLR in $\\bar X$ — that is why one-sided UMP tests exist. MLR orders the alternatives on one side; it cannot make one region win on both."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "ht-unbiased-price",
+         "kind": "num",
+         "stem": "$X_i$ iid $N(\\theta,\\sigma^2)$, $\\sigma$ known. The two-sided level-$0.05$ $z$ test of $\\theta=\\theta_0$ rejects when $|Z|>1.96$. At an alternative with $\\sqrt n(\\theta-\\theta_0)/\\sigma=2$, what is its power (3 dp)?",
+         "answer": 0.516,
+         "tol": 0.001,
+         "src": "testing/composite hypotheses",
+         "tag": "compute",
+         "f": "Under the alternative $Z\\sim N(2,1)$, so $\\beta=P(Z>1.96)+P(Z<-1.96)=(1-\\Phi(-0.04))+\\Phi(-3.96)=0.516+0.00004=0.516$. Answering $0.639$ is the ONE-sided test's power, $1-\\Phi(1.645-2)$: the price of guarding both sides is about 12 points here. Answering $0.484$ is the Type II rate $1-\\beta$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.638705,
+           "what": "the one-sided test's power",
+           "why": "The two-sided test puts only 0.025 in the upper tail, so its cutoff is 1.96, not 1.645."
+          },
+          {
+           "v": 0.484,
+           "what": "the Type II rate 1 − β",
+           "why": "Power is the chance of rejecting."
+          }
+         ]
+        }
+       ],
+       "teach": [
+        {
+         "say": "Neyman–Pearson answers simple against simple. Real nulls are composite — “no better than before”, $\\theta\\le\\theta_0$ — and that raises two questions. What does size mean over a whole region? And can one test be best against every alternative at once?"
+        },
+        {
+         "say": "This is the one-sided $z$ test's power function $\\beta(\\delta)$. Inside the shaded null, $\\beta$ is a Type I error rate; past $\\theta_0$ it is power, and $1-\\beta$ is the Type II rate. Drag the probe across.",
+         "fig": {
+          "kind": "pfun",
+          "sides": [
+           "up"
+          ],
+          "null": "le",
+          "alpha": 0.05,
+          "lo": -3.0,
+          "hi": 4.0,
+          "th": 2.0,
+          "caption": "one curve, two meanings: error inside H₀, power outside",
+          "control": {
+           "field": "th",
+           "min": -3.0,
+           "max": 4.0,
+           "step": 0.1,
+           "label": "δ = √n(θ−θ₀)/σ"
+          }
+         },
+         "ask": {
+          "q": "At δ = 2 the readout says power 0.639. The chance of a Type II error there is:",
+          "opts": [
+           "0.361",
+           "0.639",
+           "0.05"
+          ],
+          "correct": 0,
+          "why": "A Type II error is failing to reject when H₁ is true: 1 − β(2) = 0.361. The 0.05 is the Type I rate at θ₀, a different point of the same curve."
+         }
+        },
+        {
+         "say": "Size over a composite null is a supremum: the WORST Type I rate anywhere in $H_0$. Drag the probe through the shaded region. The rate only climbs toward $\\theta_0$, so the worst case is the boundary, and there it is exactly $\\alpha$.",
+         "fig": {
+          "kind": "pfun",
+          "sides": [
+           "up"
+          ],
+          "null": "le",
+          "alpha": 0.05,
+          "lo": -3.0,
+          "hi": 4.0,
+          "th": -1.5,
+          "caption": "the red dot is the sup over H₀: at θ₀, height α",
+          "control": {
+           "field": "th",
+           "min": -3.0,
+           "max": 0.0,
+           "step": 0.1,
+           "label": "δ inside H₀"
+          }
+         },
+         "ask": {
+          "q": "So to give the test level α over all of θ ≤ θ₀, the cutoff need only control the rate at:",
+          "opts": [
+           "θ₀ alone",
+           "every θ in H₀, one at a time",
+           "the alternative θ₁"
+          ],
+          "correct": 0,
+          "why": "Because β rises in θ, its largest value over θ ≤ θ₀ is β(θ₀). Fix that at α and every interior null point is automatically below it."
+         }
+        },
+        {
+         "say": "Why did the curve rise? A monotone likelihood ratio. In a one-parameter exponential family the ratio is an exponential in $T$, and the sign of its slope is the sign of $\\eta(\\theta_1)-\\eta(\\theta_0)$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "MLR:  f(x|θ₁)/f(x|θ₀) ↑ in T(x) for θ₁ > θ₀",
+           "exp. family:  LR = exp{[η(θ₁) − η(θ₀)]·T − const}",
+           "η increasing  ⇒  bracket > 0  ⇒  MLR in T"
+          ],
+          "caption": "where the monotone ratio comes from"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Karlin–Rubin is two steps. One: Neyman–Pearson against each $\\theta_1$ gives the same region, because the cutoff is fixed at $\\theta_0$. Two: MLR makes $\\beta$ rise, so the sup over the null is $\\beta(\\theta_0)=\\alpha$.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "any θ₁ > θ₀:  LR ↑ in T  ⇒  MP test rejects for T > c",
+           "c is set by P_θ₀(T > c) = α — it never mentions θ₁",
+           "MLR ⇒ β ↑ ⇒ sup over θ ≤ θ₀ of β = β(θ₀) = α",
+           "⇒ UMP for θ ≤ θ₀ against θ > θ₀"
+          ],
+          "caption": "Karlin–Rubin, exam2_recap L12"
+         },
+         "ask": {
+          "q": "Which step would fail if the cutoff c had to depend on θ₁?",
+          "opts": [
+           "the first: no single region would be most powerful against every θ₁",
+           "the second: β would stop rising",
+           "neither"
+          ],
+          "correct": 0,
+          "why": "UMP is 'most powerful against each θ₁ AT ONCE'. If each θ₁ wanted its own c, the MP tests would differ and no one test could be all of them."
+         },
+         "steps": 4
+        },
+        {
+         "say": "If $\\eta$ DEcreases the bracket is negative and every inequality flips: reject for SMALL $T$, UMP for $\\theta\\ge\\theta_0$ against $\\theta<\\theta_0$. The picture is the mirror image, and the sup over the null still sits at $\\theta_0$.",
+         "fig": {
+          "kind": "pfun",
+          "sides": [
+           "down"
+          ],
+          "null": "ge",
+          "alpha": 0.05,
+          "lo": -3.0,
+          "hi": 4.0,
+          "th": -2.0,
+          "caption": "the mirror: H₀ on the right, reject for small T",
+          "control": {
+           "field": "th",
+           "min": -4.0,
+           "max": 3.0,
+           "step": 0.1,
+           "label": "δ"
+          }
+         },
+         "ask": {
+          "q": "Poisson counts, λ ≤ λ₀ against λ > λ₀. Here η = log λ increases. Reject when ΣXᵢ is:",
+          "opts": [
+           "large",
+           "small",
+           "far from nλ₀ in either direction"
+          ],
+          "correct": 0,
+          "why": "log λ is increasing, so the family has MLR in ΣXᵢ and the upper tail is UMP. The flip happens only when η decreases, as for an exponential RATE."
+         }
+        },
+        {
+         "say": "Now make the alternative two-sided. Against $\\theta_1>\\theta_0$ the upper tail is most powerful; against $\\theta_1<\\theta_0$ the lower one is. Drag the probe across $\\theta_0$: whichever wins on one side is nearly useless on the other.",
+         "fig": {
+          "kind": "pfun",
+          "sides": [
+           "up",
+           "down"
+          ],
+          "null": "eq",
+          "alpha": 0.05,
+          "lo": -3.0,
+          "hi": 4.0,
+          "th": 1.0,
+          "caption": "each one-sided test wins one side and fails the other",
+          "control": {
+           "field": "th",
+           "min": -3.0,
+           "max": 3.0,
+           "step": 0.1,
+           "label": "δ"
+          }
+         },
+         "ask": {
+          "q": "At δ = −1 the upper-tail test rejects 0.4% of the time, below α. That means:",
+          "opts": [
+           "it rejects LESS often when H₀ is false than when it is true",
+           "its size is 0.004",
+           "it is most powerful there"
+          ],
+          "correct": 0,
+          "why": "β(−1) = 0.004 < β(0) = 0.05: the test is BIASED. The lower-tail test gets 0.260 at the same point, so neither region is best at both, and no UMP test exists."
+         }
+        },
+        {
+         "say": "The two-sided $|Z|>1.96$ test is the compromise. Its power never dips below $\\alpha$ and is lowest at $\\theta_0$: it is UNBIASED, and among unbiased tests it is UMP. The price is power: at $\\delta=2$, $0.516$ against the one-sided $0.639$.",
+         "fig": {
+          "kind": "pfun",
+          "sides": [
+           "up",
+           "two"
+          ],
+          "null": "eq",
+          "alpha": 0.05,
+          "lo": -3.0,
+          "hi": 4.0,
+          "th": 2.0,
+          "caption": "two-sided (dashed) against upper: unbiased, at a price",
+          "control": {
+           "field": "th",
+           "min": -3.0,
+           "max": 4.0,
+           "step": 0.1,
+           "label": "δ"
+          }
+         }
+        },
+        {
+         "say": "So the two questions have one answer. Size over a composite null is the sup of the power function, and MLR puts that sup at the boundary. One region is best against every alternative only when they all lie on one side — so two-sided tests settle for unbiased."
+        }
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A drew power functions for a normal mean. This version runs Karlin–Rubin by hand on a family where the direction is less obvious: $X_1,\\dots,X_{10}$ iid $N(0,\\theta)$, testing whether the variance $\\theta$ exceeds $\\theta_0=1$."
+         },
+         {
+          "say": "Write the likelihood ratio. The data enter only through $T=\\sum X_i^2$, and the coefficient of $T$ has a sign you can read off.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "f = (2πθ)^(−n/2) · exp{−T/(2θ)},   T = ΣXᵢ²",
+            "log LR = −(n/2) log(θ₁/θ₀) + ½(1/θ₀ − 1/θ₁) · T",
+            "θ₁ > θ₀  ⇒  1/θ₀ − 1/θ₁ > 0  ⇒  LR rises in T"
+           ],
+           "caption": "MLR in T = ΣXᵢ²"
+          },
+          "steps": 3
+         },
+         {
+          "say": "Size fixes the cutoff at the boundary, where $T/\\theta_0\\sim\\chi^2_{10}$. Power at any other $\\theta$ rescales the SAME cutoff, because $T/\\theta\\sim\\chi^2_{10}$ there.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "at θ₀ = 1:  c = χ²₁₀,₀.₉₅ = 18.31",
+            "at θ:  T/θ ~ χ²₁₀",
+            "β(θ) = P(χ²₁₀ > 18.31/θ)"
+           ],
+           "caption": "one cutoff, every θ"
+          },
+          "ask": {
+           "q": "β(θ) rises with θ because:",
+           "opts": [
+            "18.31/θ shrinks, so more of the χ²₁₀ lies past it",
+            "the cutoff c moves with θ",
+            "the degrees of freedom grow"
+           ],
+           "correct": 0,
+           "why": "c = 18.31 is fixed once. Under a larger θ the same c is fewer 'θ units' away, so more mass lies beyond it. That monotone β is what MLR guarantees."
+          },
+          "steps": 3
+         },
+         {
+          "say": "Tabulate it. Below $\\theta_0=1$ the rate is under $0.05$ and falls away; at $\\theta_0$ it is $0.05$; above, it climbs. So the size over the whole null $\\theta\\le1$ is $0.05$, the sup at the boundary, as Karlin–Rubin promised.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.0001,
+            0.0066,
+            0.05,
+            0.2716,
+            0.5176,
+            0.8066
+           ],
+           "labels": [
+            "0.5",
+            "0.75",
+            "1",
+            "1.5",
+            "2",
+            "3"
+           ],
+           "vals": [
+            "0.0001",
+            "0.0066",
+            "0.05",
+            "0.2716",
+            "0.5176",
+            "0.8066"
+           ],
+           "caption": "reject T > 18.31: P(reject) at each θ"
+          }
+         },
+         {
+          "say": "Against $\\theta<1$ the coefficient flips sign: reject for SMALL $T$, $T<\\chi^2_{10,0.05}=3.94$. Its power function is the mirror image, strong exactly where the upper test is near zero.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.3595,
+            0.1264,
+            0.05,
+            0.0111,
+            0.0034,
+            0.0006
+           ],
+           "labels": [
+            "0.5",
+            "0.75",
+            "1",
+            "1.5",
+            "2",
+            "3"
+           ],
+           "vals": [
+            "0.3595",
+            "0.1264",
+            "0.05",
+            "0.0111",
+            "0.0034",
+            "0.0006"
+           ],
+           "caption": "reject T < 3.94: P(reject) at each θ"
+          },
+          "ask": {
+           "q": "So for θ = 1 against θ ≠ 1, a UMP test:",
+           "opts": [
+            "does not exist: each side wants a different tail",
+            "is the upper test, T > 18.31",
+            "rejects when 3.94 < T < 18.31"
+           ],
+           "correct": 0,
+           "why": "At θ = 2 the upper test has 0.518 and the lower 0.003; at θ = 0.5 it is 0.0001 against 0.360. No one region wins both, so no test is UMP."
+          }
+         },
+         {
+          "say": "Three problems, one likelihood ratio. The sign of the coefficient on $T$ picks the tail, the boundary picks the cutoff, and a two-sided alternative is the one case where neither choice wins everywhere.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "θ ≤ 1 vs θ > 1:  reject T > 18.31   UMP",
+            "θ ≥ 1 vs θ < 1:  reject T < 3.94    UMP",
+            "θ = 1 vs θ ≠ 1:  no UMP — both tails, unbiased at best"
+           ],
+           "caption": "the whole lecture in three lines"
+          },
+          "steps": 3
+         }
+        ],
+        "names": [
+         "via the power function",
+         "via the normal variance"
         ]
        }
       },
@@ -37182,7 +37758,7 @@ const EMBEDDED={
      ]
     }
    ],
-   "item_count": 230,
+   "item_count": 236,
    "authored_items": 21,
    "builds_on": [
     {
