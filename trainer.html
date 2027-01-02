@@ -413,7 +413,7 @@ const SYM = {to:"→",times:"×",neq:"≠",approx:"≈",propto:"∝",mid:"∣",s
   lor:" \u2228 ",vee:" \u2228 ",land:" \u2227 ",wedge:" \u2227 ",neg:"\u00ac",lnot:"\u00ac",
   Rightarrow:" \u21d2 ",Leftrightarrow:" \u21d4 ",models:" \u22a8 ",emptyset:"\u2205",Box:"\u25a1",
   cap:" \u2229 ",cup:" \u222a ",setminus:" \u2216 ",
-  geq:"\u2265",leq:"\u2264",cos:"cos",ln:"ln",lim:"lim",log:"log",exp:"exp",
+  ell:"\u2113",geq:"\u2265",leq:"\u2264",cos:"cos",ln:"ln",lim:"lim",log:"log",exp:"exp",
   langle:"\u27e8",rangle:"\u27e9",cdots:"\u22ef",arg:"arg",
   /* OPERATOR NAMES SET UPRIGHT, each mapping to itself. An absent one is not a blank: it
      falls through to math()'s last line and prints as an ITALIC word with the backslash
@@ -3705,6 +3705,110 @@ function tfBelt(s, t) {
     s.caption);
 }
 
+/* ---- lik: the likelihood, drawn -- building an estimator (part1.tex:158-165).
+   The curve is the RELATIVE likelihood L(theta)/L(theta-hat), so every family shares one
+   0..1 axis and the MLE is where it touches 1. Three families, each fed its sufficient
+   statistic: "bern" (k successes of n), "pois" (total s of n counts), "unif" (the maximum
+   m of n draws from Uniform(0, theta)). The MLE is found by SCANNING a grid, never by a
+   closed form, so a gate can hold it to k/n, s/n and m -- and "unif" is the review's
+   boundary case: L = theta^-n for theta >= m and 0 below, DEcreasing, so the scan stops at
+   the jump and calculus (l' = -n/theta, never 0) finds nothing.
+   th: a probe value; the readout gives the sign of l'(th), the "check it is a maximum"
+   step (l' > 0 left of the peak, < 0 right of it).
+   a, b: a conjugate prior (Beta(a, b) for bern, Gamma(shape a, rate b) for pois). The
+   posterior is drawn dashed, and its mean is INTEGRATED on the grid, so a gate can hold it
+   to (a+k)/(a+b+n) and (a+s)/(b+n): a weighted average of the prior mean and the MLE. */
+function tfLikLog(s, th) {
+  const mode = s.mode || "bern", n = s.n || 10;
+  if (mode === "unif") { const m = s.m === undefined ? 1 : s.m; return th < m || th <= 0 ? -Infinity : -n * Math.log(th); }
+  if (th <= 0) return (mode === "bern" ? (s.k || 0) : (s.s || 0)) === 0 ? 0 : -Infinity;
+  if (mode === "pois") { const S = s.s === undefined ? n : s.s; return (S ? S * Math.log(th) : 0) - n * th; }
+  const k = s.k === undefined ? Math.round(n * 0.3) : s.k;
+  if (th >= 1) return n - k === 0 ? 0 : -Infinity;
+  return (k ? k * Math.log(th) : 0) + (n - k ? (n - k) * Math.log(1 - th) : 0);
+}
+function tfLikPrior(s, th) {
+  /* log prior density up to a constant; 0 when no prior is set */
+  if (s.a === undefined || s.b === undefined || th <= 0) return s.a === undefined ? 0 : -Infinity;
+  if ((s.mode || "bern") === "bern") return th >= 1 ? -Infinity : (s.a - 1) * Math.log(th) + (s.b - 1) * Math.log(1 - th);
+  return (s.a - 1) * Math.log(th) - s.b * th;
+}
+function tfLikHi(s) {
+  const mode = s.mode || "bern", n = s.n || 10;
+  if (s.hi !== undefined) return s.hi;
+  if (mode === "bern") return 1;
+  if (mode === "unif") return 2 * (s.m === undefined ? 1 : s.m);
+  const xb = (s.s === undefined ? n : s.s) / n;
+  return Math.max(1, 2.5 * xb, xb + 3 * Math.sqrt(Math.max(xb, 0.2) / n));
+}
+function tfLikScan(s) {
+  const hi = tfLikHi(s), M = 4000, pts = [];
+  let best = -Infinity, mle = null;
+  for (let i = 0; i <= M; i++) {
+    const th = hi * i / M, l = tfLikLog(s, th);
+    pts.push([th, l]);
+    if (l > best + 1e-12) { best = l; mle = th; }
+  }
+  let post = null;
+  if (s.a !== undefined && s.b !== undefined) {
+    const lp = pts.map(([th, l]) => l + tfLikPrior(s, th)), mx = Math.max(...lp.filter(isFinite));
+    let z = 0, m1 = 0;
+    const w = lp.map(v => isFinite(v) ? Math.exp(v - mx) : 0);
+    for (let i = 0; i < M; i++) { const d = hi / M, a0 = w[i], a1 = w[i + 1];
+      z += (a0 + a1) / 2 * d; m1 += (a0 * pts[i][0] + a1 * pts[i + 1][0]) / 2 * d; }
+    post = { w, mean: m1 / z };
+  }
+  return { hi, pts, best, mle, post };
+}
+function tfLik(s, t) {
+  const mode = s.mode || "bern", n = s.n || 10, sc = tfLikScan(s), { hi, pts, best, mle, post } = sc;
+  const sym = mode === "bern" ? "p" : mode === "pois" ? "λ" : "θ";
+  const L = 40, R = TF_W - 12, top = 16, bot = TF_H - 40;
+  const X = v => L + Math.min(1, Math.max(0, v / hi)) * (R - L);
+  const Y = v => bot - Math.min(1, Math.max(0, v)) * (bot - top);
+  const e = tfE(t), upto = Math.max(1, Math.round(e * (pts.length - 1)));
+  /* the curve: relative likelihood; a vertical drop where L jumps (unif at m) */
+  let d = "", pen = false;
+  for (let i = 0; i <= upto; i++) {
+    const [th, l] = pts[i], r = isFinite(l) ? Math.exp(l - best) : 0;
+    d += `${pen ? "L" : "M"}${X(th).toFixed(1)} ${Y(r).toFixed(1)} `; pen = true;
+  }
+  let out = `<line x1="${L}" y1="${bot}" x2="${R}" y2="${bot}" stroke="var(--line)" stroke-width="1"/>
+    <line x1="${L}" y1="${top}" x2="${L}" y2="${bot}" stroke="var(--line)" stroke-width="1"/>
+    <text x="${L - 4}" y="${bot}" text-anchor="end" font-size="10" fill="var(--ink-3)" font-family="var(--fm)">0</text>
+    <text x="${L - 4}" y="${top + 8}" text-anchor="end" font-size="10" fill="var(--ink-3)" font-family="var(--fm)">1</text>
+    <text x="${R}" y="${bot + 11}" text-anchor="end" font-size="10" fill="var(--ink-3)" font-family="var(--f)">${sym}</text>
+    <text x="${X(0).toFixed(1)}" y="${bot + 11}" text-anchor="middle" font-size="9.5" fill="var(--ink-3)" font-family="var(--fm)">0</text>
+    <text x="${X(hi / 2).toFixed(1)}" y="${bot + 11}" text-anchor="middle" font-size="9.5" fill="var(--ink-3)" font-family="var(--fm)">${+(hi / 2).toFixed(2)}</text>`;
+  if (post) {
+    const pm = Math.max(...post.w); let pd = "";
+    for (let i = 0; i <= upto; i++) pd += `${i ? "L" : "M"}${X(pts[i][0]).toFixed(1)} ${Y(post.w[i] / pm).toFixed(1)} `;
+    out += `<path d="${pd}" fill="none" stroke="var(--ink-2)" stroke-width="1.6" stroke-dasharray="5 3"/>`;
+    if (e >= 1) out += `<line x1="${X(post.mean).toFixed(1)}" y1="${top}" x2="${X(post.mean).toFixed(1)}" y2="${bot}" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="2 2"/>`;
+  }
+  out += `<path d="${d}" fill="none" stroke="var(--key)" stroke-width="2.4" stroke-linejoin="round"/>`;
+  if (e >= 1) out += `<circle cx="${X(mle).toFixed(1)}" cy="${Y(1).toFixed(1)}" r="4" fill="var(--key)" stroke="var(--card)" stroke-width="1.2"/>`;
+  let slope = null, ruled = false;
+  if (s.th !== undefined) {
+    const h = hi * 1e-5, l0 = tfLikLog(s, s.th);
+    ruled = !isFinite(l0);
+    if (!ruled) { const lm = tfLikLog(s, s.th - h), lp = tfLikLog(s, s.th + h);
+      slope = isFinite(lm) ? (lp - lm) / (2 * h) : (lp - l0) / h; }
+    const r = ruled ? 0 : Math.exp(l0 - best);
+    out += `<line x1="${X(s.th).toFixed(1)}" y1="${top}" x2="${X(s.th).toFixed(1)}" y2="${bot}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="4 3"/>
+      <circle cx="${X(s.th).toFixed(1)}" cy="${Y(r).toFixed(1)}" r="3.5" fill="${ruled ? "var(--no)" : "var(--ink-2)"}" stroke="var(--card)" stroke-width="1.2"/>`;
+  }
+  const f = v => v.toFixed(mode === "bern" ? 3 : 2);
+  const parts = [`MLE ${f(mle)}`];
+  if (s.th !== undefined) parts.push(ruled ? `${sym} ${f(s.th)}: L = 0` : `ℓ′(${f(s.th)}) ${Math.abs(slope) < 1e-6 ? "= 0" : slope > 0 ? "> 0" : "< 0"}`);
+  if (post) parts.push(`post. mean ${f(post.mean)}`);
+  out += `<text x="${L}" y="${TF_H - 6}" font-size="10.5" fill="var(--ink-3)" font-family="var(--fm)">${tfEsc(parts.join(" · "))}</text>`;
+  return tfSvg(out, `data-kind="lik" data-mode="${mode}" data-mle="${mle.toFixed(5)}"
+     data-post="${post ? post.mean.toFixed(5) : ""}" data-slope="${slope === null ? "" : slope.toFixed(5)}"
+     data-ruled="${ruled ? 1 : 0}" data-hi="${hi.toFixed(5)}"
+     aria-label="${tfEsc(s.caption || "a likelihood curve, peaking at the maximum-likelihood estimate")}"`, s.caption);
+}
+
 /* ---- junk: adding pure-noise columns to a regression (LECTURES.md lecture 34). One real
    predictor x and kmax columns of noise; the figure fits y on [1, x, z1..zm] for EVERY m
    and plots R^2 (which can only rise, nested column spaces) against adjusted R^2 (which
@@ -6653,6 +6757,7 @@ function teachfig(spec, t) {
     case "ratio": return tfRatio(spec, tt);
     case "np": return tfNp(spec, tt);
     case "belt": return tfBelt(spec, tt);
+    case "lik": return tfLik(spec, tt);
     case "junk": return tfJunk(spec, tt);
     case "fpower": return tfFpower(spec, tt);
     case "gsq": return tfGsq(spec, tt);
@@ -14822,6 +14927,379 @@ const EMBEDDED={
      "blurb": "Building estimators, judging them, and what completeness buys you.",
      "weight": "refresher",
      "lessons": [
+      {
+       "id": "building",
+       "name": "Building estimators: moments, likelihood, a prior",
+       "idea": "Match moments, or maximise $\\ell(\\theta)=\\sum\\log f(X_i;\\theta)$ — and CHECK it is a maximum, because for Uniform$(0,\\theta)$ calculus finds nothing and $\\hat\\theta=X_{(n)}$.",
+       "items": [
+        {
+         "id": "es-mom-unifsym",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_n$ iid Uniform$(-\\theta,\\theta)$. The first moment is useless here ($EX=0$ for every $\\theta$), so use the second: the sample gives $\\frac1n\\sum X_i^2=1.2$. What is the method-of-moments estimate of $\\theta$ (3 dp)?",
+         "answer": 1.897,
+         "tol": 0.001,
+         "src": "estimation/building estimators",
+         "tag": "compute",
+         "f": "$E X^2=\\operatorname{Var}X=\\frac{(2\\theta)^2}{12}=\\frac{\\theta^2}{3}$. Setting $\\frac{\\theta^2}{3}=1.2$ gives $\\theta^2=3.6$ and $\\hat\\theta=\\sqrt{3.6}=1.897$. Answering $1.095$ sets $E X^2=\\theta^2$, dropping the $\\frac13$; answering $3.6$ stops at $\\theta^2$ and never takes the root. When a moment carries no information about the parameter, the recipe moves to the next one up.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 1.095445,
+           "what": "E X² = θ², the 1/3 dropped",
+           "why": "The variance of Uniform(−θ, θ) is (2θ)²/12 = θ²/3."
+          },
+          {
+           "v": 3.6,
+           "what": "θ², the square root never taken",
+           "why": "The equation gives θ²; the estimate is its root."
+          }
+         ]
+        },
+        {
+         "id": "es-mle-check",
+         "kind": "mcq",
+         "stem": "You solve $\\ell'(\\theta)=0$ and get one root $\\theta^*$ inside the parameter space. What must you still show before calling $\\theta^*$ the MLE?",
+         "src": "estimation/building estimators",
+         "tag": "concept",
+         "note": "",
+         "options": [
+          {
+           "t": "That it is a maximum: $\\ell''(\\theta^*)<0$, or $\\ell'$ changes sign from $+$ to $-$ there, and no boundary value does better",
+           "f": "Correct — the review's check (part1.tex:161). $\\ell'=0$ holds at minima and inflection points too, and a likelihood can be largest at the edge of the parameter space, where no derivative vanishes at all."
+          },
+          {
+           "t": "That $\\theta^*$ is unbiased",
+           "f": "Unbiasedness is a property you JUDGE an estimator by afterwards; many MLEs are biased ($X_{(n)}$ for the uniform is). It plays no part in whether $\\theta^*$ maximises $\\ell$."
+          },
+          {
+           "t": "Nothing: the MLE is defined as the root of $\\ell'=0$",
+           "f": "The MLE is defined as the MAXIMISER. A root of $\\ell'$ can be a minimum, and for Uniform$(0,\\theta)$ there is no root at all, yet the MLE exists."
+          },
+          {
+           "t": "That $\\ell(\\theta^*)=0$",
+           "f": "The value of $\\ell$ at its maximum is whatever it is — usually negative. Only where it is largest matters."
+          }
+         ],
+         "correct": 0
+        },
+        {
+         "id": "es-mle-unif",
+         "kind": "num",
+         "stem": "$X_1,\\dots,X_5$ iid Uniform$(0,\\theta)$ give $2.1,\\ 4.7,\\ 0.8,\\ 3.3,\\ 1.6$. What is the maximum-likelihood estimate of $\\theta$?",
+         "answer": 4.7,
+         "tol": 0.005,
+         "src": "estimation/building estimators",
+         "tag": "compute",
+         "f": "$L(\\theta)=\\theta^{-5}$ when $\\theta\\ge\\max X_i=4.7$ and $0$ otherwise: a $\\theta$ below $4.7$ could not have produced the $4.7$. $L$ is DEcreasing where it is positive, so it peaks at the smallest allowed value, $\\hat\\theta=X_{(n)}=4.7$ — setting $\\ell'=-5/\\theta$ to zero finds nothing. Answering $5.0$ is the method of moments, $2\\bar X$; answering $5.64$ is $\\frac{n+1}{n}X_{(n)}$, the unbiased correction (the UMVUE), not the maximiser; answering $2.5$ reports $\\bar X$, which estimates $\\theta/2$.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 5.0,
+           "what": "2X̄, the method of moments",
+           "why": "A different recipe: it matches the mean and ignores the maximum."
+          },
+          {
+           "v": 5.64,
+           "what": "(n+1)/n · X₍ₙ₎, the UMVUE",
+           "why": "The unbiased correction is not the maximiser; L falls past 4.7."
+          },
+          {
+           "v": 2.5,
+           "what": "X̄ itself",
+           "why": "X̄ estimates the MEAN θ/2, not θ."
+          }
+         ]
+        },
+        {
+         "id": "es-mle-invar",
+         "kind": "num",
+         "stem": "$n=20$ Poisson$(\\lambda)$ counts have $\\bar x=1.5$, and 3 of them are zero. What is the MLE of $P(X=0)=e^{-\\lambda}$ (3 dp)?",
+         "answer": 0.223,
+         "tol": 0.001,
+         "src": "estimation/building estimators",
+         "tag": "compute",
+         "f": "The MLE of $\\lambda$ is $\\bar x=1.5$, and by invariance the MLE of $g(\\lambda)=e^{-\\lambda}$ is $g(\\hat\\lambda)=e^{-1.5}=0.223$. Answering $0.15$ reports the fraction of zeros, $3/20$, which ignores the Poisson model and every nonzero count; answering $0.215$ is $(1-\\frac1n)^{n\\bar x}=0.95^{30}$, the UMVUE of $e^{-\\lambda}$ — unbiased, but not the maximiser.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.15,
+           "what": "the fraction of zeros",
+           "why": "It ignores the model and every nonzero count; invariance gives e^(−λ̂)."
+          },
+          {
+           "v": 0.214639,
+           "what": "(1 − 1/n)^(nx̄), the UMVUE",
+           "why": "Unbiased for e^(−λ), but the MLE is e^(−λ̂)."
+          }
+         ]
+        },
+        {
+         "id": "es-bayes-mean",
+         "kind": "num",
+         "stem": "$X\\sim\\text{Binomial}(10,p)$ and you observe $X=3$. With a Beta$(2,2)$ prior on $p$, what is the Bayes estimate under squared-error loss (3 dp)?",
+         "answer": 0.357,
+         "tol": 0.001,
+         "src": "estimation/building estimators",
+         "tag": "compute",
+         "f": "The posterior is Beta$(2+3,\\,2+7)=$ Beta$(5,9)$, and under squared-error loss the Bayes estimator is the posterior MEAN, $\\frac{5}{14}=0.357$ — a weighted average $\\frac4{14}(0.5)+\\frac{10}{14}(0.3)$ of the prior mean and the MLE: it shrinks. Answering $0.3$ is the MLE, the prior ignored; $0.5$ is the prior mean, the data ignored; $0.333$ is the posterior MODE $\\frac{a+k-1}{a+b+n-2}=\\frac4{12}$, the Bayes answer under a different loss.",
+         "unit": "",
+         "traps": [
+          {
+           "v": 0.3,
+           "what": "the MLE k/n, prior ignored",
+           "why": "The posterior mean adds the prior's a and b to the counts."
+          },
+          {
+           "v": 0.5,
+           "what": "the prior mean, data ignored",
+           "why": "Ten observations outweigh a prior worth four."
+          },
+          {
+           "v": 0.333333,
+           "what": "the posterior MODE",
+           "why": "Squared-error loss gives the posterior MEAN, (a+k)/(a+b+n)."
+          }
+         ]
+        }
+       ],
+       "read": "Two recipes build an estimator from almost any model. The **method of moments**\nsets sample moments equal to population moments and solves: for Uniform$(0,\\theta)$,\n$EX=\\theta/2$ gives $\\hat\\theta=2\\bar X$. The **MLE** maximises\n$\\ell_n(\\theta)=\\sum\\log f(X_i;\\theta)$; solving $\\ell'=0$ finds a flat point, so CHECK it is a\nmaximum ($\\ell''<0$, or the sign of $\\ell'$ either side). Watch the boundary: for\nUniform$(0,\\theta)$, $L(\\theta)=\\theta^{-n}$ for $\\theta\\ge X_{(n)}$ and $0$ below: decreasing, so\n$\\hat\\theta=X_{(n)}$ and calculus would miss it. **Invariance**: the MLE of $g(\\theta)$ is\n$g(\\hat\\theta)$. **Bayes**: posterior $\\propto$ likelihood $\\times$ prior, and under squared-error\nloss the estimate is the posterior mean; with a conjugate prior it is a weighted average of the\nprior mean and the MLE, so it shrinks, less as $n$ grows.",
+       "teach": [
+        {
+         "say": "Before you can judge an estimator you need one. The review gives two recipes that work on almost any model, and a third that brings in a prior.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "moments: match sample to population moments",
+           "MLE: maximise ℓ(θ) = Σ log f(Xᵢ; θ)",
+           "Bayes: posterior ∝ likelihood × prior"
+          ],
+          "caption": "three ways to build an estimator"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Method of moments on Uniform$(0,\\theta)$: the population mean is $\\theta/2$, so matching it to $\\bar X$ gives $\\hat\\theta=2\\bar X$. On the sample 2.1, 4.7, 0.8, 3.3, 1.6 that is $5.0$. Quick, and it never looks at the largest value.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "E X = θ/2",
+           "set θ/2 = X̄ = 2.5",
+           "θ̂ = 2X̄ = 5.0"
+          ],
+          "caption": "one equation, one unknown"
+         },
+         "steps": 3
+        },
+        {
+         "say": "The likelihood asks a different question: which $\\theta$ makes THIS sample most probable? Three heads in ten flips, drawn relative to its peak. The peak is the MLE, and it sits at $k/n$.",
+         "fig": {
+          "kind": "lik",
+          "mode": "bern",
+          "n": 10,
+          "k": 3,
+          "caption": "L(p)/L(p̂) for 3 heads in 10"
+         }
+        },
+        {
+         "say": "Drag the number of heads. The whole curve slides, and the peak follows $k/n$ every time — setting $\\ell'(p)=k/p-(n-k)/(1-p)$ to zero gives exactly that.",
+         "fig": {
+          "kind": "lik",
+          "mode": "bern",
+          "n": 10,
+          "k": 3,
+          "caption": "the peak tracks k/n",
+          "control": {
+           "field": "k",
+           "min": 0,
+           "max": 10,
+           "step": 1,
+           "label": "heads k"
+          }
+         }
+        },
+        {
+         "say": "Solving $\\ell'=0$ finds a flat point, not necessarily a top. The review's check: $\\ell''<0$, or the SIGN of $\\ell'$ on either side. Move the probe: left of the peak the log-likelihood climbs, right of it it falls.",
+         "fig": {
+          "kind": "lik",
+          "mode": "bern",
+          "n": 10,
+          "k": 3,
+          "th": 0.2,
+          "caption": "the sign of ℓ′ either side of p̂",
+          "control": {
+           "field": "th",
+           "min": 0.02,
+           "max": 0.98,
+           "step": 0.02,
+           "label": "probe p"
+          }
+         },
+         "ask": {
+          "q": "At p = 0.2 with 3 heads in 10, ℓ′(p) is:",
+          "opts": [
+           "positive, so the maximum is to the right",
+           "negative, so the maximum is to the left"
+          ],
+          "correct": 0,
+          "why": "ℓ′(0.2) = 3/0.2 − 7/0.8 = 15 − 8.75 = 6.25 > 0: the log-likelihood is still climbing, so p̂ lies above 0.2. It changes sign at 0.3."
+         }
+        },
+        {
+         "say": "Now the case calculus misses. For Uniform$(0,\\theta)$, $L(\\theta)=\\theta^{-n}$ once $\\theta$ clears the largest observation, and $0$ below it — no $\\theta$ under 4.7 could have produced a 4.7. The curve only falls, so the top is the jump.",
+         "fig": {
+          "kind": "lik",
+          "mode": "unif",
+          "n": 5,
+          "m": 4.7,
+          "th": 6,
+          "caption": "Uniform(0, θ): L = θ⁻⁵ above the maximum, 0 below"
+         },
+         "ask": {
+          "q": "Setting ℓ′(θ) = −n/θ to zero gives:",
+          "opts": [
+           "no solution: the MLE is the boundary X₍ₙ₎ = 4.7",
+           "θ̂ = 2X̄ = 5.0, as before"
+          ],
+          "correct": 0,
+          "why": "−n/θ is never zero. L is decreasing wherever it is positive, so it is largest at the smallest θ allowed, θ = X₍ₙ₎. 2X̄ is the moment estimator, a different recipe."
+         }
+        },
+        {
+         "say": "Invariance is the MLE's free gift: the MLE of $g(\\theta)$ is $g(\\hat\\theta)$. For Poisson counts with $\\bar X=2$, the MLE of $P(X=0)=e^{-\\lambda}$ is $e^{-2}=0.135$ — no new maximisation.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "λ̂ = X̄ = 2",
+           "g(λ) = P(X = 0) = e^{−λ}",
+           "ĝ = g(λ̂) = e^{−2} = 0.135"
+          ],
+          "caption": "re-parametrise, and the MLE comes along"
+         },
+         "steps": 3
+        },
+        {
+         "say": "Bayes adds a prior. With a Beta$(2,2)$ prior on $p$ and 3 heads in 10, the posterior is Beta$(5,9)$, drawn dashed; under squared-error loss the estimate is its MEAN, $5/14=0.357$ — pulled from the MLE toward the prior's $0.5$.",
+         "fig": {
+          "kind": "lik",
+          "mode": "bern",
+          "n": 10,
+          "k": 3,
+          "a": 2,
+          "b": 2,
+          "caption": "solid: likelihood · dashed: posterior"
+         }
+        },
+        {
+         "say": "That pull is a weighted average, and the data's weight grows with $n$: the posterior mean is $\\frac{4}{14}(0.5)+\\frac{10}{14}(0.3)$. Conjugate priors shrink, and the shrink fades as the sample grows. Next: which of these estimators is any good.",
+         "fig": {
+          "kind": "algebra",
+          "lines": [
+           "(a + k)/(a + b + n) = 5/14",
+           "= (a+b)/(a+b+n) · a/(a+b) + n/(a+b+n) · k/n",
+           "= (4/14)(0.5) + (10/14)(0.3)"
+          ],
+          "caption": "prior mean and MLE, weighted by 4 and by n"
+         },
+         "ask": {
+          "q": "Keep the same prior and observe 300 heads in 1000. The posterior mean is:",
+          "opts": [
+           "very close to 0.3",
+           "still about halfway to 0.5"
+          ],
+          "correct": 0,
+          "why": "(2 + 300)/(4 + 1000) = 0.3008. The prior counts as 4 observations; against 1000 real ones it barely moves the estimate."
+         },
+         "steps": 3
+        }
+       ],
+       "alt": {
+        "deck": [
+         {
+          "say": "Version A draws the likelihood. This version takes one small sample of Poisson counts — 2, 0, 3, 1, 4 — and runs every recipe in the review on it, by hand."
+         },
+         {
+          "say": "Method of moments, twice. The first moment gives $\\lambda=\\bar X$. The Poisson's second moment is $\\lambda+\\lambda^2$, which gives another equation — and here, by luck of the sample, the same answer.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "first:  λ = X̄ = 10/5 = 2",
+            "second: λ + λ² = (4+0+9+1+16)/5 = 6",
+            "λ² + λ − 6 = 0  →  λ = 2"
+           ],
+           "caption": "two moment equations, one sample"
+          },
+          "steps": 3
+         },
+         {
+          "say": "The MLE: write the log-likelihood, differentiate, solve, then CHECK the second derivative, as the review insists.",
+          "fig": {
+           "kind": "algebra",
+           "lines": [
+            "ℓ(λ) = 10 log λ − 5λ + const",
+            "ℓ′(λ) = 10/λ − 5 = 0  →  λ̂ = 2",
+            "ℓ″(λ) = −10/λ² < 0: a maximum"
+           ],
+           "caption": "the Poisson MLE is X̄"
+          },
+          "ask": {
+           "q": "Which step would catch a critical point that is a MINIMUM?",
+           "opts": [
+            "ℓ″ < 0 at the solution",
+            "ℓ′ = 0 at the solution"
+           ],
+           "correct": 0,
+           "why": "ℓ′ = 0 holds at minima and maxima alike. The sign of ℓ″ (or of ℓ′ either side) is what tells them apart."
+          },
+          "steps": 3
+         },
+         {
+          "say": "The same sample, drawn: the relative likelihood peaks at $\\bar x=2$. It is A's picture, on this version's numbers.",
+          "fig": {
+           "kind": "lik",
+           "mode": "pois",
+           "n": 5,
+           "s": 10,
+           "caption": "L(λ)/L(λ̂) for the counts 2, 0, 3, 1, 4"
+          }
+         },
+         {
+          "say": "Estimate $P(X=0)$. One zero in five says $0.2$; invariance says $e^{-\\hat\\lambda}=e^{-2}=0.135$, which borrows strength from every count, not only the zeros.",
+          "fig": {
+           "kind": "bars",
+           "values": [
+            0.2,
+            0.1353
+           ],
+           "labels": [
+            "fraction of zeros",
+            "MLE e^(−λ̂)"
+           ],
+           "vals": [
+            "0.200",
+            "0.135"
+           ],
+           "caption": "two estimates of P(X = 0)"
+          }
+         },
+         {
+          "say": "Finally a Gamma(1, 1) prior, mean 1. The posterior is Gamma$(1+10,\\,1+5)$, mean $11/6=1.833$: between the prior's $1$ and the MLE's $2$, with weight $5/6$ on the data. Same shrinkage as A, on a different family.",
+          "fig": {
+           "kind": "lik",
+           "mode": "pois",
+           "n": 5,
+           "s": 10,
+           "a": 1,
+           "b": 1,
+           "caption": "solid: likelihood · dashed: posterior"
+          }
+         }
+        ],
+        "names": [
+         "via the likelihood curve",
+         "via one sample, four ways"
+        ]
+       }
+      },
       {
        "id": "judging",
        "name": "Judging estimators",
@@ -36704,7 +37182,7 @@ const EMBEDDED={
      ]
     }
    ],
-   "item_count": 225,
+   "item_count": 230,
    "authored_items": 21,
    "builds_on": [
     {
